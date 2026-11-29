@@ -195,8 +195,8 @@ function AdminReports() {
   const tribalSplit = useMemo(() => {
     const muslim = filtered.filter((r) => /islam/i.test(r.religion)).length;
     return [
-      { label: "Muslim graduates", value: muslim },
-      { label: "Non-Muslim graduates", value: filtered.length - muslim },
+      { name: "Muslim graduates", value: muslim },
+      { name: "Non-Muslim graduates", value: filtered.length - muslim },
     ];
   }, [filtered]);
 
@@ -204,26 +204,26 @@ function AdminReports() {
     const count = (wanted: string) =>
       filtered.filter((r) => r.gender.trim().toLowerCase() === wanted).length;
     const items = [
-      { label: "Female", value: count("female") },
-      { label: "Male", value: count("male") },
+      { name: "Female", value: count("female") },
+      { name: "Male", value: count("male") },
     ];
     const other = filtered.length - count("female") - count("male");
-    if (other > 0) items.push({ label: "Not provided", value: other });
+    if (other > 0) items.push({ name: "Not provided", value: other });
     return items;
   }, [filtered]);
 
   const byAffiliation = useMemo(
     () => [
       {
-        label: "Secular organizations",
+        name: "Secular organizations",
         value: filtered.filter((r) => r.affiliation === "Secular").length,
       },
       {
-        label: "Non-secular organizations",
+        name: "Non-secular organizations",
         value: filtered.filter((r) => r.affiliation === "Non-secular").length,
       },
       {
-        label: "No affiliation",
+        name: "No affiliation",
         value: filtered.filter((r) => r.affiliation === "No affiliation").length,
       },
     ],

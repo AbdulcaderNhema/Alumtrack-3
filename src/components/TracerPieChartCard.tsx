@@ -2,14 +2,11 @@ import { useMemo, useState } from "react";
 import { PieChart as PieChartIcon, Table2 } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
-type Category = { label: string; value: number };
+type Category = { name: string; value: number; color?: string };
+type ChartCategory = Category & { color: string; percentage: number };
 type ViewMode = "pie" | "table";
 
-const COLORS = ["var(--brand)", "var(--success)", "var(--highlight)", "var(--foreground)"];
-
-function colorAt(index: number): string {
-  return COLORS[index % COLORS.length] ?? "var(--brand)";
-}
+const COLORS = ["#7A121C", "#4A6B53", "#B89B5E"] as const;
 
 type SliceLabelProps = {
   cx?: number;
@@ -46,20 +43,25 @@ function SliceLabel(props: unknown) {
   );
 }
 
-function ChartTooltip(props: unknown) {
-  const payload = props as {
-    active?: boolean;
-    payload?: Array<{ name?: string; value?: number; payload?: Category & { percentage: number } }>;
-  };
-  if (!payload.active || !payload.payload || payload.payload.length === 0) return null;
-  const entry = payload.payload[0];
-  if (!entry) return null;
-  const item = entry.payload ?? { label: entry.name ?? "", value: entry.value ?? 0, percentage: 0 };
+function ChartTooltip({
+  active,
+  payload,
+  total,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: ChartCategory }>;
+  total: number;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0]?.payload;
+  if (!item) return null;
+  const value = item.value ?? 0;
+  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
   return (
     <div className="rounded-lg border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-sm">
-      <p className="text-[11px] text-muted-foreground">{item.label}</p>
+      <p className="text-[11px] text-muted-foreground">{item.name}</p>
       <p className="text-sm font-bold text-foreground">
-        {item.value} graduate{item.value === 1 ? "" : "s"} · {item.percentage}%
+        {value} {value === 1 ? "graduate" : "graduates"} · {pct}%
       </p>
     </div>
   );
@@ -79,16 +81,16 @@ export function TracerPieChartCard({
   const [view, setView] = useState<ViewMode>("pie");
 
   const total = useMemo(() => items.reduce((sum, item) => sum + item.value, 0), [items]);
-  const data = useMemo(
+  const data = useMemo<ChartCategory[]>(
     () =>
-      items.map((item) => ({
+      items.map((item, index) => ({
         ...item,
+        color: item.color ?? COLORS[index % COLORS.length] ?? COLORS[0],
         percentage: total > 0 ? Math.round((item.value / total) * 100) : 0,
       })),
     [items, total],
   );
-  const chartData = useMemo(() => data.filter((item) => item.value > 0), [data]);
-  const singleFullSlice = chartData.length === 1;
+  const activeSlices = useMemo(() => data.filter((item) => item.value > 0), [data]);
 
   return (
     <div
@@ -141,13 +143,13 @@ export function TracerPieChartCard({
                 <span className="text-xs text-muted-foreground">No matching records</span>
               </div>
               <ul className="flex min-w-0 flex-col gap-1.5 text-[11px] leading-tight">
-                {data.map((item, index) => (
-                  <li key={item.label} className="flex items-center gap-3 text-[11px]">
+                {data.map((item) => (
+                  <li key={item.name} className="flex items-center gap-3 text-[11px]">
                     <span
                       className="size-3 shrink-0 rounded-full"
-                      style={{ background: colorAt(index) }}
+                      style={{ background: item.color }}
                     />
-                    <span className="min-w-0 break-words text-foreground">{item.label}</span>
+                    <span className="min-w-0 break-words text-foreground">{item.name}</span>
                     <span className="shrink-0 font-semibold text-muted-foreground">0</span>
                   </li>
                 ))}
@@ -158,64 +160,42 @@ export function TracerPieChartCard({
               <div className="h-[200px] w-[215px] shrink-0" role="img" aria-label={title}>
                 <ResponsiveContainer width={215} height={200}>
                   <PieChart>
-                    {singleFullSlice ? (
-                      <Pie
-                        data={[{ name: chartData[0]?.label ?? "", value: 1 }]}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={0}
-                        outerRadius={94}
-                        startAngle={90}
-                        endAngle={-270}
-                        stroke="#FAF7F0"
-                        strokeWidth={2}
-                        isAnimationActive
-                        animationDuration={450}
-                        label={SliceLabel}
-                        labelLine={false}
-                      >
-                        <Cell fill={colorAt(0)} />
-                      </Pie>
-                    ) : (
-                      <Pie
-                        data={chartData}
-                        dataKey="value"
-                        nameKey="label"
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={0}
-                        outerRadius={94}
-                        startAngle={90}
-                        endAngle={-270}
-                        stroke="#FAF7F0"
-                        strokeWidth={2}
-                        isAnimationActive
-                        animationDuration={450}
-                        label={SliceLabel}
-                        labelLine={false}
-                      >
-                        {chartData.map((item, index) => (
-                          <Cell key={item.label} fill={colorAt(index)} />
-                        ))}
-                      </Pie>
-                    )}
-                    <Tooltip content={<ChartTooltip />} />
+                    <Pie
+                      data={activeSlices}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={0}
+                      outerRadius={94}
+                      startAngle={90}
+                      endAngle={-270}
+                      stroke={activeSlices.length > 1 ? "#FAF7F0" : "none"}
+                      strokeWidth={activeSlices.length > 1 ? 2 : 0}
+                      isAnimationActive
+                      animationDuration={450}
+                      label={SliceLabel}
+                      labelLine={false}
+                    >
+                      {activeSlices.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<ChartTooltip total={total} />} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
               <ul className="flex min-w-0 flex-col gap-1.5 text-[11px] leading-tight">
-                {data.map((item, index) => (
+                {data.map((item) => (
                   <li
-                    key={item.label}
+                    key={item.name}
                     className="flex min-w-0 items-center gap-3 text-[11px] leading-tight"
                   >
                     <span
                       className="size-3 shrink-0 rounded-full"
-                      style={{ background: colorAt(index) }}
+                      style={{ background: item.color }}
                     />
-                    <span className="min-w-0 break-words text-foreground">{item.label}</span>
+                    <span className="min-w-0 break-words text-foreground">{item.name}</span>
                     <span className="shrink-0 font-semibold text-muted-foreground">
                       {item.value}
                     </span>
@@ -236,8 +216,8 @@ export function TracerPieChartCard({
               </thead>
               <tbody>
                 {data.map((item) => (
-                  <tr key={item.label} className="border-b border-border last:border-b-0">
-                    <td className="px-3 py-2 text-foreground">{item.label}</td>
+                  <tr key={item.name} className="border-b border-border last:border-b-0">
+                    <td className="px-3 py-2 text-foreground">{item.name}</td>
                     <td className="px-3 py-2 text-right font-semibold tabular-nums">
                       {item.value}
                     </td>
