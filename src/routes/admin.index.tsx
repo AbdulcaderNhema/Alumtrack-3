@@ -1,7 +1,24 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Users, UserCheck, Briefcase, Megaphone, History, Database } from "lucide-react";
-import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Users,
+  UserCheck,
+  Briefcase,
+  Megaphone,
+  History,
+  Database,
+  LineChart as LineChartIcon,
+  Table2,
+} from "lucide-react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 import { AdminShell } from "@/components/admin-shell";
 import { LocationCombobox } from "@/components/location-combobox";
@@ -75,19 +92,23 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-PH").format(value);
 }
 
-/** ISO week number (01-53) for a YYYY-MM-DD registration date. */
-function isoWeek(date: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return null;
-  const [, year, month, day] = match;
-  const stamp = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  if (Number.isNaN(stamp.getTime())) return null;
-  const weekday = (stamp.getUTCDay() + 6) % 7;
-  stamp.setUTCDate(stamp.getUTCDate() - weekday + 3);
-  const firstThursday = new Date(Date.UTC(stamp.getUTCFullYear(), 0, 4));
-  const firstWeekday = (firstThursday.getUTCDay() + 6) % 7;
-  firstThursday.setUTCDate(firstThursday.getUTCDate() - firstWeekday + 3);
-  return 1 + Math.round((stamp.getTime() - firstThursday.getTime()) / (7 * 24 * 60 * 60 * 1000));
+function RegistrationTooltip(props: unknown) {
+  const tooltip = props as {
+    active?: boolean;
+    payload?: Array<{ payload?: { name?: string; value?: number } }>;
+  };
+  if (!tooltip.active || !tooltip.payload || tooltip.payload.length === 0) return null;
+  const point = tooltip.payload[0]?.payload;
+  if (!point) return null;
+  const value = point.value ?? 0;
+  return (
+    <div className="rounded-lg border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-sm">
+      <p className="text-[11px] text-muted-foreground">{point.name}</p>
+      <p className="text-sm font-bold text-foreground">
+        {value} {value === 1 ? "registration" : "registrations"}
+      </p>
+    </div>
+  );
 }
 
 /** Older stored activity strings used em-dashes; display them with clean short dashes. */
@@ -101,8 +122,7 @@ function AdminDashboard() {
   const [filterDay, setFilterDay] = useState("");
   const [filterMonth, setFilterMonth] = useState("");
   const [filterYear, setFilterYear] = useState("");
-  const [registrationView, setRegistrationView] = useState<"monthly" | "weekly">("monthly");
-  const [showRegistrationFilters, setShowRegistrationFilters] = useState(false);
+  const [registrationView, setRegistrationView] = useState<"chart" | "table">("chart");
   const [registrationFilterDay, setRegistrationFilterDay] = useState("");
   const [registrationFilterMonth, setRegistrationFilterMonth] = useState("");
   const [registrationFilterYear, setRegistrationFilterYear] = useState("");
@@ -183,31 +203,48 @@ function AdminDashboard() {
   const chartSource = registrationFilterYear
     ? registrations.filter((item) => item.registeredAt.startsWith(registrationFilterYear.trim()))
     : registrations;
-  const registrationChartData =
-    registrationView === "monthly"
-      ? MONTH_NAMES.map((name, index) => {
+  const registrationChartData = MONTH_NAMES.map((name, index) => {
+    const month = String(index + 1).padStart(2, "0");
+    return {
+      label: name.slice(0, 3),
+      name,
+      value: chartSource.filter((item) => item.registeredAt.slice(5, 7) === month).length,
+    };
+  });
+  const maxRegistrationCount = Math.max(20, ...registrationChartData.map((point) => point.value));
+  const registrationCeiling = Math.ceil(maxRegistrationCount / 20) * 20;
+  const registrationTicks = Array.from(
+    { length: registrationCeiling / 20 + 1 },
+    (_, index) => index * 20,
+  );
+  const registrationTableRows =
+    registrationMonthNumber >= 0
+      ? Array.from({ length: 31 }, (_, index) => {
+          const day = index + 1;
+          const month = String(registrationMonthNumber + 1).padStart(2, "0");
+          const label = `${MONTH_NAMES[registrationMonthNumber]} ${day}`;
+          const value = registrationFilterDay
+            ? Number(registrationFilterDay) === day
+              ? filteredRegistrations.length
+              : 0
+            : filteredRegistrations.filter(
+                (item) =>
+                  item.registeredAt.slice(5, 7) === month &&
+                  Number(item.registeredAt.slice(8, 10)) === day,
+              ).length;
+          return { label, value };
+        }).filter((row) => row.value > 0)
+      : MONTH_NAMES.map((name, index) => {
           const month = String(index + 1).padStart(2, "0");
           return {
-            label: name.slice(0, 3),
-            fullLabel: name,
-            value: chartSource.filter((item) => item.registeredAt.slice(5, 7) === month).length,
+            label: name,
+            value: filteredRegistrations.filter((item) => item.registeredAt.slice(5, 7) === month)
+              .length,
           };
-        })
-      : (() => {
-          const counts = new Map<number, number>();
-          for (const item of chartSource) {
-            const week = isoWeek(item.registeredAt);
-            if (week !== null) counts.set(week, (counts.get(week) ?? 0) + 1);
-          }
-          return [...counts.entries()]
-            .sort((a, b) => a[0] - b[0])
-            .slice(-8)
-            .map(([week, value]) => ({
-              label: `W${String(week).padStart(2, "0")}`,
-              fullLabel: `Week ${week}`,
-              value,
-            }));
-        })();
+        });
+  const hasRegistrationFilter = Boolean(
+    registrationFilterDay || registrationFilterMonth || registrationFilterYear,
+  );
 
   return (
     <AdminShell
@@ -293,79 +330,87 @@ function AdminDashboard() {
 
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <div className="rounded-lg border border-border bg-card p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">New registrations per month</h2>
-            <button
-              type="button"
-              onClick={() => setShowRegistrationFilters((open) => !open)}
-              aria-expanded={showRegistrationFilters}
-              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-brand-foreground transition-colors hover:bg-brand-dark"
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-foreground">New registrations per month</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Registrations by Month</p>
+            </div>
+            <div
+              role="group"
+              aria-label="Registration view"
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-muted/40 p-0.5"
             >
-              {showRegistrationFilters ? "Close" : "View all"}
-            </button>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Registration chart interval"
-            className="mt-2 inline-flex rounded-md border border-border bg-muted/40 p-0.5"
-          >
-            {(["monthly", "weekly"] as const).map((view) => (
               <button
-                key={view}
                 type="button"
-                onClick={() => setRegistrationView(view)}
-                aria-pressed={registrationView === view}
-                className={`rounded px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
-                  registrationView === view
-                    ? "bg-brand text-brand-foreground shadow-sm"
+                aria-label="Line chart view"
+                aria-pressed={registrationView === "chart"}
+                onClick={() => setRegistrationView("chart")}
+                className={`inline-flex size-8 items-center justify-center rounded-full transition-colors ${
+                  registrationView === "chart"
+                    ? "bg-muted text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {view}
+                <LineChartIcon className="size-4" />
               </button>
-            ))}
+              <button
+                type="button"
+                aria-label="Table view"
+                aria-pressed={registrationView === "table"}
+                onClick={() => setRegistrationView("table")}
+                className={`inline-flex size-8 items-center justify-center rounded-full transition-colors ${
+                  registrationView === "table"
+                    ? "bg-muted text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Table2 className="size-4" />
+              </button>
+            </div>
           </div>
 
-          {registrationChartData.length === 0 ? (
-            <p className="mt-3 text-xs text-muted-foreground">No registrations available.</p>
-          ) : (
-            <div className="mt-2 h-[170px] w-full">
+          {registrationView === "chart" ? (
+            <div className="mt-1.5 h-[185px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart
+                <LineChart
                   data={registrationChartData}
-                  margin={{ top: 18, right: 8, bottom: 0, left: 0 }}
+                  margin={{ top: 8, right: 12, bottom: 4, left: -12 }}
                 >
+                  <CartesianGrid vertical={false} stroke="var(--muted)" strokeOpacity={0.5} />
                   <XAxis
                     dataKey="label"
+                    interval="preserveStartEnd"
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
-                    interval={0}
+                    tickMargin={8}
+                    minTickGap={12}
                   />
-                  <YAxis hide domain={[0, "dataMax + 1"]} />
-                  <Tooltip
-                    cursor={{ fill: "var(--muted)", opacity: 0.4 }}
-                    formatter={(value) => [`${value} registrations`, "Count"]}
-                    labelFormatter={(label, payload) => payload?.[0]?.payload?.fullLabel ?? label}
+                  <YAxis
+                    domain={[0, registrationCeiling]}
+                    ticks={registrationTicks}
+                    allowDecimals={false}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                    width={36}
                   />
-                  <Bar dataKey="value" fill="#7A121C" radius={[4, 4, 0, 0]} maxBarSize={34}>
-                    <LabelList
-                      dataKey="value"
-                      position="top"
-                      fill="var(--foreground)"
-                      fontSize={10}
-                      fontWeight={700}
-                    />
-                  </Bar>
-                </BarChart>
+                  <Tooltip cursor={{ strokeDasharray: "3 3" }} content={<RegistrationTooltip />} />
+                  <Line
+                    type="monotone"
+                    dataKey="value"
+                    stroke="#7A121C"
+                    strokeWidth={2}
+                    dot={false}
+                    activeDot={{ r: 5, fill: "#7A121C", stroke: "#FFFFFF", strokeWidth: 2 }}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
               </ResponsiveContainer>
             </div>
-          )}
-
-          {showRegistrationFilters && (
-            <div className="mt-3 rounded-md border border-border bg-muted/30 p-3">
-              <div className="grid gap-2 sm:grid-cols-3">
+          ) : (
+            <div className="mt-1.5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                 <LocationCombobox
                   label="Year"
                   value={registrationFilterYear}
@@ -397,41 +442,54 @@ function AdminDashboard() {
                     className="mt-1 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-brand"
                   />
                 </div>
-              </div>
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold text-muted-foreground">
-                  {filteredRegistrations.length} registrations found
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRegistrationFilterDay("");
-                    setRegistrationFilterMonth("");
-                    setRegistrationFilterYear("");
-                  }}
-                  className="rounded-md border border-border px-2.5 py-1 text-[11px] font-semibold text-foreground hover:border-brand"
-                >
-                  Clear
-                </button>
-              </div>
-              <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-400">
-                {filteredRegistrations.map((item) => (
-                  <li
-                    key={item.id}
-                    className="rounded-md border border-border bg-card px-2.5 py-1.5"
-                  >
-                    <p className="truncate text-xs font-semibold text-foreground">{item.name}</p>
-                    <p className="truncate text-[10px] text-muted-foreground">
-                      {item.course} · {item.createdAt}
-                    </p>
-                  </li>
-                ))}
-                {filteredRegistrations.length === 0 && (
-                  <li className="py-4 text-center text-xs text-muted-foreground">
-                    No registrations found.
-                  </li>
+                {hasRegistrationFilter && (
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegistrationFilterDay("");
+                        setRegistrationFilterMonth("");
+                        setRegistrationFilterYear("");
+                      }}
+                      className="h-9 w-full rounded-md border border-border px-2.5 text-xs font-semibold text-foreground hover:border-brand"
+                    >
+                      Clear
+                    </button>
+                  </div>
                 )}
-              </ul>
+              </div>
+
+              <p className="mt-2 inline-flex rounded-full border border-brand bg-brand/10 px-2.5 py-1 text-[11px] font-semibold text-brand">
+                Total Registrations: {formatNumber(filteredRegistrations.length)}
+              </p>
+
+              <div className="mt-2 max-h-[220px] overflow-y-auto rounded-lg border border-border">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="sticky top-0 z-10 bg-card">
+                    <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                      <th className="px-3 py-2 font-semibold">Month / Date</th>
+                      <th className="px-3 py-2 text-right font-semibold">Total Registrations</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {registrationTableRows.map((row) => (
+                      <tr key={row.label} className="border-b border-border last:border-b-0">
+                        <td className="px-3 py-2 text-foreground">{row.label}</td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums text-foreground">
+                          {formatNumber(row.value)}
+                        </td>
+                      </tr>
+                    ))}
+                    {registrationTableRows.length === 0 && (
+                      <tr>
+                        <td colSpan={2} className="px-3 py-6 text-center text-muted-foreground">
+                          No registrations found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
