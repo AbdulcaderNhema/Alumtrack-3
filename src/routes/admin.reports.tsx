@@ -307,7 +307,7 @@ function AdminReports() {
         <GraduatesPerYearCard data={perYear} numbered />
         <TracerPieChartCard
           title="2. Tribal percentage - Muslim / Non-Muslim graduates"
-          subtitle="Cultural and indigenous heritage classification of graduates (Muslim vs. Non-Muslim groups)."
+          subtitle="Cultural and indigenous heritage classification of graduates (Muslim and Non-Muslim)."
           items={tribalSplit}
         />
         <TracerPieChartCard
@@ -317,7 +317,7 @@ function AdminReports() {
         />
         <TracerPieChartCard
           title="4. Group affiliations (secular / non-secular)"
-          subtitle="Membership in student or alumni organizations—non-religious (secular) vs. faith-based (non-secular)."
+          subtitle="Membership in alumni organizations, non-religious (secular) and faith-based (non-secular)."
           items={byAffiliation}
         />
       </div>

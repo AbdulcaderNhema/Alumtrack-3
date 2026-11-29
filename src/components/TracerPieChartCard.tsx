@@ -94,10 +94,10 @@ export function TracerPieChartCard({
     <div
       className={`flex min-h-[420px] w-full min-w-0 flex-col rounded-2xl border border-[#E6DFD5] bg-card/95 p-5 shadow-sm ${className}`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p>
+          <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{subtitle}</p>
         </div>
         <div
           role="group"
@@ -178,6 +178,7 @@ export function TracerPieChartCard({
                         isAnimationActive
                         animationDuration={450}
                         label={SliceLabel}
+                        labelLine={false}
                       >
                         <Cell fill={colorAt(0)} />
                       </Pie>
@@ -197,6 +198,7 @@ export function TracerPieChartCard({
                         isAnimationActive
                         animationDuration={450}
                         label={SliceLabel}
+                        labelLine={false}
                       >
                         {chartData.map((item, index) => (
                           <Cell key={item.label} fill={colorAt(index)} />
