@@ -62,6 +62,7 @@ export function RealAlumniMap({
 }: RealAlumniMapProps) {
   const [mounted, setMounted] = useState(false);
   const [viewKey, setViewKey] = useState<MapViewKey>(initialView);
+  const [viewRequest, setViewRequest] = useState(0);
   const mapRef = useRef<LeafletMap | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -109,6 +110,11 @@ export function RealAlumniMap({
     setMapReady(Boolean(map));
   }, []);
 
+  const handleViewChange = useCallback((key: MapViewKey) => {
+    setViewKey(key);
+    setViewRequest((request) => request + 1);
+  }, []);
+
   // The country filter picks the preset that frames it; ignore the first run so
   // the map keeps whatever view the visitor already selected.
   const lastFocus = useRef<MapViewKey | null>(null);
@@ -120,6 +126,7 @@ export function RealAlumniMap({
     }
     lastFocus.current = focusView;
     setViewKey(focusView);
+    setViewRequest((request) => request + 1);
   }, [focusView]);
 
   const counts = {
@@ -165,6 +172,7 @@ export function RealAlumniMap({
               <LeafletAlumniMap
                 pins={pins}
                 viewKey={viewKey}
+                viewRequest={viewRequest}
                 initialView={viewKey}
                 heightClassName={canvasHeight}
                 onMapReady={handleMapReady}
@@ -187,7 +195,7 @@ export function RealAlumniMap({
               <button
                 key={option.key}
                 type="button"
-                onClick={() => setViewKey(option.key)}
+                onClick={() => handleViewChange(option.key)}
                 aria-pressed={option.key === viewKey}
                 title={option.hint}
                 className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors sm:px-2.5 sm:py-1.5 sm:text-[11px] ${
@@ -202,9 +210,7 @@ export function RealAlumniMap({
             ))}
           </div>
 
-          {showLegend && (
-            <MapLegend counts={counts} />
-          )}
+          {showLegend && <MapLegend counts={counts} />}
 
           {pins.length === 0 && (
             <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-card/60 p-6">
@@ -219,11 +225,23 @@ export function RealAlumniMap({
           <p className="min-w-0 w-full text-[11px] text-muted-foreground sm:w-auto">
             {pins.length} alumni plotted · Tap pin for details
           </p>
-          <div role="group" aria-label="Map zoom" className="flex w-full shrink-0 items-center gap-1 sm:w-auto">
-            <ZoomButton label="Zoom in" onClick={() => mapRef.current?.zoomIn()} disabled={!mapReady}>
+          <div
+            role="group"
+            aria-label="Map zoom"
+            className="flex w-full shrink-0 items-center gap-1 sm:w-auto"
+          >
+            <ZoomButton
+              label="Zoom in"
+              onClick={() => mapRef.current?.zoomIn()}
+              disabled={!mapReady}
+            >
               +
             </ZoomButton>
-            <ZoomButton label="Zoom out" onClick={() => mapRef.current?.zoomOut()} disabled={!mapReady}>
+            <ZoomButton
+              label="Zoom out"
+              onClick={() => mapRef.current?.zoomOut()}
+              disabled={!mapReady}
+            >
               −
             </ZoomButton>
             <button
@@ -255,14 +273,12 @@ export function RealAlumniMap({
               GIS Alumni Map Overview
             </div>
 
-            <div
-              ref={viewportRef}
-              className="absolute inset-0 z-0 h-full w-full overflow-hidden"
-            >
+            <div ref={viewportRef} className="absolute inset-0 z-0 h-full w-full overflow-hidden">
               <Suspense fallback={<MapSkeleton heightClassName="h-full w-full" />}>
                 <LeafletAlumniMap
                   pins={pins}
                   viewKey={viewKey}
+                  viewRequest={viewRequest}
                   initialView={viewKey}
                   heightClassName="h-full w-full"
                   onMapReady={handleMapReady}
@@ -286,7 +302,7 @@ export function RealAlumniMap({
                 <button
                   key={option.key}
                   type="button"
-                  onClick={() => setViewKey(option.key)}
+                  onClick={() => handleViewChange(option.key)}
                   aria-pressed={viewKey === option.key}
                   className={`rounded-xl border px-3 py-2 text-xs font-semibold shadow-md backdrop-blur-md transition-colors sm:text-sm ${
                     viewKey === option.key
@@ -294,7 +310,11 @@ export function RealAlumniMap({
                       : "border-white/50 bg-white/80 text-brand hover:bg-white"
                   }`}
                 >
-                  {option.key === "region" ? "Asia & Middle East" : option.key === "philippines" ? "Philippines" : "Middle East"}
+                  {option.key === "region"
+                    ? "Asia & Middle East"
+                    : option.key === "philippines"
+                      ? "Philippines"
+                      : "Middle East"}
                 </button>
               ))}
             </div>
@@ -307,11 +327,23 @@ export function RealAlumniMap({
               {pins.length} alumni plotted · Tap pin for details
             </div>
 
-            <div role="group" aria-label="Map zoom" className="absolute bottom-4 right-4 z-[1000] flex items-center gap-1.5">
-              <ZoomButton label="Zoom in" onClick={() => mapRef.current?.zoomIn()} disabled={!mapReady}>
+            <div
+              role="group"
+              aria-label="Map zoom"
+              className="absolute bottom-4 right-4 z-[1000] flex items-center gap-1.5"
+            >
+              <ZoomButton
+                label="Zoom in"
+                onClick={() => mapRef.current?.zoomIn()}
+                disabled={!mapReady}
+              >
                 +
               </ZoomButton>
-              <ZoomButton label="Zoom out" onClick={() => mapRef.current?.zoomOut()} disabled={!mapReady}>
+              <ZoomButton
+                label="Zoom out"
+                onClick={() => mapRef.current?.zoomOut()}
+                disabled={!mapReady}
+              >
                 −
               </ZoomButton>
               <button
@@ -342,11 +374,16 @@ function MapLegend({
     <div
       className={`${placementClassName} map-legend pointer-events-none max-w-[148px] rounded-lg border border-border bg-card/95 px-2.5 py-2 shadow-md backdrop-blur sm:max-w-none sm:px-3`}
     >
-      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Map legend</p>
+      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+        Map legend
+      </p>
       <ul className="mt-1.5 space-y-1">
         {MAP_LEGEND.map((item) => (
           <li key={item.status} className="flex items-center gap-1.5">
-            <span className={`size-2.5 shrink-0 rounded-full ${LEGEND_DOT[item.color]}`} aria-hidden />
+            <span
+              className={`size-2.5 shrink-0 rounded-full ${LEGEND_DOT[item.color]}`}
+              aria-hidden
+            />
             <span className="text-[10px] font-semibold leading-tight text-foreground sm:text-[11px]">
               {item.label}
             </span>

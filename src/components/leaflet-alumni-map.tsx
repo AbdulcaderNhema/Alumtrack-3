@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { divIcon, latLngBounds, type DivIcon, type Map as LeafletMap } from "leaflet";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { MAP_VIEWS, type AlumniMapPin, type EmploymentStatus, type MapViewKey } from "@/data/gis";
-import { formatLocationLabel } from "@/lib/geo";
 
 const TILE_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const LABEL_URL =
   "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
-const TILE_ATTRIBUTION =
-  'Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+const TILE_ATTRIBUTION = "Esri, Maxar, Earthstar Geographics, and the GIS User Community";
 
 const STATUS_BADGE: Record<EmploymentStatus, { badge: string; dot: string }> = {
   Employed: {
@@ -23,61 +21,100 @@ const STATUS_BADGE: Record<EmploymentStatus, { badge: string; dot: string }> = {
   },
 };
 
-type PinGroup = {
+type ZoomTier = "country" | "province" | "city";
+
+type MapCluster = {
   key: string;
+  level: ZoomTier;
   lat: number;
   lng: number;
   pins: AlumniMapPin[];
+  country: string;
+  province: string;
+  city: string;
 };
 
-/**
- * Pins that share a workplace (Taguig, Marawi, Dubai, …) are stacked into one
- * marker. Coordinates are rounded to ~11 m so tiny geocoder differences do not
- * split the same city into separate pins.
- */
-function groupKey(pin: AlumniMapPin): string {
-  return `${pin.lat.toFixed(4)}:${pin.lng.toFixed(4)}`;
+function normalizeLocation(value: string | null | undefined, fallback: string): string {
+  const normalized = value?.trim().replace(/\s+/g, " ");
+  return normalized || fallback;
 }
 
-function groupPins(pins: AlumniMapPin[]): PinGroup[] {
-  const groups = new Map<string, PinGroup>();
+function normalizedKey(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+}
+
+function zoomTier(zoom: number): ZoomTier {
+  if (zoom <= 4) return "country";
+  if (zoom <= 7) return "province";
+  return "city";
+}
+
+/** Group the currently filtered pins before rendering any marker. */
+function buildClusters(pins: AlumniMapPin[], level: ZoomTier): MapCluster[] {
+  const groups = new Map<string, MapCluster>();
 
   for (const pin of pins) {
-    const key = groupKey(pin);
+    const country = normalizeLocation(pin.country, "Unknown country");
+    const province = normalizeLocation(pin.region, normalizeLocation(pin.city, country));
+    const city = normalizeLocation(pin.city, province);
+    const countryKey = normalizedKey(country);
+    const provinceKey = normalizedKey(province);
+    const cityKey = normalizedKey(city);
+
+    let key: string;
+    if (level === "country") key = `country:${countryKey}`;
+    else if (level === "province") key = `province:${countryKey}\u0000${provinceKey}`;
+    else key = `city:${countryKey}\u0000${provinceKey}\u0000${cityKey}`;
+
     const existing = groups.get(key);
-    if (existing) existing.pins.push(pin);
-    else groups.set(key, { key, lat: pin.lat, lng: pin.lng, pins: [pin] });
+    if (existing) {
+      existing.pins.push(pin);
+      continue;
+    }
+
+    groups.set(key, {
+      key,
+      level,
+      lat: pin.lat,
+      lng: pin.lng,
+      pins: [pin],
+      country,
+      province,
+      city,
+    });
   }
 
-  return Array.from(groups.values());
+  for (const cluster of groups.values()) {
+    const lat = cluster.pins.reduce((sum, pin) => sum + pin.lat, 0) / cluster.pins.length;
+    const lng = cluster.pins.reduce((sum, pin) => sum + pin.lng, 0) / cluster.pins.length;
+    cluster.lat = Number.isFinite(lat) ? lat : 0;
+    cluster.lng = Number.isFinite(lng) ? lng : 0;
+  }
+
+  return [...groups.values()];
 }
 
-/** Teardrop marker: green for employed alumni, yellow for unemployed. */
+/** Teardrop marker: green for employed alumni, yellow for unemployed; single pins always say 1. */
 function pinIcon(pin: AlumniMapPin): DivIcon {
   const variant = pin.status === "Employed" ? "employed" : "unemployed";
   return divIcon({
     className: "alumni-marker",
-    html: `<span class="alumni-pin alumni-pin--${variant}"><span>${pin.name.charAt(
-      0,
-    )}</span></span>`,
+    html: `<span class="alumni-pin alumni-pin--${variant}"><span>1</span></span>`,
     iconSize: [34, 42],
     iconAnchor: [17, 41],
     popupAnchor: [0, -37],
   });
 }
 
-/** Round cluster bubble showing how many alumni share the same location. */
-function clusterIcon(group: PinGroup): DivIcon {
-  const employed = group.pins.filter((pin) => pin.status === "Employed").length;
-  const variant =
-    employed === 0 ? "unemployed" : employed === group.pins.length ? "employed" : "mixed";
-
+/** Maroon round cluster bubble with the complete filtered count. */
+function clusterIcon(cluster: MapCluster, large = false): DivIcon {
+  const size = large ? 48 : 44;
   return divIcon({
     className: "alumni-marker alumni-marker--cluster",
-    html: `<span class="alumni-pin alumni-pin--cluster alumni-pin--${variant}"><span>${group.pins.length}</span></span>`,
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-    popupAnchor: [0, -24],
+    html: `<span class="alumni-pin alumni-pin--cluster alumni-pin--mixed"><span>${cluster.pins.length}</span></span>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
   });
 }
 
@@ -85,58 +122,31 @@ function presetFor(key: MapViewKey) {
   return MAP_VIEWS.find((view) => view.key === key) ?? MAP_VIEWS[0]!;
 }
 
-type Envelope = { minLng: number; maxLng: number; minLat: number; maxLat: number };
-
-/** Pins that belong to a preset's theme, used to guarantee nothing is cropped. */
-const VIEW_ENVELOPES: Record<MapViewKey, Envelope> = {
-  region: { minLng: 24, maxLng: 150, minLat: -10, maxLat: 50 },
-  philippines: { minLng: 106, maxLng: 138, minLat: -4, maxLat: 28 },
-  "middle-east": { minLng: 18, maxLng: 68, minLat: 2, maxLat: 48 },
-};
-
-function pinsForView(viewKey: MapViewKey, pins: AlumniMapPin[]): AlumniMapPin[] {
-  const envelope = VIEW_ENVELOPES[viewKey];
-  return pins.filter(
-    (pin) =>
-      pin.lng >= envelope.minLng &&
-      pin.lng <= envelope.maxLng &&
-      pin.lat >= envelope.minLat &&
-      pin.lat <= envelope.maxLat,
-  );
-}
-
-/**
- * Keeps the Leaflet camera in sync with the preset buttons / filters:
- * a preset change frames that region (plus every pin inside it), a filter
- * change frames the visible pins.
- */
-function MapCamera({ viewKey, pins }: { viewKey: MapViewKey; pins: AlumniMapPin[] }) {
+/** Keep Leaflet camera commands and filter-driven bounds in one place. */
+function MapCamera({
+  viewKey,
+  viewRequest,
+  pins,
+}: {
+  viewKey: MapViewKey;
+  viewRequest: number;
+  pins: AlumniMapPin[];
+}) {
   const map = useMap();
   const pinKey = pins.map((pin) => pin.id).join("|");
-  const lastView = useRef<MapViewKey | null>(null);
+  const lastView = useRef<string | null>(null);
   const lastPins = useRef<string | null>(null);
 
   useEffect(() => {
     map.invalidateSize();
 
-    if (lastView.current !== viewKey) {
-      lastView.current = viewKey;
+    const viewId = `${viewKey}:${viewRequest}`;
+    if (lastView.current !== viewId) {
+      lastView.current = viewId;
       lastPins.current = pinKey;
-
-      const { bounds } = presetFor(viewKey);
-      const target = latLngBounds([
-        [bounds.minLat, bounds.minLng],
-        [bounds.maxLat, bounds.maxLng],
-      ]);
-
-      // Expand the preset so every pin in that region stays on screen - e.g.
-      // the Middle East view must show West KSA and the East UAE coast at once.
-      const visible = pinsForView(viewKey, pins);
-      if (visible.length > 0) {
-        target.extend(latLngBounds(visible.map((pin) => [pin.lat, pin.lng] as [number, number])));
-      }
-
-      map.flyToBounds(target, { padding: [18, 18], duration: 0.45 });
+      const preset = presetFor(viewKey);
+      // Quick jumps require the exact requested zoom, not an approximate fitBounds zoom.
+      map.flyTo(preset.center, preset.zoom, { duration: 0.45 });
       return;
     }
 
@@ -149,16 +159,29 @@ function MapCamera({ viewKey, pins }: { viewKey: MapViewKey; pins: AlumniMapPin[
         });
       }
     }
-  }, [map, viewKey, pinKey, pins]);
+  }, [map, viewKey, viewRequest, pinKey, pins]);
 
   return null;
 }
 
-/**
- * Hands the live Leaflet map instance to the wrapper so the zoom buttons
- * below the canvas (outside the map) can call `map.zoomIn()` /
- * `map.zoomOut()`.
- */
+/** Re-aggregate clusters after every Leaflet zoom or view reset. */
+function MapZoomTracker({ onZoomChange }: { onZoomChange: (zoom: number) => void }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const updateZoom = () => onZoomChange(map.getZoom());
+    updateZoom();
+    map.on("zoomend", updateZoom);
+    map.on("viewreset", updateZoom);
+    return () => {
+      map.off("zoomend", updateZoom);
+      map.off("viewreset", updateZoom);
+    };
+  }, [map, onZoomChange]);
+
+  return null;
+}
+
 function MapBridge({
   onMapReady,
 }: {
@@ -187,77 +210,65 @@ function StatusPill({ status }: { status: EmploymentStatus }) {
   );
 }
 
-function SinglePinPopup({ pin }: { pin: AlumniMapPin }) {
+function PinCard({ pin }: { pin: AlumniMapPin }) {
   return (
-    <div className="w-[218px] font-sans">
-      <p className="text-sm font-bold leading-snug text-foreground">{pin.name}</p>
-
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+    <li className="rounded-md border border-border bg-muted/40 px-2 py-1.5">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[11px] font-semibold leading-tight text-foreground">{pin.name}</span>
         <StatusPill status={pin.status} />
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {pin.precision === "city" ? "City level" : "State level"}
-        </span>
       </div>
-
-      <dl className="mt-2.5 space-y-2 text-[11px] leading-snug">
-        <div className="flex gap-2">
-          <dt className="w-14 shrink-0 pt-px text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Location
-          </dt>
-          <dd className="min-w-0 font-semibold text-foreground">
-            {formatLocationLabel({ city: pin.city, province: pin.region, country: pin.country })}
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-14 shrink-0 pt-px text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Company
-          </dt>
-          <dd className="min-w-0 font-semibold text-foreground">
-            {pin.company ?? "Not employed - open to opportunities"}
-            <span className="block font-normal text-muted-foreground">
-              {pin.role} · {pin.course}, Batch {pin.batch}
-            </span>
-          </dd>
-        </div>
-      </dl>
-    </div>
+      <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+        <span className="font-semibold text-foreground">Company / Institution:</span>{" "}
+        {pin.company ?? "Not employed - open to opportunities"}
+      </p>
+      <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+        <span className="font-semibold text-foreground">Job Title:</span> {pin.role}
+      </p>
+      <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+        <span className="font-semibold text-foreground">Course &amp; Batch Year:</span> {pin.course}
+        , Batch {pin.batch}
+      </p>
+    </li>
   );
 }
 
-function GroupedPinPopup({ group }: { group: PinGroup }) {
-  const first = group.pins[0]!;
-  const employed = group.pins.filter((pin) => pin.status === "Employed").length;
+function clusterTitle(cluster: MapCluster): string {
+  const count = cluster.pins.length;
+  if (cluster.level === "country") return `${count} alumni in ${cluster.country}`;
+  if (cluster.level === "province")
+    return `${count} alumni in ${cluster.province}, ${cluster.country}`;
+  return `${count} alumni in ${cluster.city}`;
+}
+
+function ClusterPopup({ cluster }: { cluster: MapCluster }) {
+  const count = cluster.pins.length;
+  const employed = cluster.pins.filter((pin) => pin.status === "Employed").length;
+  const cityLocation = [cluster.city, cluster.province, cluster.country]
+    .filter(Boolean)
+    .map((value) => value.toLocaleUpperCase())
+    .join(", ");
 
   return (
     <div className="w-[238px] font-sans">
-      <p className="text-sm font-bold leading-snug text-foreground">
-        {group.pins.length} alumni in {first.city}
-      </p>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-        {formatLocationLabel({ city: first.city, province: first.region, country: first.country })}
-      </p>
+      <p className="text-sm font-bold leading-snug text-foreground">{clusterTitle(cluster)}</p>
+      {cluster.level === "city" && (
+        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {cityLocation}
+        </p>
+      )}
+      {cluster.level === "province" && (
+        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {cluster.province.toLocaleUpperCase()}, {cluster.country.toLocaleUpperCase()}
+        </p>
+      )}
       <p className="mt-1 text-[10px] font-semibold">
         <span className="text-success">{employed} employed</span>
         <span className="text-muted-foreground"> · </span>
-        <span className="text-highlight-foreground">{group.pins.length - employed} unemployed</span>
+        <span className="text-highlight-foreground">{count - employed} unemployed</span>
       </p>
-
       <ul className="mt-2 max-h-52 space-y-2 overflow-y-auto pr-1">
-        {group.pins.map((pin) => (
-          <li key={pin.id} className="rounded-md border border-border bg-muted/40 px-2 py-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-[11px] font-semibold leading-tight text-foreground">
-                {pin.name}
-              </span>
-              <StatusPill status={pin.status} />
-            </div>
-            <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
-              {pin.company ?? "Not employed - open to opportunities"}
-            </p>
-            <p className="text-[10px] leading-tight text-muted-foreground">
-              {pin.role} · {pin.course}, Batch {pin.batch}
-            </p>
-          </li>
+        {cluster.pins.map((pin) => (
+          <PinCard key={pin.id} pin={pin} />
         ))}
       </ul>
     </div>
@@ -268,6 +279,8 @@ type LeafletAlumniMapProps = {
   pins: AlumniMapPin[];
   /** Currently selected preset (controlled by the wrapper). */
   viewKey: MapViewKey;
+  /** Incremented for every quick-jump request, including repeated clicks on the active preset. */
+  viewRequest: number;
   /** Preset that decides the very first camera position. */
   initialView: MapViewKey;
   /** Tailwind height utilities for the map canvas. */
@@ -279,20 +292,15 @@ type LeafletAlumniMapProps = {
 export function LeafletAlumniMap({
   pins,
   viewKey,
+  viewRequest,
   initialView,
   heightClassName,
   onMapReady,
 }: LeafletAlumniMapProps) {
   const preset = presetFor(initialView);
-  const groups = useMemo(() => groupPins(pins), [pins]);
-  const markers = useMemo(
-    () =>
-      groups.map((group) => ({
-        group,
-        icon: group.pins.length > 1 ? clusterIcon(group) : pinIcon(group.pins[0]!),
-      })),
-    [groups],
-  );
+  const [zoom, setZoom] = useState(preset.zoom);
+  const level = zoomTier(zoom);
+  const clusters = useMemo(() => buildClusters(pins, level), [pins, level]);
 
   return (
     <MapContainer
@@ -307,36 +315,33 @@ export function LeafletAlumniMap({
     >
       <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} maxZoom={19} />
       <TileLayer url={LABEL_URL} attribution={TILE_ATTRIBUTION} maxZoom={19} />
-      <MapCamera viewKey={viewKey} pins={pins} />
+      <MapCamera viewKey={viewKey} viewRequest={viewRequest} pins={pins} />
+      <MapZoomTracker onZoomChange={setZoom} />
       <MapBridge onMapReady={onMapReady} />
 
-      {markers.map(({ group, icon }) => {
-        const first = group.pins[0]!;
-        const label =
-          group.pins.length > 1
-            ? `${group.pins.length} alumni - ${first.city}, ${first.country}`
-            : `${first.name} - ${first.city}, ${first.country}`;
+      {clusters.map((cluster) => {
+        const count = cluster.pins.length;
+        const first = cluster.pins[0]!;
+        const singleCityPin = cluster.level === "city" && count === 1;
+        const label = singleCityPin
+          ? `${first.name} — ${first.city}, ${first.country}`
+          : `${clusterTitle(cluster)} — ${cluster.province}, ${cluster.country}`;
+        const icon = singleCityPin
+          ? pinIcon(first)
+          : clusterIcon(cluster, cluster.level !== "city");
 
         return (
           <Marker
-            key={group.key}
-            position={[group.lat, group.lng]}
+            key={cluster.key}
+            position={[cluster.lat, cluster.lng]}
             icon={icon}
-            zIndexOffset={10}
+            zIndexOffset={singleCityPin ? 10 : 20}
             title={label}
             alt={label}
             keyboard
           >
-            <Popup
-              maxWidth={group.pins.length > 1 ? 280 : 260}
-              minWidth={group.pins.length > 1 ? 240 : 210}
-              autoPan
-            >
-              {group.pins.length > 1 ? (
-                <GroupedPinPopup group={group} />
-              ) : (
-                <SinglePinPopup pin={first} />
-              )}
+            <Popup maxWidth={280} minWidth={240} autoPan>
+              <ClusterPopup cluster={cluster} />
             </Popup>
           </Marker>
         );

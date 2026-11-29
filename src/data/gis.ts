@@ -307,7 +307,7 @@ export const MAP_VIEWS: MapView[] = [
     short: "PH",
     hint: "City / municipality precision",
     center: [12, 122],
-    zoom: 5,
+    zoom: 6,
     bounds: { minLng: 112, maxLng: 132, minLat: 2, maxLat: 22 },
   },
   {

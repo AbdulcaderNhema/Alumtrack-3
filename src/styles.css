@@ -310,6 +310,8 @@ a.bg-destructive {
   border-radius: 9999px;
   transform: none;
   font-size: 14px;
+  background: var(--brand);
+  color: var(--brand-foreground);
 }
 
 .alumni-marker--cluster:hover .alumni-pin--cluster,
