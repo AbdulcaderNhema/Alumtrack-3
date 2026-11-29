@@ -67,7 +67,10 @@ export type AdminRecentAlumnus = {
   batch: string;
   status: string;
   verificationStatus: VerificationStatus;
+  /** Display date (DD-MM-YYYY). */
   createdAt: string;
+  /** Raw Manila date (YYYY-MM-DD) for charting and Year/Month/Day filters. */
+  registeredAt: string;
 };
 
 export type AdminDashboardData =

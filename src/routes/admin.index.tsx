@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Users, UserCheck, Briefcase, Megaphone, History, Database } from "lucide-react";
+import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { AdminShell } from "@/components/admin-shell";
 import { LocationCombobox } from "@/components/location-combobox";
@@ -74,6 +75,21 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-PH").format(value);
 }
 
+/** ISO week number (01-53) for a YYYY-MM-DD registration date. */
+function isoWeek(date: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return null;
+  const [, year, month, day] = match;
+  const stamp = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (Number.isNaN(stamp.getTime())) return null;
+  const weekday = (stamp.getUTCDay() + 6) % 7;
+  stamp.setUTCDate(stamp.getUTCDate() - weekday + 3);
+  const firstThursday = new Date(Date.UTC(stamp.getUTCFullYear(), 0, 4));
+  const firstWeekday = (firstThursday.getUTCDay() + 6) % 7;
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - firstWeekday + 3);
+  return 1 + Math.round((stamp.getTime() - firstThursday.getTime()) / (7 * 24 * 60 * 60 * 1000));
+}
+
 /** Older stored activity strings used em-dashes; display them with clean short dashes. */
 function cleanActivityText(value: string): string {
   return value.replace(/\u2014/g, "-");
@@ -85,6 +101,11 @@ function AdminDashboard() {
   const [filterDay, setFilterDay] = useState("");
   const [filterMonth, setFilterMonth] = useState("");
   const [filterYear, setFilterYear] = useState("");
+  const [registrationView, setRegistrationView] = useState<"monthly" | "weekly">("monthly");
+  const [showRegistrationFilters, setShowRegistrationFilters] = useState(false);
+  const [registrationFilterDay, setRegistrationFilterDay] = useState("");
+  const [registrationFilterMonth, setRegistrationFilterMonth] = useState("");
+  const [registrationFilterYear, setRegistrationFilterYear] = useState("");
 
   if (!data.ok) {
     return (
@@ -138,6 +159,56 @@ function AdminDashboard() {
     [activity, filterDay, filterYear, monthNumber],
   );
 
+  const registrations = data.recentRegistrations;
+  const registrationMonthNumber = registrationFilterMonth
+    ? MONTH_NAMES.findIndex(
+        (name) =>
+          name.toLowerCase() === registrationFilterMonth.trim().toLowerCase() ||
+          name.toLowerCase().startsWith(registrationFilterMonth.trim().toLowerCase()),
+      )
+    : -1;
+  const registrationYearOptions = [
+    ...new Set([
+      ...registrations.map((item) => item.registeredAt.slice(0, 4)).filter(Boolean),
+      ...BASE_YEAR_OPTIONS.map((option) => option.label),
+    ]),
+  ].sort((a, b) => b.localeCompare(a));
+  const filteredRegistrations = registrations.filter((item) => {
+    const [year, month, day] = item.registeredAt.split("-");
+    if (registrationFilterYear && year !== registrationFilterYear.trim()) return false;
+    if (registrationMonthNumber >= 0 && Number(month) !== registrationMonthNumber + 1) return false;
+    if (registrationFilterDay && Number(day) !== Number(registrationFilterDay)) return false;
+    return true;
+  });
+  const chartSource = registrationFilterYear
+    ? registrations.filter((item) => item.registeredAt.startsWith(registrationFilterYear.trim()))
+    : registrations;
+  const registrationChartData =
+    registrationView === "monthly"
+      ? MONTH_NAMES.map((name, index) => {
+          const month = String(index + 1).padStart(2, "0");
+          return {
+            label: name.slice(0, 3),
+            fullLabel: name,
+            value: chartSource.filter((item) => item.registeredAt.slice(5, 7) === month).length,
+          };
+        })
+      : (() => {
+          const counts = new Map<number, number>();
+          for (const item of chartSource) {
+            const week = isoWeek(item.registeredAt);
+            if (week !== null) counts.set(week, (counts.get(week) ?? 0) + 1);
+          }
+          return [...counts.entries()]
+            .sort((a, b) => a[0] - b[0])
+            .slice(-8)
+            .map(([week, value]) => ({
+              label: `W${String(week).padStart(2, "0")}`,
+              fullLabel: `Week ${week}`,
+              value,
+            }));
+        })();
+
   return (
     <AdminShell
       title="Dashboard"
@@ -158,13 +229,17 @@ function AdminDashboard() {
           <Link
             key={meta.key}
             to={meta.to}
-            className="group block rounded-lg border border-border bg-card p-4 transition-colors hover:border-brand"
+            className="group flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 transition-colors hover:border-brand"
           >
-            <meta.icon className="size-4 text-brand" />
-            <p className="mt-3 text-2xl font-bold text-foreground">
-              {formatNumber(stats[meta.key])}
-            </p>
-            <p className="text-xs text-muted-foreground group-hover:text-brand">{meta.label}</p>
+            <meta.icon className="size-4 shrink-0 text-brand" />
+            <span className="min-w-0">
+              <span className="block text-xl font-bold leading-tight text-foreground">
+                {formatNumber(stats[meta.key])}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground group-hover:text-brand">
+                {meta.label}
+              </span>
+            </span>
           </Link>
         ))}
       </div>
@@ -218,39 +293,147 @@ function AdminDashboard() {
 
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         <div className="rounded-lg border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold text-foreground">New registrations per month</h2>
-          {(() => {
-            const counts = new Map<string, number>();
-            for (const item of data.ok ? data.recentRegistrations : []) {
-              const key = item.createdAt.slice(0, 7);
-              if (key && /^\d{4}-\d{2}$/.test(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
-            }
-            const entries = [...counts.entries()]
-              .sort((a, b) => a[0].localeCompare(b[0]))
-              .slice(-8);
-            const max = Math.max(1, ...entries.map(([, value]) => value));
-            if (entries.length === 0) {
-              return <p className="mt-3 text-xs text-muted-foreground">No recent registrations.</p>;
-            }
-            return (
-              <div className="mt-3 flex h-28 items-end gap-1.5">
-                {entries.map(([month, value]) => (
-                  <div
-                    key={month}
-                    className="flex h-full flex-1 flex-col items-center justify-end gap-1"
-                  >
-                    <span className="text-[10px] text-muted-foreground">{value}</span>
-                    <div
-                      className="w-full rounded-t bg-brand/80"
-                      style={{ height: `${Math.max(4, (value / max) * 100)}%` }}
-                      title={`${month}: ${value}`}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">New registrations per month</h2>
+            <button
+              type="button"
+              onClick={() => setShowRegistrationFilters((open) => !open)}
+              aria-expanded={showRegistrationFilters}
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-semibold text-brand-foreground transition-colors hover:bg-brand-dark"
+            >
+              {showRegistrationFilters ? "Close" : "View all"}
+            </button>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Registration chart interval"
+            className="mt-2 inline-flex rounded-md border border-border bg-muted/40 p-0.5"
+          >
+            {(["monthly", "weekly"] as const).map((view) => (
+              <button
+                key={view}
+                type="button"
+                onClick={() => setRegistrationView(view)}
+                aria-pressed={registrationView === view}
+                className={`rounded px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
+                  registrationView === view
+                    ? "bg-brand text-brand-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {view}
+              </button>
+            ))}
+          </div>
+
+          {registrationChartData.length === 0 ? (
+            <p className="mt-3 text-xs text-muted-foreground">No registrations available.</p>
+          ) : (
+            <div className="mt-2 h-[170px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={registrationChartData}
+                  margin={{ top: 18, right: 8, bottom: 0, left: 0 }}
+                >
+                  <XAxis
+                    dataKey="label"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                    interval={0}
+                  />
+                  <YAxis hide domain={[0, "dataMax + 1"]} />
+                  <Tooltip
+                    cursor={{ fill: "var(--muted)", opacity: 0.4 }}
+                    formatter={(value) => [`${value} registrations`, "Count"]}
+                    labelFormatter={(label, payload) => payload?.[0]?.payload?.fullLabel ?? label}
+                  />
+                  <Bar dataKey="value" fill="#7A121C" radius={[4, 4, 0, 0]} maxBarSize={34}>
+                    <LabelList
+                      dataKey="value"
+                      position="top"
+                      fill="var(--foreground)"
+                      fontSize={10}
+                      fontWeight={700}
                     />
-                    <span className="text-[9px] text-muted-foreground">{month.slice(5)}</span>
-                  </div>
-                ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+          {showRegistrationFilters && (
+            <div className="mt-3 rounded-md border border-border bg-muted/30 p-3">
+              <div className="grid gap-2 sm:grid-cols-3">
+                <LocationCombobox
+                  label="Year"
+                  value={registrationFilterYear}
+                  onChange={(value) => setRegistrationFilterYear(value.trim())}
+                  options={registrationYearOptions.map((year) => ({ label: year }))}
+                  placeholder="All years"
+                  sortOptions={false}
+                />
+                <LocationCombobox
+                  label="Month"
+                  value={registrationFilterMonth}
+                  onChange={(value) => setRegistrationFilterMonth(value.trim())}
+                  options={MONTH_NAMES.map((month) => ({ label: month }))}
+                  placeholder="All months"
+                  sortOptions={false}
+                />
+                <div>
+                  <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Day
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={registrationFilterDay}
+                    onChange={(event) => setRegistrationFilterDay(event.target.value)}
+                    placeholder="All days"
+                    aria-label="Filter registrations by day (1-31)"
+                    className="mt-1 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-brand"
+                  />
+                </div>
               </div>
-            );
-          })()}
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-muted-foreground">
+                  {filteredRegistrations.length} registrations found
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegistrationFilterDay("");
+                    setRegistrationFilterMonth("");
+                    setRegistrationFilterYear("");
+                  }}
+                  className="rounded-md border border-border px-2.5 py-1 text-[11px] font-semibold text-foreground hover:border-brand"
+                >
+                  Clear
+                </button>
+              </div>
+              <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-400">
+                {filteredRegistrations.map((item) => (
+                  <li
+                    key={item.id}
+                    className="rounded-md border border-border bg-card px-2.5 py-1.5"
+                  >
+                    <p className="truncate text-xs font-semibold text-foreground">{item.name}</p>
+                    <p className="truncate text-[10px] text-muted-foreground">
+                      {item.course} · {item.createdAt}
+                    </p>
+                  </li>
+                ))}
+                {filteredRegistrations.length === 0 && (
+                  <li className="py-4 text-center text-xs text-muted-foreground">
+                    No registrations found.
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
         </div>
         <div className="rounded-lg border border-border bg-card p-4">
           <div className="flex items-center justify-between gap-2">

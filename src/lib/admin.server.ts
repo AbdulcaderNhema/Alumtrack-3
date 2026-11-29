@@ -278,8 +278,7 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
                 employment_status, verification_status, created_at
            FROM alumni_profiles
           WHERE COALESCE(is_deleted, 0) = 0
-          ORDER BY created_at DESC, id DESC
-          LIMIT 5`,
+          ORDER BY created_at DESC, id DESC`,
       ),
     ]);
 
@@ -342,6 +341,10 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
           status: employmentLabel(row.employment_status),
           verificationStatus: row.verification_status,
           createdAt: formatDate(row.created_at),
+          registeredAt: (() => {
+            const date = manilaDate(row.created_at);
+            return date === "-" ? "" : date;
+          })(),
         };
       }),
     };
