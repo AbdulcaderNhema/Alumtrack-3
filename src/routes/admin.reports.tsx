@@ -4,7 +4,7 @@ import { BarChart3 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
-import { BarList, DonutChart, ColumnChart } from "@/components/cluster-map";
+import { PieChart, ColumnChart } from "@/components/cluster-map";
 import {
   findCountryByName,
   loadGeoCountries,
@@ -186,23 +186,6 @@ function AdminReports() {
     [all, filters],
   );
 
-  const kpis = useMemo(() => {
-    const total = filtered.length;
-    const employedList = filtered.filter((r) => r.employmentStatus === "employed");
-    const employed = employedList.length;
-    const unemployed = filtered.filter((r) => r.employmentStatus === "unemployed").length;
-    const local = employedList.filter((r) => !r.abroad).length;
-    const abroad = employedList.filter((r) => r.abroad).length;
-    const format = (n: number) => new Intl.NumberFormat("en-PH").format(n);
-    return [
-      { label: "Total graduates", value: format(total) },
-      { label: "Employed", value: format(employed) },
-      { label: "Unemployed", value: format(unemployed) },
-      { label: "Employed locally", value: format(local) },
-      { label: "Employed abroad", value: format(abroad) },
-    ];
-  }, [filtered]);
-
   const perYear = useMemo(() => {
     const counts = new Map<string, number>();
     for (const r of filtered) {
@@ -264,25 +247,23 @@ function AdminReports() {
   return (
     <AdminShell
       title="Reports & Graduate Statistics"
-      subtitle="Tracer study analytics and GIS distribution of graduates."
+      subtitle="Graduate tracer study analytics and statistical breakdowns."
     >
       <section className="rounded-lg border border-border bg-card p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-            GIS &amp; report filters
+            Report filters
           </p>
-          {activeCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setFilters(emptyFilters)}
-              className="text-[11px] font-medium text-brand hover:underline"
-            >
-              Clear all ({activeCount})
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setFilters(emptyFilters)}
+            className="text-xs font-semibold text-red-700 hover:text-red-900"
+          >
+            Clear all{activeCount > 0 ? ` (${activeCount})` : ""}
+          </button>
         </div>
         {!data.ok && <p className="mt-2 text-xs text-red-600">{data.message}</p>}
-        <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-10">
+        <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-7">
           <MultiFilterSelect
             compact
             placeholder="All batch years"
@@ -317,30 +298,6 @@ function AdminReports() {
           />
           <MultiFilterSelect
             compact
-            placeholder="All genders"
-            options={options.genders}
-            value={filters.gender}
-            onChange={(v) => set("gender", v)}
-            allLabel="All genders"
-          />
-          <MultiFilterSelect
-            compact
-            placeholder="All group affiliations"
-            options={options.affiliations}
-            value={filters.affiliation}
-            onChange={(v) => set("affiliation", v)}
-            allLabel="All group affiliations"
-          />
-          <MultiFilterSelect
-            compact
-            placeholder="All employment statuses"
-            options={options.employments}
-            value={filters.employment}
-            onChange={(v) => set("employment", v)}
-            allLabel="All employment statuses"
-          />
-          <MultiFilterSelect
-            compact
             placeholder="All countries"
             options={countryOptions}
             value={filters.country}
@@ -358,27 +315,18 @@ function AdminReports() {
         </div>
       </section>
 
-      <div className="mt-4 grid w-full max-w-full min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {kpis.map((kpi) => (
-          <div key={kpi.label} className="rounded-lg border border-border bg-card p-4">
-            <p className="text-2xl font-bold text-foreground">{kpi.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{kpi.label}</p>
-          </div>
-        ))}
-      </div>
-
       <div className="mt-4 grid w-full max-w-full min-w-0 gap-4 md:grid-cols-2">
         <Panel title="1. No. of graduates per year (masteral & undergrad)" icon>
-          <ResponsiveColumnChart items={perYear} />
+          <ResponsiveColumnChart items={perYear} barHeight={240} />
         </Panel>
         <Panel title="2. Tribal percentage - Muslim / Non-Muslim graduates" icon>
-          <DonutChart items={tribalSplit} />
+          <PieChart items={tribalSplit} />
         </Panel>
         <Panel title="3. No. of graduates by gender" icon>
-          <ColumnChart items={byGender} tone="success" />
+          <PieChart items={byGender} />
         </Panel>
         <Panel title="4. Group affiliations (secular / non-secular)" icon>
-          <DonutChart items={byAffiliation} />
+          <PieChart items={byAffiliation} />
         </Panel>
       </div>
     </AdminShell>
@@ -389,21 +337,31 @@ function AdminReports() {
 function ResponsiveColumnChart({
   items,
   tone,
+  barHeight,
 }: {
   items: { label: string; value: number }[];
   tone?: "brand" | "success" | "highlight";
+  barHeight?: number;
 }) {
   return (
     <div className="w-full min-w-0 max-w-full">
       <div className="block w-full overflow-x-auto md:hidden">
         <div className="min-w-[560px]">
-          <ColumnChart items={items} {...(tone ? { tone } : {})} />
+          <ColumnChart
+            items={items}
+            {...(tone ? { tone } : {})}
+            {...(barHeight ? { barHeight } : {})}
+          />
         </div>
       </div>
       <div className="hidden w-full min-w-0 md:block">
         <div className="overflow-x-auto md:max-h-[350px] md:overflow-y-auto md:scrollbar-thin md:scrollbar-thumb-gray-400">
           <div className="min-w-[720px]">
-            <ColumnChart items={items} {...(tone ? { tone } : {})} />
+            <ColumnChart
+              items={items}
+              {...(tone ? { tone } : {})}
+              {...(barHeight ? { barHeight } : {})}
+            />
           </div>
         </div>
       </div>

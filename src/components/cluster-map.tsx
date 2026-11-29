@@ -106,12 +106,116 @@ export function DonutChart({
   );
 }
 
+/** Solid pie chart with bold percentages rendered inside each slice. */
+export function PieChart({
+  items,
+  size = 240,
+}: {
+  items: { label: string; value: number }[];
+  size?: number;
+}) {
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+  const radius = size / 2 - 6;
+  const center = size / 2;
+
+  const slices = items
+    .map((item, index) => ({ ...item, index }))
+    .filter((item) => item.value > 0 && total > 0)
+    .reduce<
+      Array<{
+        label: string;
+        value: number;
+        pct: number;
+        path: string;
+        lx: number;
+        ly: number;
+        color: string;
+        endAngle: number;
+      }>
+    >((acc, item) => {
+      const start = acc.length ? acc[acc.length - 1]!.endAngle : -Math.PI / 2;
+      const angle = (item.value / total) * Math.PI * 2;
+      const end = start + angle;
+      const x1 = center + Math.cos(start) * radius;
+      const y1 = center + Math.sin(start) * radius;
+      const x2 = center + Math.cos(end) * radius;
+      const y2 = center + Math.sin(end) * radius;
+      const mid = start + angle / 2;
+      acc.push({
+        label: item.label,
+        value: item.value,
+        pct: Math.round((item.value / total) * 100),
+        path: `M ${center} ${center} L ${x1} ${y1} A ${radius} ${radius} 0 ${
+          angle > Math.PI ? 1 : 0
+        } 1 ${x2} ${y2} Z`,
+        lx: center + Math.cos(mid) * radius * 0.62,
+        ly: center + Math.sin(mid) * radius * 0.62,
+        color: SERIES_COLORS[item.index % SERIES_COLORS.length] ?? "var(--brand)",
+        endAngle: end,
+      });
+      return acc;
+    }, []);
+
+  return (
+    <div className="flex w-full max-w-full min-w-0 flex-col items-center gap-5 lg:flex-row lg:gap-8">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="h-auto w-full max-w-[250px] shrink-0"
+        role="img"
+        aria-label="Pie chart"
+      >
+        {slices.length === 0 ? (
+          <circle cx={center} cy={center} r={radius} fill="var(--muted)" />
+        ) : (
+          slices.map((slice) => (
+            <g key={slice.label}>
+              <path d={slice.path} fill={slice.color} stroke="var(--card)" strokeWidth={2} />
+              {slice.pct >= 4 && (
+                <text
+                  x={slice.lx}
+                  y={slice.ly}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill="#FFFFFF"
+                  fontSize={size * 0.065}
+                  fontWeight={800}
+                  style={{ textShadow: "0 1px 3px rgba(0,0,0,0.55)" }}
+                >
+                  {slice.pct}%
+                </text>
+              )}
+            </g>
+          ))
+        )}
+      </svg>
+      <ul className="w-full min-w-0 space-y-2 lg:flex-1">
+        {items.map((item, index) => (
+          <li key={item.label} className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+            <span
+              className="size-3 shrink-0 rounded-full"
+              style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }}
+            />
+            <span className="min-w-0 flex-1 break-words text-foreground">{item.label}</span>
+            <span className="shrink-0 font-semibold text-muted-foreground">
+              {item.value} · {total > 0 ? Math.round((item.value / total) * 100) : 0}%
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ColumnChart({
   items,
   tone = "brand",
+  barHeight = 140,
 }: {
   items: { label: string; value: number }[];
   tone?: "brand" | "success" | "highlight";
+  barHeight?: number;
 }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   const bar =
@@ -124,7 +228,7 @@ export function ColumnChart({
           <span className="text-[11px] font-bold text-foreground">{i.value}</span>
           <div
             className={`w-full max-w-[56px] rounded-t-md ${bar}`}
-            style={{ height: `${Math.max(8, (i.value / max) * 140)}px` }}
+            style={{ height: `${Math.max(8, (i.value / max) * barHeight)}px` }}
           />
           <span className="w-full break-words text-center text-[10px] leading-tight text-muted-foreground">
             {i.label}
