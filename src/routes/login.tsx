@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Home, Loader2, Lock, Mail } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { login } from "@/lib/auth.functions";
@@ -31,7 +31,13 @@ function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [pendingVerificationNotice, setPendingVerificationNotice] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const reason = new URLSearchParams(window.location.search).get("verification");
+    setPendingVerificationNotice(reason === "pending");
+  }, []);
 
   const signIn = async () => {
     setError(null);
@@ -156,6 +162,16 @@ function LoginPage() {
               </button>
             </div>
           </div>
+
+          {pendingVerificationNotice && (
+            <p
+              role="alert"
+              className="rounded-2xl border border-[#C99A2E] bg-[#C99A2E]/15 px-4 py-3 text-sm text-[#6B4A12]"
+            >
+              Your account is currently pending verification by the OARCC Admin. You cannot log in
+              until your account is verified.
+            </p>
+          )}
 
           {error && (
             <p

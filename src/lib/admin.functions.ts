@@ -135,9 +135,13 @@ export const getAdminAlumni = createServerFn({ method: "GET" }).handler(async ()
   listAdminAlumni(),
 );
 
+const verificationSchema = recordSchema.extend({
+  verified: z.boolean(),
+});
+
 export const verifyAlumni = createServerFn({ method: "POST" })
-  .validator(recordSchema)
-  .handler(async ({ data }) => verifyAlumniRecord(data.id));
+  .validator(verificationSchema)
+  .handler(async ({ data }) => verifyAlumniRecord(data.id, data.verified));
 
 export const deleteAlumni = createServerFn({ method: "POST" })
   .validator(recordSchema)

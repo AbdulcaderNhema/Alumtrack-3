@@ -1,7 +1,11 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { RowDataPacket } from "mysql2/promise";
-import { getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
+import {
+  getRequestHeader,
+  setResponseHeader,
+  setResponseStatus,
+} from "@tanstack/react-start/server";
 
 import { getPool } from "./db.server";
 import { recordAccessLog } from "./access-log.server";
@@ -179,18 +183,12 @@ export async function loginUser(input: { email: string; password: string; role: 
       };
     }
 
-    if (user.role === "alumni" && user.verification_status === "pending") {
-      return {
-        ok: false as const,
-        message: "Your account is pending verification by the admin. Please try again later.",
-      };
-    }
-
-    if (user.role === "alumni" && user.verification_status === "rejected") {
+    if (user.role === "alumni" && user.verification_status !== "verified") {
+      setResponseStatus(403);
       return {
         ok: false as const,
         message:
-          "Your account registration was rejected by the admin. Contact the OARCC for assistance.",
+          "Your account is currently pending verification by the OARCC Admin. You cannot log in until your account is verified.",
       };
     }
 
@@ -230,20 +228,33 @@ export async function getSessionUser(): Promise<AuthUser | null> {
 
   try {
     await ensureSoftDeleteColumns();
-    const [rows] = await getPool().execute<RowDataPacket[]>(
-      `SELECT u.id, u.email, u.role, u.admin_role, u.full_name
+    const pool = getPool();
+    const tokenHash = hashToken(token);
+    const [rows] = await pool.execute<RowDataPacket[]>(
+      `SELECT u.id, u.email, u.role, u.admin_role, u.full_name, p.verification_status
          FROM sessions s
          JOIN users u ON u.id = s.user_id
+         LEFT JOIN alumni_profiles p ON p.user_id = u.id
         WHERE s.token_hash = ?
           AND s.expires_at > UTC_TIMESTAMP()
           AND u.is_active = 1
           AND COALESCE(u.is_deleted, 0) = 0
         LIMIT 1`,
-      [hashToken(token)],
+      [tokenHash],
     );
 
     const user = rows[0] as UserRow | undefined;
-    return user ? toAuthUser(user) : null;
+    if (!user) return null;
+
+    // Re-check MySQL on every request: an Admin can unverify a signed-in
+    // alumnus at any time, so stale session state must never grant access.
+    if (user.role === "alumni" && user.verification_status !== "verified") {
+      await pool.execute("DELETE FROM sessions WHERE token_hash = ?", [tokenHash]);
+      setResponseHeader("Set-Cookie", sessionCookie("", 0));
+      return null;
+    }
+
+    return toAuthUser(user);
   } catch (error) {
     console.error("[auth] Session lookup failed:", error);
     return null;

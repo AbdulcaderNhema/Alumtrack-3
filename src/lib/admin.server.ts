@@ -563,7 +563,10 @@ async function findProfileOwner(profileId: number): Promise<ProfileOwnerRow | nu
   return rows[0] ?? null;
 }
 
-export async function verifyAlumniRecord(profileId: number): Promise<AdminActionResult> {
+export async function verifyAlumniRecord(
+  profileId: number,
+  verified: boolean,
+): Promise<AdminActionResult> {
   const access = await requireAdmin("standard");
   if (!access.ok) return { ok: false, message: access.message };
   const admin = access.admin;
@@ -581,23 +584,37 @@ export async function verifyAlumniRecord(profileId: number): Promise<AdminAction
 
     await pool.execute(
       `UPDATE alumni_profiles
-          SET verification_status = 'verified',
-              verified_at = UTC_TIMESTAMP(),
-              verified_by = ?
+          SET verification_status = ?,
+              verified_at = IF(?, UTC_TIMESTAMP(), NULL),
+              verified_by = IF(?, ?, NULL)
         WHERE id = ?`,
-      [admin.id, profileId],
+      [verified ? "verified" : "pending", verified, verified, admin.id, profileId],
     );
 
+    // A verified session must not survive an unverify action.
+    if (!verified) {
+      await pool.execute("DELETE FROM sessions WHERE user_id = ?", [owner.user_id]);
+    }
+
+    const action = verified
+      ? `Verified alumni record - ${name}`
+      : `Unverified alumni record - ${name}`;
     await pool.execute(
       `INSERT INTO activity_log (actor_user_id, actor_name, action, entity_type, entity_id)
        VALUES (?, ?, ?, 'verification', ?)`,
-      [admin.id, admin.fullName ?? admin.email, `Verified alumni record - ${name}`, profileId],
+      [admin.id, admin.fullName ?? admin.email, action, profileId],
     );
 
-    return { ok: true, message: `${name} is now verified.` };
+    return {
+      ok: true,
+      message: verified ? `${name} is now verified.` : `${name} is now unverified.`,
+    };
   } catch (error) {
-    console.error("[admin] Verify alumnus failed:", error);
-    return { ok: false, message: "We could not verify this record right now. Please try again." };
+    console.error("[admin] Update alumni verification failed:", error);
+    return {
+      ok: false,
+      message: "We could not update this verification right now. Please try again.",
+    };
   }
 }
 

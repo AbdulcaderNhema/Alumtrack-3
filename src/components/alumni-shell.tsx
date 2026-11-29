@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, type ReactNode } from "react";
 import {
   LayoutDashboard,
   UserRound,
@@ -11,7 +11,9 @@ import {
 } from "lucide-react";
 import { AlumniChatWidget } from "@/components/alumni-chat-widget";
 import { AvatarImage } from "@/components/profile-avatar";
+import { getCurrentUser } from "@/lib/auth.functions";
 import { useSession } from "@/hooks/use-session";
+import { clearSession } from "@/lib/session";
 
 const links = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -43,6 +45,24 @@ export function AlumniShell({
   children: ReactNode;
 }) {
   const sessionRole = useSession();
+  const navigate = useNavigate();
+
+  // Every protected alumnus view shares this shell. Recheck the live MySQL
+  // verification state so an Admin unverify immediately ends portal access.
+  useEffect(() => {
+    if (sessionRole !== "alumni") return;
+    let active = true;
+    void getCurrentUser()
+      .then((user) => {
+        if (!active || user) return;
+        clearSession();
+        void navigate({ href: "/login?verification=pending", replace: true });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [sessionRole, navigate]);
 
   return (
     <>

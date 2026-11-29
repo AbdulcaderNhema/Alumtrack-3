@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -41,6 +41,7 @@ import {
   importAlumni,
   logAlumniExport,
   updateAlumni,
+  verifyAlumni,
 } from "@/lib/admin.functions";
 import type {
   AdminAlumnus as Alumnus,
@@ -204,6 +205,10 @@ function AdminAlumni() {
   const [education, setEducation] = useState<string[]>([]);
   const [employmentStatus, setEmploymentStatus] = useState<string[]>([]);
   const [viewing, setViewing] = useState<Alumnus | null>(null);
+  const [verificationTarget, setVerificationTarget] = useState<Alumnus | null>(null);
+  const [verificationOverrides, setVerificationOverrides] = useState<
+    Record<number, { verified: boolean; verificationStatus: "verified" | "pending" }>
+  >({});
   const [editing, setEditing] = useState<Alumnus | null>(null);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Alumnus | null>(null);
@@ -463,6 +468,36 @@ function AdminAlumni() {
       setActionMessage({
         tone: "error",
         text: "We could not delete this record right now. Please try again.",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmVerificationChange = async (record: Alumnus, verified: boolean) => {
+    setBusyId(record.id);
+    setActionMessage(null);
+    try {
+      const result = await verifyAlumni({ data: { id: record.id, verified } });
+      setActionMessage({ tone: result.ok ? "success" : "error", text: result.message });
+      if (result.ok) {
+        setVerificationTarget(null);
+        setVerificationOverrides((previous) => ({
+          ...previous,
+          [record.id]: { verified, verificationStatus: verified ? "verified" : "pending" },
+        }));
+        await router.invalidate();
+        setVerificationOverrides((previous) => {
+          const next = { ...previous };
+          delete next[record.id];
+          return next;
+        });
+      }
+    } catch (error) {
+      console.error(error);
+      setActionMessage({
+        tone: "error",
+        text: "We could not update this verification right now. Please try again.",
       });
     } finally {
       setBusyId(null);
@@ -738,7 +773,22 @@ function AdminAlumni() {
     );
   }
 
-  const alumni = data.alumni;
+  const alumni = useMemo<Alumnus[]>(
+    () =>
+      data.ok
+        ? data.alumni.map((record) => {
+            const override = verificationOverrides[record.id];
+            return override
+              ? {
+                  ...record,
+                  verified: override.verified,
+                  verificationStatus: override.verificationStatus,
+                }
+              : record;
+          })
+        : [],
+    [data, verificationOverrides],
+  );
   const batchOptions = [...new Set(alumni.map((record) => record.batch))]
     .filter((value) => value && value !== "-")
     .sort((a, b) => Number(b) - Number(a));
@@ -1028,16 +1078,34 @@ function AdminAlumni() {
                     {a.company}
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                        verified
-                          ? "bg-success text-success-foreground"
-                          : "bg-highlight text-highlight-foreground"
-                      }`}
-                    >
-                      <BadgeCheck className="size-3" />
-                      {verified ? "Verified" : "For verification"}
-                    </span>
+                    {canManage ? (
+                      <button
+                        type="button"
+                        onClick={() => setVerificationTarget(a)}
+                        disabled={busyId === a.id}
+                        title={verified ? "Click to unverify" : "Click to verify"}
+                        aria-label={verified ? "Click to unverify" : "Click to verify"}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-all hover:brightness-110 hover:ring-2 hover:ring-brand disabled:cursor-not-allowed disabled:opacity-50 ${
+                          verified
+                            ? "bg-success text-success-foreground"
+                            : "bg-highlight text-highlight-foreground"
+                        }`}
+                      >
+                        <BadgeCheck className="size-3" />
+                        {verified ? "Verified" : "For verification"}
+                      </button>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                          verified
+                            ? "bg-success text-success-foreground"
+                            : "bg-highlight text-highlight-foreground"
+                        }`}
+                      >
+                        <BadgeCheck className="size-3" />
+                        {verified ? "Verified" : "For verification"}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
@@ -2056,6 +2124,17 @@ function AdminAlumni() {
           </div>
         </Modal>
       )}
+      {verificationTarget && (
+        <VerificationConfirmationModal
+          record={verificationTarget}
+          busy={busyId === verificationTarget.id}
+          onCancel={() => setVerificationTarget(null)}
+          onConfirm={() =>
+            void confirmVerificationChange(verificationTarget, !verificationTarget.verified)
+          }
+        />
+      )}
+
       {canManage && deleting && (
         <Modal title="Delete alumni record" onClose={() => setDeleting(null)}>
           <p className="text-sm text-muted-foreground">
@@ -2082,6 +2161,70 @@ function AdminAlumni() {
         </Modal>
       )}
     </AdminShell>
+  );
+}
+
+function VerificationConfirmationModal({
+  record,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  record: Alumnus;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const verified = record.verified;
+  return (
+    <div
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-foreground/50 p-4"
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="verification-confirm-title"
+        aria-busy={busy}
+        className="w-full max-w-md rounded-xl border-t-4 border-brand bg-card p-6 shadow-2xl"
+      >
+        <h3 id="verification-confirm-title" className="text-base font-bold text-foreground">
+          {verified ? "Confirm Unverification" : "Confirm Verification"}
+        </h3>
+        <p className="mt-3 text-sm font-medium text-foreground">
+          {verified
+            ? `Are you sure you want to unverify ${record.name}?`
+            : `Are you sure you want to verify ${record.name}?`}
+        </p>
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+          {verified
+            ? "This alumnus will return to For Verification status and will be blocked from logging in until verified again."
+            : "This alumnus will be marked as Verified and allowed to log in to the Alumnus portal."}
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className="rounded-md border border-border py-2.5 text-sm font-semibold text-foreground transition-colors hover:border-brand disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            No
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={busy}
+            className={`rounded-md py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              verified
+                ? "bg-[#C99A2E] text-[#2B2827] hover:bg-[#B38726]"
+                : "bg-[#4A6B53] text-white hover:bg-[#3A5641]"
+            }`}
+          >
+            {busy ? "Saving…" : "Yes"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
