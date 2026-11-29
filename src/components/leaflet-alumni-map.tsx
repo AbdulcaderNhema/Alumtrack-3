@@ -12,16 +12,23 @@ const TILE_ATTRIBUTION = "Esri, Maxar, Earthstar Geographics, and the GIS User C
 
 const STATUS_BADGE: Record<EmploymentStatus, { badge: string; dot: string }> = {
   Employed: {
-    badge: "bg-success/15 text-success ring-1 ring-inset ring-success/30",
-    dot: "bg-success",
+    badge: "bg-[#4A6B53]/15 text-[#4A6B53] ring-1 ring-inset ring-[#4A6B53]/30",
+    dot: "bg-[#4A6B53]",
   },
   Unemployed: {
-    badge: "bg-highlight/30 text-highlight-foreground ring-1 ring-inset ring-highlight/50",
-    dot: "bg-highlight",
+    badge: "bg-[#C99A2E]/20 text-[#8A681E] ring-1 ring-inset ring-[#C99A2E]/50",
+    dot: "bg-[#C99A2E]",
   },
 };
 
 type ZoomTier = "country" | "province" | "city";
+type MarkerColor = "employed" | "unemployed" | "mixed";
+
+function markerColor(employedCount: number, unemployedCount: number): MarkerColor {
+  if (employedCount > 0 && unemployedCount === 0) return "employed";
+  if (unemployedCount > 0 && employedCount === 0) return "unemployed";
+  return "mixed";
+}
 
 type MapCluster = {
   key: string;
@@ -96,7 +103,7 @@ function buildClusters(pins: AlumniMapPin[], level: ZoomTier): MapCluster[] {
 
 /** Teardrop marker: green for employed alumni, yellow for unemployed; single pins always say 1. */
 function pinIcon(pin: AlumniMapPin): DivIcon {
-  const variant = pin.status === "Employed" ? "employed" : "unemployed";
+  const variant: MarkerColor = pin.status === "Employed" ? markerColor(1, 0) : markerColor(0, 1);
   return divIcon({
     className: "alumni-marker",
     html: `<span class="alumni-pin alumni-pin--${variant}"><span>1</span></span>`,
@@ -106,12 +113,15 @@ function pinIcon(pin: AlumniMapPin): DivIcon {
   });
 }
 
-/** Maroon round cluster bubble with the complete filtered count. */
+/** Round cluster bubble colored by the employment mix inside the group. */
 function clusterIcon(cluster: MapCluster, large = false): DivIcon {
   const size = large ? 48 : 44;
+  const employedCount = cluster.pins.filter((pin) => pin.status === "Employed").length;
+  const unemployedCount = cluster.pins.length - employedCount;
+  const variant = markerColor(employedCount, unemployedCount);
   return divIcon({
     className: "alumni-marker alumni-marker--cluster",
-    html: `<span class="alumni-pin alumni-pin--cluster alumni-pin--mixed"><span>${cluster.pins.length}</span></span>`,
+    html: `<span class="alumni-pin alumni-pin--cluster alumni-pin--${variant}"><span>${cluster.pins.length}</span></span>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],

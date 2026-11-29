@@ -324,16 +324,30 @@ export const MAP_VIEWS: MapView[] = [
 ];
 
 /** Legend copy - kept apart from the map component so it is easy to audit. */
-export const MAP_LEGEND = [
+export type MapLegendColor = "employed" | "unemployed" | "mixed";
+
+export const MAP_LEGEND: Array<{
+  status: string;
+  color: MapLegendColor;
+  label: string;
+  countKey?: "employed" | "unemployed";
+}> = [
   {
-    status: "Employed" as const,
-    color: "success" as const,
-    label: "Green pin = Employed",
+    status: "Employed",
+    color: "employed",
+    label: "Green pin = All Employed",
+    countKey: "employed",
   },
   {
-    status: "Unemployed" as const,
-    color: "highlight" as const,
-    label: "Yellow pin = Unemployed",
+    status: "Unemployed",
+    color: "unemployed",
+    label: "Yellow pin = All Unemployed",
+    countKey: "unemployed",
+  },
+  {
+    status: "Mixed",
+    color: "mixed",
+    label: "Maroon pin = Mixed (Employed & Unemployed)",
   },
 ];
 

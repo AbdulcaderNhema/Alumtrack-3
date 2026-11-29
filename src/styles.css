@@ -291,13 +291,13 @@ a.bg-destructive {
 }
 
 .alumni-pin--employed {
-  background: var(--success);
-  color: var(--success-foreground);
+  background: #4a6b53;
+  color: #fff;
 }
 
 .alumni-pin--unemployed {
-  background: var(--highlight);
-  color: var(--highlight-foreground);
+  background: #c99a2e;
+  color: #fff;
 }
 
 /*
@@ -310,8 +310,6 @@ a.bg-destructive {
   border-radius: 9999px;
   transform: none;
   font-size: 14px;
-  background: var(--brand);
-  color: var(--brand-foreground);
 }
 
 .alumni-marker--cluster:hover .alumni-pin--cluster,
@@ -324,10 +322,10 @@ a.bg-destructive {
   font-size: 14px;
 }
 
-/* Mixed group (employed + unemployed alumni in the same city). */
+/* Mixed group (employed + unemployed alumni in the same group). */
 .alumni-pin--mixed {
-  background: var(--brand);
-  color: var(--brand-foreground);
+  background: #7a121c;
+  color: #fff;
 }
 
 /* Popup card */

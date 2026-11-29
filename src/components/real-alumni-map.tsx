@@ -2,7 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import type { Map as LeafletMap } from "leaflet";
 import { Loader2, Maximize2, X } from "lucide-react";
-import { MAP_LEGEND, MAP_VIEWS, type AlumniMapPin, type MapViewKey } from "@/data/gis";
+import {
+  MAP_LEGEND,
+  MAP_VIEWS,
+  type AlumniMapPin,
+  type MapLegendColor,
+  type MapViewKey,
+} from "@/data/gis";
 
 /**
  * Leaflet touches `window` while it initialises, so the interactive map is
@@ -26,9 +32,10 @@ type RealAlumniMapProps = {
   className?: string;
 };
 
-const LEGEND_DOT: Record<"success" | "highlight", string> = {
-  success: "bg-success",
-  highlight: "bg-highlight",
+const LEGEND_DOT: Record<MapLegendColor, string> = {
+  employed: "bg-[#4A6B53]",
+  unemployed: "bg-[#C99A2E]",
+  mixed: "bg-[#7A121C]",
 };
 
 const FULLSCREEN_VIEWS: { key: MapViewKey; label: string }[] = [
@@ -130,8 +137,8 @@ export function RealAlumniMap({
   }, [focusView]);
 
   const counts = {
-    success: pins.filter((pin) => pin.status === "Employed").length,
-    highlight: pins.filter((pin) => pin.status === "Unemployed").length,
+    employed: pins.filter((pin) => pin.status === "Employed").length,
+    unemployed: pins.filter((pin) => pin.status === "Unemployed").length,
   };
 
   // Full display (fullscreen) fills the whole viewport overlay edge-to-edge.
@@ -367,7 +374,7 @@ function MapLegend({
   counts,
   placementClassName = "absolute right-3 top-3 z-20",
 }: {
-  counts: Record<"success" | "highlight", number>;
+  counts: Record<"employed" | "unemployed", number>;
   placementClassName?: string;
 }) {
   return (
@@ -387,9 +394,11 @@ function MapLegend({
             <span className="text-[10px] font-semibold leading-tight text-foreground sm:text-[11px]">
               {item.label}
             </span>
-            <span className="ml-auto pl-1 text-[10px] font-semibold text-muted-foreground">
-              {counts[item.color]}
-            </span>
+            {item.countKey && (
+              <span className="ml-auto pl-1 text-[10px] font-semibold text-muted-foreground">
+                {counts[item.countKey]}
+              </span>
+            )}
           </li>
         ))}
       </ul>
