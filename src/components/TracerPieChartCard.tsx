@@ -92,7 +92,7 @@ export function TracerPieChartCard({
 
   return (
     <div
-      className={`flex min-h-[420px] w-full min-w-0 flex-col rounded-2xl border border-[#E6DFD5] bg-card/95 p-5 shadow-sm ${className}`}
+      className={`flex w-full min-w-0 flex-col rounded-2xl border border-[#E6DFD5] bg-card/95 p-3.5 shadow-sm ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -133,34 +133,30 @@ export function TracerPieChartCard({
         </div>
       </div>
 
-      <div className="mt-4 flex min-h-[260px] flex-1 items-center">
+      <div className="mt-1.5 flex w-full min-w-0 items-start">
         {view === "pie" ? (
           total === 0 ? (
-            <div className="flex w-full items-center justify-center gap-4">
-              <div className="flex size-[210px] shrink-0 items-center justify-center rounded-full border-2 border-dashed border-border bg-muted/30">
+            <div className="flex w-full items-center justify-center gap-3">
+              <div className="flex size-[188px] shrink-0 items-center justify-center rounded-full border-2 border-dashed border-border bg-muted/30">
                 <span className="text-xs text-muted-foreground">No matching records</span>
               </div>
-              <ul className="min-w-0 flex-1 space-y-2">
+              <ul className="flex min-w-0 flex-col gap-1.5 text-[11px] leading-tight">
                 {data.map((item, index) => (
-                  <li key={item.label} className="flex items-center gap-2 text-xs">
+                  <li key={item.label} className="flex items-center gap-3 text-[11px]">
                     <span
                       className="size-3 shrink-0 rounded-full"
                       style={{ background: colorAt(index) }}
                     />
-                    <span className="min-w-0 flex-1 break-words text-foreground">{item.label}</span>
+                    <span className="min-w-0 break-words text-foreground">{item.label}</span>
                     <span className="shrink-0 font-semibold text-muted-foreground">0</span>
                   </li>
                 ))}
               </ul>
             </div>
           ) : (
-            <div className="flex w-full flex-col items-center gap-4 lg:flex-row lg:gap-6">
-              <div
-                className="h-[230px] w-full max-w-[230px] shrink-0"
-                role="img"
-                aria-label={title}
-              >
-                <ResponsiveContainer width="100%" height="100%">
+            <div className="flex w-full flex-col items-center gap-3 lg:flex-row lg:items-center lg:gap-3">
+              <div className="h-[200px] w-[215px] shrink-0" role="img" aria-label={title}>
+                <ResponsiveContainer width={215} height={200}>
                   <PieChart>
                     {singleFullSlice ? (
                       <Pie
@@ -170,7 +166,7 @@ export function TracerPieChartCard({
                         cx="50%"
                         cy="50%"
                         innerRadius={0}
-                        outerRadius={105}
+                        outerRadius={94}
                         startAngle={90}
                         endAngle={-270}
                         stroke="#FAF7F0"
@@ -190,7 +186,7 @@ export function TracerPieChartCard({
                         cx="50%"
                         cy="50%"
                         innerRadius={0}
-                        outerRadius={105}
+                        outerRadius={94}
                         startAngle={90}
                         endAngle={-270}
                         stroke="#FAF7F0"
@@ -209,14 +205,17 @@ export function TracerPieChartCard({
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <ul className="w-full min-w-0 space-y-2 lg:flex-1">
+              <ul className="flex min-w-0 flex-col gap-1.5 text-[11px] leading-tight">
                 {data.map((item, index) => (
-                  <li key={item.label} className="flex min-w-0 items-center gap-2 text-xs">
+                  <li
+                    key={item.label}
+                    className="flex min-w-0 items-center gap-3 text-[11px] leading-tight"
+                  >
                     <span
                       className="size-3 shrink-0 rounded-full"
                       style={{ background: colorAt(index) }}
                     />
-                    <span className="min-w-0 flex-1 break-words text-foreground">{item.label}</span>
+                    <span className="min-w-0 break-words text-foreground">{item.label}</span>
                     <span className="shrink-0 font-semibold text-muted-foreground">
                       {item.value}
                     </span>

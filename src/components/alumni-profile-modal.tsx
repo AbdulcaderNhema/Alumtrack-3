@@ -18,8 +18,8 @@ import type { PublicAlumnus } from "@/lib/search.types";
 
 /**
  * Enlarged, privacy-safe alumni profile shown from the public directory.
- * The avatar here uses ProfileAvatar so clicking it reveals "View profile
- * picture", which opens the existing circular zoom lightbox unchanged.
+ * The avatar here uses ProfileAvatar so clicking it reveals "View profile",
+ * which opens the existing circular zoom lightbox unchanged.
  */
 export function AlumniProfileModal({
   alumnus,

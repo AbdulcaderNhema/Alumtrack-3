@@ -41,7 +41,6 @@ import {
   importAlumni,
   logAlumniExport,
   updateAlumni,
-  verifyAlumni,
 } from "@/lib/admin.functions";
 import type {
   AdminAlumnus as Alumnus,
@@ -448,24 +447,6 @@ function AdminAlumni() {
   const wizardBatchOptions = Array.from(new Set([wizardBatch, ...BATCHES]))
     .filter((value) => /^\d{4}$/.test(value))
     .sort((a, b) => Number(b) - Number(a));
-
-  const handleVerify = async (record: Alumnus) => {
-    setBusyId(record.id);
-    setActionMessage(null);
-    try {
-      const result = await verifyAlumni({ data: { id: record.id } });
-      setActionMessage({ tone: result.ok ? "success" : "error", text: result.message });
-      if (result.ok) await router.invalidate();
-    } catch (error) {
-      console.error(error);
-      setActionMessage({
-        tone: "error",
-        text: "We could not verify this record right now. Please try again.",
-      });
-    } finally {
-      setBusyId(null);
-    }
-  };
 
   const handleDelete = async (record: Alumnus) => {
     setBusyId(record.id);
@@ -919,7 +900,7 @@ function AdminAlumni() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search alumni by name, ID, email..."
+            placeholder="Search alumni by name, ID, email"
             className="h-9 w-full rounded-full border border-[#E5DDD3] bg-white/75 pl-9 pr-3 text-xs text-[#3D2E2E] shadow-sm backdrop-blur-md outline-none transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315]"
           />
         </div>
@@ -1060,15 +1041,6 @@ function AdminAlumni() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                      {canManage && !verified && (
-                        <button
-                          onClick={() => void handleVerify(a)}
-                          disabled={busyId === a.id}
-                          className="text-xs font-semibold text-success hover:underline disabled:opacity-50"
-                        >
-                          {busyId === a.id ? "Approving…" : "Approve"}
-                        </button>
-                      )}
                       {canManage && (
                         <button
                           onClick={() => setDeleting(a)}
@@ -1886,7 +1858,7 @@ function AdminAlumni() {
       )}
 
       {viewing && (
-        <Modal title="Alumni record" onClose={() => setViewing(null)}>
+        <Modal title="Alumni Profile Details" onClose={() => setViewing(null)}>
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-lg border-t-4 border-brand bg-card p-4">
               <ProfileAvatar

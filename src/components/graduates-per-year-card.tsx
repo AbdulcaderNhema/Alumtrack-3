@@ -96,7 +96,7 @@ export function GraduatesPerYearCard({
   );
 
   return (
-    <div className="w-full min-w-0 rounded-2xl border border-[#E6DFD5] bg-card/95 p-5 shadow-sm">
+    <div className="w-full min-w-0 rounded-2xl border border-[#E6DFD5] bg-card/95 p-3.5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-foreground">
@@ -139,13 +139,13 @@ export function GraduatesPerYearCard({
       </div>
 
       {view === "chart" ? (
-        <div className="mt-4 h-[260px] w-full">
+        <div className="mt-1.5 h-[185px] w-full">
           {chart.length === 0 ? (
             <p className="flex h-full items-center justify-center text-xs text-muted-foreground">
               No graduates match the selected filters.
             </p>
           ) : (
-            <ResponsiveContainer width="100%" height={260}>
+            <ResponsiveContainer width="100%" height={185}>
               <LineChart data={chart} margin={{ top: 8, right: 12, bottom: 4, left: -12 }}>
                 <CartesianGrid vertical={false} stroke="var(--muted)" strokeOpacity={0.5} />
                 <XAxis
@@ -181,7 +181,7 @@ export function GraduatesPerYearCard({
           )}
         </div>
       ) : (
-        <div className="mt-4 h-[260px] w-full overflow-y-auto rounded-lg border border-border">
+        <div className="mt-1.5 h-[185px] w-full overflow-y-auto rounded-lg border border-border">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10 bg-card">
               <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -210,7 +210,7 @@ export function GraduatesPerYearCard({
         </div>
       )}
 
-      <p className="mt-3 text-[11px] text-muted-foreground">
+      <p className="mt-1.5 text-[11px] text-muted-foreground">
         2026 may be incomplete (partial year)
       </p>
     </div>

@@ -237,89 +237,91 @@ function AdminReports() {
       title="Reports & Graduate Statistics"
       subtitle="Graduate tracer study analytics and statistical breakdowns."
     >
-      <section className="rounded-lg border border-border bg-card p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-            Report filters
-          </p>
-          <button
-            type="button"
-            onClick={() => setFilters(emptyFilters)}
-            className="text-xs font-semibold text-red-700 hover:text-red-900"
-          >
-            Clear all{activeCount > 0 ? ` (${activeCount})` : ""}
-          </button>
-        </div>
-        {!data.ok && <p className="mt-2 text-xs text-red-600">{data.message}</p>}
-        <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-7">
-          <MultiFilterSelect
-            compact
-            placeholder="All batch years"
-            options={options.batches}
-            value={filters.batch}
-            onChange={(v) => set("batch", v)}
-            allLabel="All batch years"
-          />
-          <MultiCollegeCourseSelect
-            bare
-            compact
-            colleges={filters.college}
-            courses={filters.course}
-            onCollegesChange={(v) => set("college", v)}
-            onCoursesChange={(v) => set("course", v)}
-          />
-          <MultiFilterSelect
-            compact
-            placeholder="All tribes"
-            options={options.tribes}
-            value={filters.tribe}
-            onChange={(v) => set("tribe", v)}
-            allLabel="All tribes"
-          />
-          <MultiFilterSelect
-            compact
-            placeholder="All religions"
-            options={[...PHILIPPINE_RELIGIONS]}
-            value={filters.religion}
-            onChange={(v) => set("religion", v)}
-            allLabel="All religions"
-          />
-          <MultiFilterSelect
-            compact
-            placeholder="All countries"
-            options={countryOptions}
-            value={filters.country}
-            onChange={(v) => setFilters((current) => ({ ...current, country: v, province: [] }))}
-            allLabel="All countries"
-          />
-          <MultiFilterSelect
-            compact
-            placeholder="All provinces"
-            options={provinceOptions}
-            value={filters.province}
-            onChange={(v) => set("province", v)}
-            allLabel="All provinces"
-          />
-        </div>
-      </section>
+      <div className="-mt-3 space-y-3">
+        <section className="rounded-lg border border-border bg-card p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+              Report filters
+            </p>
+            <button
+              type="button"
+              onClick={() => setFilters(emptyFilters)}
+              className="text-xs font-semibold text-red-700 hover:text-red-900"
+            >
+              Clear all{activeCount > 0 ? ` (${activeCount})` : ""}
+            </button>
+          </div>
+          {!data.ok && <p className="mt-2 text-xs text-red-600">{data.message}</p>}
+          <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-7">
+            <MultiFilterSelect
+              compact
+              placeholder="All batch years"
+              options={options.batches}
+              value={filters.batch}
+              onChange={(v) => set("batch", v)}
+              allLabel="All batch years"
+            />
+            <MultiCollegeCourseSelect
+              bare
+              compact
+              colleges={filters.college}
+              courses={filters.course}
+              onCollegesChange={(v) => set("college", v)}
+              onCoursesChange={(v) => set("course", v)}
+            />
+            <MultiFilterSelect
+              compact
+              placeholder="All tribes"
+              options={options.tribes}
+              value={filters.tribe}
+              onChange={(v) => set("tribe", v)}
+              allLabel="All tribes"
+            />
+            <MultiFilterSelect
+              compact
+              placeholder="All religions"
+              options={[...PHILIPPINE_RELIGIONS]}
+              value={filters.religion}
+              onChange={(v) => set("religion", v)}
+              allLabel="All religions"
+            />
+            <MultiFilterSelect
+              compact
+              placeholder="All countries"
+              options={countryOptions}
+              value={filters.country}
+              onChange={(v) => setFilters((current) => ({ ...current, country: v, province: [] }))}
+              allLabel="All countries"
+            />
+            <MultiFilterSelect
+              compact
+              placeholder="All provinces"
+              options={provinceOptions}
+              value={filters.province}
+              onChange={(v) => set("province", v)}
+              allLabel="All provinces"
+            />
+          </div>
+        </section>
 
-      <div className="mt-4 grid w-full max-w-full min-w-0 gap-4 md:grid-cols-2">
-        <GraduatesPerYearCard data={perYear} numbered />
-        <TracerPieChartCard
-          title="2. Tribal percentage - Muslim / Non-Muslim graduates"
-          subtitle="Cultural and indigenous heritage classification of graduates (Muslim and Non-Muslim)."
-          items={tribalSplit}
-        />
-        <TracerPieChartCard
-          title="3. No. of graduates by gender"
-          subtitle="Breakdown of graduate records by reported sex/gender."
-          items={byGender}
-        />
-        <TracerPieChartCard
-          title="4. Group affiliations (secular / non-secular)"
-          subtitle="Membership in alumni organizations, non-religious (secular) and faith-based (non-secular)."
-          items={byAffiliation}
-        />
+        <div className="grid w-full max-w-full min-w-0 gap-3.5 md:grid-cols-2">
+          <GraduatesPerYearCard data={perYear} numbered />
+          <TracerPieChartCard
+            title="2. Tribal percentage - Muslim / Non-Muslim graduates"
+            subtitle="Cultural and indigenous heritage classification of graduates (Muslim and Non-Muslim)."
+            items={tribalSplit}
+          />
+          <TracerPieChartCard
+            title="3. No. of graduates by gender"
+            subtitle="Breakdown of graduate records by reported sex/gender."
+            items={byGender}
+          />
+          <TracerPieChartCard
+            title="4. Group affiliations (secular / non-secular)"
+            subtitle="Membership in alumni organizations, non-religious (secular) and faith-based (non-secular)."
+            items={byAffiliation}
+          />
+        </div>
       </div>
     </AdminShell>
   );
