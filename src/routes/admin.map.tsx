@@ -91,7 +91,7 @@ function AdminMapPage() {
 
   return (
     <AdminShell
-      title="Alumni map (GIS)"
+      title="Alumni Map (GIS)"
       subtitle="Verified alumni locations, filtered by their present address."
     >
       {!data.ok && (
@@ -102,7 +102,7 @@ function AdminMapPage() {
 
       <div className="rounded-lg border-t-4 border-brand bg-card p-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold text-foreground">GIS &amp; report filters</h2>
+          <h2 className="text-xs font-semibold text-foreground">GIS FILTERS</h2>
           <button
             type="button"
             onClick={clearAll}

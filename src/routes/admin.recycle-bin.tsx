@@ -37,7 +37,7 @@ function RecycleBinPage() {
 
   return (
     <AdminShell
-      title="Recycle bin"
+      title="Recycle Bin"
       subtitle="Soft-deleted alumni, posts, and admin accounts - retained for 7 days."
     >
       <div className="rounded-lg border-l-4 border-highlight bg-muted/50 p-3 text-xs text-muted-foreground">

@@ -19,13 +19,13 @@ import type { AdminAccount, AdminAccountRole } from "@/lib/admin.types";
 export const Route = createFileRoute("/admin/accounts")({
   head: () => ({
     meta: [
-      { title: "Manage Admin Accounts - AlumTrack Admin" },
+      { title: "Admin Accounts - AlumTrack Admin" },
       {
         name: "description",
         content:
           "Add new administrators, assign admin roles, and deactivate or delete admin accounts of the OARCC.",
       },
-      { property: "og:title", content: "Manage Admin Accounts - AlumTrack Admin" },
+      { property: "og:title", content: "Admin Accounts - AlumTrack Admin" },
       {
         property: "og:description",
         content: "Add admins, assign roles, deactivate or delete accounts.",
@@ -238,7 +238,7 @@ function AdminAccounts() {
 
   if (!data.ok) {
     return (
-      <AdminShell title="Manage Admin Accounts" subtitle="Restricted to the Head Admin.">
+      <AdminShell title="Admin Accounts" subtitle="Restricted to the Head Admin.">
         <div className="rounded-lg border-t-4 border-brand bg-card p-6">
           <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
             <ShieldCheck className="size-4 text-brand" /> Head Admin access required
@@ -266,7 +266,7 @@ function AdminAccounts() {
 
   return (
     <AdminShell
-      title="Manage Admin Accounts"
+      title="Admin Accounts"
       subtitle="Head Admin only - add admins, assign tiers, and deactivate or delete accounts."
       action={
         <button

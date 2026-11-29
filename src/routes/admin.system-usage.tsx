@@ -76,7 +76,7 @@ function SystemUsagePage() {
 
   return (
     <AdminShell
-      title="System usage"
+      title="System Usage"
       subtitle="Authentication sessions and historical access logs - not employment location data."
     >
       {!data.ok && (

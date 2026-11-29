@@ -38,30 +38,30 @@ const NAV_GROUPS: Array<{ section: string; links: NavLink[] }> = [
   {
     section: "Alumni",
     links: [
-      { to: "/admin/alumni", label: "Alumni directory", icon: Users, min: "viewer" },
-      { to: "/admin/map", label: "Alumni map (GIS)", icon: MapPinned, min: "viewer" },
+      { to: "/admin/alumni", label: "Alumni Directory", icon: Users, min: "viewer" },
+      { to: "/admin/map", label: "Alumni Map (GIS)", icon: MapPinned, min: "viewer" },
     ],
   },
   {
     section: "Engagement",
     links: [
-      { to: "/admin/posts", label: "Engagement network", icon: Megaphone, min: "standard" },
+      { to: "/admin/posts", label: "Engagement Network", icon: Megaphone, min: "standard" },
       { to: "/admin/messages", label: "Messages", icon: MessageCircle, min: "standard" },
     ],
   },
   {
     section: "Insights",
     links: [
-      { to: "/admin/reports", label: "Reports and statistics", icon: BarChart3, min: "viewer" },
+      { to: "/admin/reports", label: "Reports and Statistics", icon: BarChart3, min: "viewer" },
     ],
   },
   {
     section: "System",
     links: [
-      { to: "/admin/system-usage", label: "System usage", icon: Activity, min: "viewer" },
-      { to: "/admin/activity-history", label: "Activity history", icon: History, min: "viewer" },
-      { to: "/admin/recycle-bin", label: "Recycle bin", icon: Trash2, min: "standard" },
-      { to: "/admin/accounts", label: "Admin accounts", icon: ShieldCheck, min: "head" },
+      { to: "/admin/system-usage", label: "System Usage", icon: Activity, min: "viewer" },
+      { to: "/admin/activity-history", label: "Activity History", icon: History, min: "viewer" },
+      { to: "/admin/recycle-bin", label: "Recycle Bin", icon: Trash2, min: "standard" },
+      { to: "/admin/accounts", label: "Admin Accounts", icon: ShieldCheck, min: "head" },
     ],
   },
 ];

@@ -57,13 +57,13 @@ import {
 export const Route = createFileRoute("/admin/alumni")({
   head: () => ({
     meta: [
-      { title: "Manage Alumni Directory - AlumTrack Admin" },
+      { title: "Alumni Directory - AlumTrack Admin" },
       {
         name: "description",
         content:
           "Add, edit, search, and delete alumni records and verify submitted professional information.",
       },
-      { property: "og:title", content: "Manage Alumni Directory - AlumTrack Admin" },
+      { property: "og:title", content: "Alumni Directory - AlumTrack Admin" },
       {
         property: "og:description",
         content: "Full control over alumni records and verification of professional info.",
@@ -721,7 +721,7 @@ function AdminAlumni() {
   if (!data.ok) {
     return (
       <AdminShell
-        title="Manage Alumni Directory"
+        title="Alumni Directory"
         subtitle="Add, edit, search, delete and verify alumni professional information."
       >
         <div className="rounded-lg border-t-4 border-brand bg-card p-6">
@@ -845,7 +845,7 @@ function AdminAlumni() {
 
   return (
     <AdminShell
-      title="Manage Alumni Directory"
+      title="Alumni Directory"
       subtitle="Add, edit, search, delete and verify alumni professional information."
       action={
         <div className="flex flex-wrap gap-2">

@@ -11,13 +11,13 @@ import type { AdminDashboardStats } from "@/lib/admin.types";
 export const Route = createFileRoute("/admin/")({
   head: () => ({
     meta: [
-      { title: "Admin Dashboard - AlumTrack MSU Main Campus" },
+      { title: "Dashboard - AlumTrack MSU Main Campus" },
       {
         name: "description",
         content:
           "OARCC administrator dashboard: manage the alumni directory, post announcements and jobs, generate reports, and monitor system usage.",
       },
-      { property: "og:title", content: "Admin Dashboard - AlumTrack" },
+      { property: "og:title", content: "Dashboard - AlumTrack" },
       {
         property: "og:description",
         content: "Manage alumni records, posts, reports, and admin accounts.",
@@ -89,7 +89,7 @@ function AdminDashboard() {
   if (!data.ok) {
     return (
       <AdminShell
-        title="Admin Dashboard"
+        title="Dashboard"
         subtitle="Office of Alumni Relations and Career Center - control center."
       >
         <div className="rounded-lg border-t-4 border-brand bg-card p-6">
@@ -140,7 +140,7 @@ function AdminDashboard() {
 
   return (
     <AdminShell
-      title="Admin Dashboard"
+      title="Dashboard"
       subtitle="Office of Alumni Relations and Career Center - control center."
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

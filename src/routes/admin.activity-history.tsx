@@ -49,7 +49,7 @@ function ActivityHistoryPage() {
 
   return (
     <AdminShell
-      title="Activity history"
+      title="Activity History"
       subtitle="Administrative audit trail - who changed what, and when."
     >
       {!data.ok && (
