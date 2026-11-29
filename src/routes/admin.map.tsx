@@ -43,9 +43,7 @@ function AdminMapPage() {
   const [courses, setCourses] = useState<string[]>([]);
   const [tribes, setTribes] = useState<string[]>([]);
   const [religions, setReligions] = useState<string[]>([]);
-  const [genders, setGenders] = useState<string[]>([]);
   const [affiliations, setAffiliations] = useState<string[]>([]);
-  const [employment, setEmployment] = useState<string[]>([]);
   const [countries, setCountries] = useState<string[]>([]);
   const [provinces, setProvinces] = useState<string[]>([]);
 
@@ -53,11 +51,7 @@ function AdminMapPage() {
     () => ({
       batches: unique(records.map((r) => r.batch)).sort((a, b) => b.localeCompare(a)),
       tribes: unique(records.map((r) => r.ethnicity)),
-      genders: unique(records.map((r) => r.gender)),
       affiliations: unique(records.map((r) => r.affiliation)),
-      employments: unique(
-        records.map((r) => (r.employmentStatus === "employed" ? "Employed" : "Unemployed")),
-      ),
       countries: unique(records.map((r) => r.country)),
       provinces: unique(records.map((r) => r.province)),
     }),
@@ -72,29 +66,12 @@ function AdminMapPage() {
         if (!matchesAnyCourse(r.course, courses)) return false;
         if (!matchesAny(r.ethnicity, tribes)) return false;
         if (!matchesAnyReligion(r.religion, religions)) return false;
-        if (!matchesAny(r.gender, genders)) return false;
         if (!matchesAny(r.affiliation, affiliations)) return false;
         if (!matchesAny(r.province, provinces)) return false;
         if (!matchesAny(r.country, countries)) return false;
-        if (employment.length > 0) {
-          const label = r.employmentStatus === "employed" ? "Employed" : "Unemployed";
-          if (!employment.includes(label)) return false;
-        }
         return true;
       }),
-    [
-      records,
-      batches,
-      colleges,
-      courses,
-      tribes,
-      religions,
-      genders,
-      affiliations,
-      employment,
-      countries,
-      provinces,
-    ],
+    [records, batches, colleges, courses, tribes, religions, affiliations, countries, provinces],
   );
 
   const pins = useMemo(() => filtered.flatMap((r) => (r.pin ? [r.pin] : [])), [filtered]);
@@ -107,9 +84,7 @@ function AdminMapPage() {
     setCourses([]);
     setTribes([]);
     setReligions([]);
-    setGenders([]);
     setAffiliations([]);
-    setEmployment([]);
     setCountries([]);
     setProvinces([]);
   };
@@ -125,34 +100,36 @@ function AdminMapPage() {
         </p>
       )}
 
-      <div className="rounded-lg border-t-4 border-brand bg-card p-4">
+      <div className="rounded-lg border-t-4 border-brand bg-card p-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-foreground">GIS &amp; report filters</h2>
+          <h2 className="text-xs font-semibold text-foreground">GIS &amp; report filters</h2>
           <button
             type="button"
             onClick={clearAll}
-            className="text-xs font-semibold text-brand hover:underline"
+            className="text-[11px] font-semibold text-brand hover:underline"
           >
             Clear all
           </button>
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-8">
           <MultiFilterSelect
+            compact
             placeholder="All batch years"
             options={options.batches}
             value={batches}
             onChange={setBatches}
             allLabel="All batch years"
           />
-          <div className="sm:col-span-2">
-            <MultiCollegeCourseSelect
-              colleges={colleges}
-              courses={courses}
-              onCollegesChange={setColleges}
-              onCoursesChange={setCourses}
-            />
-          </div>
+          <MultiCollegeCourseSelect
+            bare
+            compact
+            colleges={colleges}
+            courses={courses}
+            onCollegesChange={setColleges}
+            onCoursesChange={setCourses}
+          />
           <MultiFilterSelect
+            compact
             placeholder="All tribes"
             options={options.tribes}
             value={tribes}
@@ -160,6 +137,7 @@ function AdminMapPage() {
             allLabel="All tribes"
           />
           <MultiFilterSelect
+            compact
             placeholder="All religions"
             options={[...PHILIPPINE_RELIGIONS]}
             value={religions}
@@ -167,13 +145,7 @@ function AdminMapPage() {
             allLabel="All religions"
           />
           <MultiFilterSelect
-            placeholder="All genders"
-            options={options.genders}
-            value={genders}
-            onChange={setGenders}
-            allLabel="All genders"
-          />
-          <MultiFilterSelect
+            compact
             placeholder="All group affiliations"
             options={options.affiliations}
             value={affiliations}
@@ -181,13 +153,7 @@ function AdminMapPage() {
             allLabel="All group affiliations"
           />
           <MultiFilterSelect
-            placeholder="All employment statuses"
-            options={options.employments}
-            value={employment}
-            onChange={setEmployment}
-            allLabel="All employment statuses"
-          />
-          <MultiFilterSelect
+            compact
             placeholder="All countries"
             options={options.countries}
             value={countries}
@@ -195,6 +161,7 @@ function AdminMapPage() {
             allLabel="All countries"
           />
           <MultiFilterSelect
+            compact
             placeholder="All provinces"
             options={options.provinces}
             value={provinces}
@@ -220,7 +187,7 @@ function AdminMapPage() {
           </div>
         </div>
         <div className="mt-3">
-          <RealAlumniMap pins={pins} heightClassName="h-[420px] w-full md:h-[520px]" />
+          <RealAlumniMap pins={pins} heightClassName="h-[500px] w-full md:h-[680px]" />
         </div>
       </div>
 

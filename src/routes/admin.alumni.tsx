@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   Plus,
   Search,
-  Eye,
   Pencil,
   Trash2,
   BadgeCheck,
@@ -25,7 +24,7 @@ import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
 import { matchesAny, matchesAnyCollege, matchesAnyCourse } from "@/lib/multi-filter";
 import { ReligionCombobox } from "@/components/religion-select";
-import { AvatarImage } from "@/components/profile-avatar";
+import { AvatarImage, ProfileAvatar } from "@/components/profile-avatar";
 import { AddressFields } from "@/components/address-fields";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import { useAdminRole } from "@/hooks/use-session";
@@ -914,25 +913,26 @@ function AdminAlumni() {
         ))}
       </div>
 
-      <div className="mt-3 grid grid-cols-1 items-center gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#7A1315]" />
+      <div className="mt-3 grid grid-cols-1 items-center gap-2 rounded-lg border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="relative min-w-0">
+          <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#7A1315]" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search alumni by name, ID, email..."
-            className="h-11 w-full rounded-full border border-[#E5DDD3] bg-white/75 pl-10 pr-4 text-sm text-[#3D2E2E] shadow-sm backdrop-blur-md outline-none transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315]"
+            className="h-9 w-full rounded-full border border-[#E5DDD3] bg-white/75 pl-9 pr-3 text-xs text-[#3D2E2E] shadow-sm backdrop-blur-md outline-none transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315]"
           />
         </div>
-        <div className="sm:col-span-2">
-          <MultiCollegeCourseSelect
-            colleges={college}
-            courses={course}
-            onCollegesChange={setCollege}
-            onCoursesChange={setCourse}
-          />
-        </div>
+        <MultiCollegeCourseSelect
+          bare
+          compact
+          colleges={college}
+          courses={course}
+          onCollegesChange={setCollege}
+          onCoursesChange={setCourse}
+        />
         <MultiFilterSelect
+          compact
           placeholder="All batches"
           options={batchOptions}
           value={batch}
@@ -940,6 +940,7 @@ function AdminAlumni() {
           allLabel="All batches"
         />
         <MultiFilterSelect
+          compact
           placeholder="All education"
           options={["Baccalaureate", "Graduated", "Post-graduate"]}
           value={education}
@@ -947,6 +948,7 @@ function AdminAlumni() {
           allLabel="All education"
         />
         <MultiFilterSelect
+          compact
           placeholder="All status"
           options={["Employed", "Unemployed"]}
           value={employmentStatus}
@@ -1004,16 +1006,29 @@ function AdminAlumni() {
                 <tr key={a.id} className="align-top">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <AvatarImage
-                        userId={a.userId}
-                        name={a.name}
-                        initials={initials(a.name)}
-                        avatarUrl={a.avatarUrl}
-                        sizeClassName="size-9"
-                        textClassName="text-[11px]"
-                      />
+                      <button
+                        type="button"
+                        aria-label={`View ${a.name}'s details`}
+                        onClick={() => setViewing(a)}
+                        className="cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-brand"
+                      >
+                        <AvatarImage
+                          userId={a.userId}
+                          name={a.name}
+                          initials={initials(a.name)}
+                          avatarUrl={a.avatarUrl}
+                          sizeClassName="size-9"
+                          textClassName="text-[11px]"
+                        />
+                      </button>
                       <div className="min-w-0 break-words">
-                        <p className="break-words font-semibold text-foreground">{a.name}</p>
+                        <button
+                          type="button"
+                          onClick={() => setViewing(a)}
+                          className="cursor-pointer break-words text-left font-semibold text-foreground hover:text-brand hover:underline"
+                        >
+                          {a.name}
+                        </button>
                         <p className="break-words text-xs text-muted-foreground">
                           ID No. {idNumber(a)}
                         </p>
@@ -1054,12 +1069,6 @@ function AdminAlumni() {
                           {busyId === a.id ? "Approving…" : "Approve"}
                         </button>
                       )}
-                      <button
-                        onClick={() => setViewing(a)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                      >
-                        <Eye className="size-3" /> View
-                      </button>
                       {canManage && (
                         <button
                           onClick={() => setDeleting(a)}
@@ -1880,7 +1889,7 @@ function AdminAlumni() {
         <Modal title="Alumni record" onClose={() => setViewing(null)}>
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-lg border-t-4 border-brand bg-card p-4">
-              <AvatarImage
+              <ProfileAvatar
                 userId={viewing.userId}
                 name={viewing.name}
                 initials={initials(viewing.name)}

@@ -10,6 +10,8 @@ export function MultiCollegeCourseSelect({
   onCollegesChange,
   onCoursesChange,
   stacked = false,
+  bare = false,
+  compact = false,
 }: {
   colleges: string[];
   courses: string[];
@@ -17,6 +19,9 @@ export function MultiCollegeCourseSelect({
   onCoursesChange: (next: string[]) => void;
   /** Keep the two controls in a single vertical column (Search Alumni sidebar). */
   stacked?: boolean;
+  /** Render the two controls without a wrapper so a parent grid can place them. */
+  bare?: boolean;
+  compact?: boolean;
 }) {
   const courseOptions = useMemo(() => {
     if (colleges.length === 0) return COURSE_OPTIONS;
@@ -44,18 +49,15 @@ export function MultiCollegeCourseSelect({
     if (stillValid.length !== courses.length) onCoursesChange(stillValid);
   };
 
-  return (
-    <div
-      className={
-        stacked ? "grid min-w-0 grid-cols-1 gap-3" : "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"
-      }
-    >
+  const controls = (
+    <>
       <MultiFilterSelect
         placeholder="All colleges"
         options={[...COLLEGE_OPTIONS]}
         value={colleges}
         onChange={handleColleges}
         allLabel="All colleges"
+        compact={compact}
       />
       <MultiFilterSelect
         placeholder="All courses"
@@ -63,7 +65,20 @@ export function MultiCollegeCourseSelect({
         value={courses}
         onChange={onCoursesChange}
         allLabel="All courses"
+        compact={compact}
       />
+    </>
+  );
+
+  if (bare) return controls;
+
+  return (
+    <div
+      className={
+        stacked ? "grid min-w-0 grid-cols-1 gap-3" : "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"
+      }
+    >
+      {controls}
     </div>
   );
 }

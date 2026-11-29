@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, Search } from "lucide-react";
+import { BarChart3 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
@@ -229,18 +229,6 @@ function AdminReports() {
     ];
   }, [filtered]);
 
-  const byProvince = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const r of filtered) {
-      if (!/^philippines?$/i.test(r.country)) continue;
-      const province = r.province.trim() || "Not provided";
-      counts.set(province, (counts.get(province) ?? 0) + 1);
-    }
-    return [...counts.entries()]
-      .map(([label, value]) => ({ label, value }))
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
-  }, [filtered]);
-
   const byGender = useMemo(() => {
     const count = (wanted: string) =>
       filtered.filter((r) => r.gender.trim().toLowerCase() === wanted).length;
@@ -278,7 +266,7 @@ function AdminReports() {
       title="Reports & Graduate Statistics"
       subtitle="Tracer study analytics and GIS distribution of graduates."
     >
-      <section className="rounded-lg border border-border bg-card p-4">
+      <section className="rounded-lg border border-border bg-card p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
             GIS &amp; report filters
@@ -287,30 +275,32 @@ function AdminReports() {
             <button
               type="button"
               onClick={() => setFilters(emptyFilters)}
-              className="text-xs font-medium text-brand hover:underline"
+              className="text-[11px] font-medium text-brand hover:underline"
             >
               Clear all ({activeCount})
             </button>
           )}
         </div>
         {!data.ok && <p className="mt-2 text-xs text-red-600">{data.message}</p>}
-        <div className="mt-3 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-10">
           <MultiFilterSelect
+            compact
             placeholder="All batch years"
             options={options.batches}
             value={filters.batch}
             onChange={(v) => set("batch", v)}
             allLabel="All batch years"
           />
-          <div className="sm:col-span-2">
-            <MultiCollegeCourseSelect
-              colleges={filters.college}
-              courses={filters.course}
-              onCollegesChange={(v) => set("college", v)}
-              onCoursesChange={(v) => set("course", v)}
-            />
-          </div>
+          <MultiCollegeCourseSelect
+            bare
+            compact
+            colleges={filters.college}
+            courses={filters.course}
+            onCollegesChange={(v) => set("college", v)}
+            onCoursesChange={(v) => set("course", v)}
+          />
           <MultiFilterSelect
+            compact
             placeholder="All tribes"
             options={options.tribes}
             value={filters.tribe}
@@ -318,6 +308,7 @@ function AdminReports() {
             allLabel="All tribes"
           />
           <MultiFilterSelect
+            compact
             placeholder="All religions"
             options={[...PHILIPPINE_RELIGIONS]}
             value={filters.religion}
@@ -325,6 +316,7 @@ function AdminReports() {
             allLabel="All religions"
           />
           <MultiFilterSelect
+            compact
             placeholder="All genders"
             options={options.genders}
             value={filters.gender}
@@ -332,6 +324,7 @@ function AdminReports() {
             allLabel="All genders"
           />
           <MultiFilterSelect
+            compact
             placeholder="All group affiliations"
             options={options.affiliations}
             value={filters.affiliation}
@@ -339,6 +332,7 @@ function AdminReports() {
             allLabel="All group affiliations"
           />
           <MultiFilterSelect
+            compact
             placeholder="All employment statuses"
             options={options.employments}
             value={filters.employment}
@@ -346,6 +340,7 @@ function AdminReports() {
             allLabel="All employment statuses"
           />
           <MultiFilterSelect
+            compact
             placeholder="All countries"
             options={countryOptions}
             value={filters.country}
@@ -353,6 +348,7 @@ function AdminReports() {
             allLabel="All countries"
           />
           <MultiFilterSelect
+            compact
             placeholder="All provinces"
             options={provinceOptions}
             value={filters.province}
@@ -371,57 +367,6 @@ function AdminReports() {
         ))}
       </div>
 
-      <div className="mt-4 rounded-lg border border-border bg-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Search className="size-4 text-brand" /> Filtered Alumni Results
-          </h2>
-          <p className="text-[11px] font-semibold text-muted-foreground">
-            Showing {filtered.length} of {all.length}
-          </p>
-        </div>
-        <div className="mt-3 max-h-80 w-full overflow-x-auto overflow-y-auto rounded-2xl border border-border">
-          {filtered.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-              No alumni match the selected filters. Try clearing a filter.
-            </p>
-          ) : (
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="sticky top-0 border-b border-border bg-muted/80 text-[11px] uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2 font-semibold">Name</th>
-                  <th className="px-4 py-2 font-semibold">Course</th>
-                  <th className="px-4 py-2 font-semibold">Batch</th>
-                  <th className="px-4 py-2 font-semibold">Location</th>
-                  <th className="px-4 py-2 font-semibold">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((r) => (
-                  <tr key={r.id}>
-                    <td className="px-4 py-2.5 text-xs font-semibold text-foreground">{r.name}</td>
-                    <td className="px-4 py-2.5 text-xs text-muted-foreground">{r.course}</td>
-                    <td className="px-4 py-2.5 text-xs text-muted-foreground">{r.batch}</td>
-                    <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                      {[r.city !== "-" ? r.city : "", r.province, r.country]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                      {r.employmentStatus === "employed"
-                        ? "Employed"
-                        : r.employmentStatus === "unemployed"
-                          ? "Unemployed"
-                          : "Not provided"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
-
       <div className="mt-4 grid w-full max-w-full min-w-0 gap-4 md:grid-cols-2">
         <Panel title="1. No. of graduates per year (masteral & undergrad)" icon>
           <ResponsiveColumnChart items={perYear} />
@@ -429,17 +374,10 @@ function AdminReports() {
         <Panel title="2. Tribal percentage - Muslim / Non-Muslim graduates" icon>
           <DonutChart items={tribalSplit} />
         </Panel>
-        <Panel title="3. No. of graduates by province" icon>
-          <div className="block w-full max-w-full min-w-0 overflow-x-hidden md:max-h-[220px] md:overflow-y-auto md:pr-2 md:scrollbar-thin md:scrollbar-thumb-gray-400 [&_ul>li]:min-h-[43px]">
-            <div className="w-full max-w-full min-w-0">
-              <BarList items={byProvince} suffix="" />
-            </div>
-          </div>
-        </Panel>
-        <Panel title="4. No. of graduates by gender" icon>
+        <Panel title="3. No. of graduates by gender" icon>
           <ColumnChart items={byGender} tone="success" />
         </Panel>
-        <Panel title="5. Group affiliations (secular / non-secular)" icon>
+        <Panel title="4. Group affiliations (secular / non-secular)" icon>
           <DonutChart items={byAffiliation} />
         </Panel>
       </div>
