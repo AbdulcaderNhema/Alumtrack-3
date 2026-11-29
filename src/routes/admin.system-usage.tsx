@@ -1,6 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { LogIn, LogOut } from "lucide-react";
+import { LineChart as LineChartIcon, LogIn, LogOut, Table2 } from "lucide-react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 import { AdminShell } from "@/components/admin-shell";
 import { LocationCombobox } from "@/components/location-combobox";
@@ -35,6 +44,25 @@ const MONTHS = [
   "December",
 ];
 
+function LoginTooltip(props: unknown) {
+  const tooltip = props as {
+    active?: boolean;
+    payload?: Array<{ payload?: { date?: string; count?: number } }>;
+  };
+  if (!tooltip.active || !tooltip.payload || tooltip.payload.length === 0) return null;
+  const point = tooltip.payload[0]?.payload;
+  if (!point) return null;
+  const count = point.count ?? 0;
+  return (
+    <div className="rounded-lg border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-sm">
+      <p className="text-[11px] text-muted-foreground">{point.date}</p>
+      <p className="text-sm font-bold text-foreground">
+        {count} {count === 1 ? "login" : "logins"}
+      </p>
+    </div>
+  );
+}
+
 function SystemUsagePage() {
   const data = Route.useLoaderData();
   const usage = data.ok ? data.usage : null;
@@ -42,6 +70,8 @@ function SystemUsagePage() {
   const [year, setYear] = useState("");
   const [month, setMonth] = useState("");
   const [day, setDay] = useState("");
+  const [role, setRole] = useState("");
+  const [chartView, setChartView] = useState<"chart" | "table">("chart");
 
   const yearOptions = useMemo(() => {
     const years = logs.map((log) => log.date.slice(0, 4)).filter(Boolean);
@@ -58,9 +88,10 @@ function SystemUsagePage() {
         if (year && y !== year.trim()) return false;
         if (monthIndex >= 0 && m !== String(monthIndex + 1).padStart(2, "0")) return false;
         if (day && d !== day.trim().padStart(2, "0")) return false;
+        if (role && log.role !== role) return false;
         return true;
       }),
-    [logs, year, month, day, monthIndex],
+    [logs, year, month, day, monthIndex, role],
   );
 
   // Logins per day from the access log timestamps (Asia/Manila dates).
@@ -72,7 +103,14 @@ function SystemUsagePage() {
     }
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-14);
   }, [logs]);
-  const maxDay = Math.max(1, ...loginsByDay.map(([, count]) => count));
+  const loginChartData = loginsByDay.map(([date, count]) => ({
+    date,
+    label: date.slice(5),
+    count,
+  }));
+  const maxDay = Math.max(20, ...loginChartData.map((point) => point.count));
+  const loginCeiling = Math.ceil(maxDay / 20) * 20;
+  const loginTicks = Array.from({ length: loginCeiling / 20 + 1 }, (_, index) => index * 20);
 
   return (
     <AdminShell
@@ -92,25 +130,103 @@ function SystemUsagePage() {
       </div>
 
       <div className="mt-4 rounded-lg border border-border bg-card p-4">
-        <h2 className="text-sm font-semibold text-foreground">Logins per day</h2>
-        {loginsByDay.length === 0 ? (
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Logins per day</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">Daily authentication activity</p>
+          </div>
+          <div
+            role="group"
+            aria-label="Logins per day view"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-muted/40 p-0.5"
+          >
+            <button
+              type="button"
+              aria-label="Line chart view"
+              aria-pressed={chartView === "chart"}
+              onClick={() => setChartView("chart")}
+              className={`inline-flex size-8 items-center justify-center rounded-full transition-colors ${
+                chartView === "chart"
+                  ? "bg-muted text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <LineChartIcon className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Table view"
+              aria-pressed={chartView === "table"}
+              onClick={() => setChartView("table")}
+              className={`inline-flex size-8 items-center justify-center rounded-full transition-colors ${
+                chartView === "table"
+                  ? "bg-muted text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Table2 className="size-4" />
+            </button>
+          </div>
+        </div>
+
+        {loginChartData.length === 0 ? (
           <p className="mt-3 text-xs text-muted-foreground">No login records yet.</p>
-        ) : (
-          <div className="mt-3 flex h-28 items-end gap-1.5">
-            {loginsByDay.map(([date, count]) => (
-              <div
-                key={date}
-                className="flex h-full flex-1 flex-col items-center justify-end gap-1"
-              >
-                <span className="text-[10px] text-muted-foreground">{count}</span>
-                <div
-                  className="w-full rounded-t bg-brand/80"
-                  style={{ height: `${Math.max(4, (count / maxDay) * 100)}%` }}
-                  title={`${date}: ${count} logins`}
+        ) : chartView === "chart" ? (
+          <div className="mt-1.5 h-[185px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={loginChartData} margin={{ top: 8, right: 12, bottom: 4, left: -12 }}>
+                <CartesianGrid vertical={false} stroke="var(--muted)" strokeOpacity={0.5} />
+                <XAxis
+                  dataKey="label"
+                  interval="preserveStartEnd"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                  tickMargin={8}
+                  minTickGap={12}
                 />
-                <span className="text-[9px] text-muted-foreground">{date.slice(5)}</span>
-              </div>
-            ))}
+                <YAxis
+                  domain={[0, loginCeiling]}
+                  ticks={loginTicks}
+                  allowDecimals={false}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                  width={36}
+                />
+                <Tooltip cursor={{ strokeDasharray: "3 3" }} content={<LoginTooltip />} />
+                <Line
+                  type="monotone"
+                  dataKey="count"
+                  stroke="#7A121C"
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 5, fill: "#7A121C", stroke: "#FFFFFF", strokeWidth: 2 }}
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="mt-1.5 max-h-[220px] overflow-y-auto rounded-lg border border-border">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="sticky top-0 z-10 bg-[#FAF7F0]">
+                <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <th className="px-3 py-2 font-semibold">Date</th>
+                  <th className="px-3 py-2 text-right font-semibold">Logins</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loginChartData.map((point) => (
+                  <tr key={point.date} className="border-b border-border last:border-b-0">
+                    <td className="px-3 py-2 text-foreground">{point.date}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-foreground">
+                      {point.count}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
@@ -124,7 +240,7 @@ function SystemUsagePage() {
             <span className="text-[11px] text-muted-foreground">Available to Head Admins</span>
           )}
         </div>
-        <div className="mt-3 grid gap-2 sm:grid-cols-4">
+        <div className="mt-3 grid gap-2 sm:grid-cols-5">
           <LocationCombobox
             label="Year"
             value={year}
@@ -139,6 +255,14 @@ function SystemUsagePage() {
             onChange={(v) => setMonth(v.trim())}
             options={MONTHS.map((name) => ({ label: name }))}
             placeholder="All months"
+            sortOptions={false}
+          />
+          <LocationCombobox
+            label="Role"
+            value={role}
+            onChange={(v) => setRole(v.trim())}
+            options={[{ label: "Admin" }, { label: "Alumni" }]}
+            placeholder="All roles"
             sortOptions={false}
           />
           <div>
@@ -162,16 +286,17 @@ function SystemUsagePage() {
                 setYear("");
                 setMonth("");
                 setDay("");
+                setRole("");
               }}
               className="w-full rounded-md border border-border px-3 py-2 text-xs font-semibold hover:border-brand"
             >
-              Clear date filter
+              Clear filters
             </button>
           </div>
         </div>
         <div className="mt-3 max-h-[520px] overflow-y-auto">
           <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="sticky top-0 bg-muted/80 text-[11px] uppercase tracking-wide text-muted-foreground">
+            <thead className="sticky top-0 z-10 bg-[#FAF7F0] text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-semibold">Date / time</th>
                 <th className="px-3 py-2 font-semibold">User</th>
@@ -216,9 +341,15 @@ function SystemUsagePage() {
 
 function Metric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <p className="text-2xl font-bold text-foreground">{value.toLocaleString()}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
+    <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5">
+      <span className="min-w-0">
+        <span className="block text-xl font-bold leading-tight text-foreground">
+          {value.toLocaleString()}
+        </span>
+        <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground">
+          {label}
+        </span>
+      </span>
     </div>
   );
 }

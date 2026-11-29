@@ -246,7 +246,7 @@ function AdminReports() {
             <button
               type="button"
               onClick={() => setFilters(emptyFilters)}
-              className="text-xs font-semibold text-red-700 hover:text-red-900"
+              className="text-xs font-medium text-[#7A121C] hover:text-[#5C0D15]"
             >
               Clear all{activeCount > 0 ? ` (${activeCount})` : ""}
             </button>

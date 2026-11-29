@@ -106,7 +106,7 @@ function AdminMapPage() {
           <button
             type="button"
             onClick={clearAll}
-            className="text-[11px] font-semibold text-brand hover:underline"
+            className="text-[11px] font-medium text-[#7A121C] hover:text-[#5C0D15]"
           >
             Clear all
           </button>

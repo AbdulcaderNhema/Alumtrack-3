@@ -212,10 +212,14 @@ function AdminPosts() {
           continue;
         }
         setComposing((current) =>
-          current ? { ...current, images: [...current.images, result.url].slice(0, MAX_IMAGES) } : current,
+          current
+            ? { ...current, images: [...current.images, result.url].slice(0, MAX_IMAGES) }
+            : current,
         );
       } catch (uploadError) {
-        fail(uploadError instanceof Error ? uploadError.message : "The image could not be uploaded.");
+        fail(
+          uploadError instanceof Error ? uploadError.message : "The image could not be uploaded.",
+        );
       }
     }
     setUploading(false);
@@ -339,13 +343,19 @@ function AdminPosts() {
                 }
               }}
               disabled={!canManage}
-              className="rounded-lg border border-border bg-card p-5 text-left transition-colors hover:border-brand disabled:cursor-default disabled:hover:border-border"
+              className="flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-brand disabled:cursor-default disabled:hover:border-border"
             >
-              <Icon className="size-5 text-brand" />
-              <p className="mt-3 text-sm font-bold text-foreground">Post {POST_TYPE_LABELS[type]}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Publish to the alumni dashboard and public pages.
-              </p>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                <Icon className="size-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-foreground">
+                  Post {POST_TYPE_LABELS[type]}
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  Publish to the alumni dashboard and public pages.
+                </span>
+              </span>
             </button>
           );
         })}
@@ -431,7 +441,9 @@ function AdminPosts() {
                   </span>
                 )}
               </div>
-              <p className="mt-2 text-sm font-semibold leading-snug text-foreground">{post.title}</p>
+              <p className="mt-2 text-sm font-semibold leading-snug text-foreground">
+                {post.title}
+              </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Posted {post.date || "-"} · by {post.author}
               </p>
@@ -515,7 +527,13 @@ function AdminPosts() {
             {viewing.images.length > 0 && (
               <div className="grid gap-2 sm:grid-cols-2">
                 {viewing.images.map((url) => (
-                  <img key={url} src={url} alt="" loading="lazy" className="w-full rounded-lg object-cover" />
+                  <img
+                    key={url}
+                    src={url}
+                    alt=""
+                    loading="lazy"
+                    className="w-full rounded-lg object-cover"
+                  />
                 ))}
               </div>
             )}
@@ -547,7 +565,9 @@ function AdminPosts() {
                 </div>
 
                 <div className="rounded-lg border border-border p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-brand">Description</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                    Description
+                  </p>
                   <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
                     {viewing.content}
                   </p>
@@ -568,7 +588,9 @@ function AdminPosts() {
 
                 {viewing.applyLink && (
                   <div className="rounded-lg border border-border p-4">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-brand">Apply link</p>
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                      Apply link
+                    </p>
                     <a
                       href={viewing.applyLink}
                       target="_blank"
@@ -777,7 +799,10 @@ function AdminPosts() {
               {composing.images.length > 0 && (
                 <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
                   {composing.images.map((url) => (
-                    <div key={url} className="group relative overflow-hidden rounded-lg border border-border">
+                    <div
+                      key={url}
+                      className="group relative overflow-hidden rounded-lg border border-border"
+                    >
                       <img src={url} alt="" className="h-20 w-full object-cover" />
                       <button
                         type="button"
