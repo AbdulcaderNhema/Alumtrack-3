@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
 import { RealAlumniMap } from "@/components/real-alumni-map";
+import { BarList, PieChart } from "@/components/cluster-map";
 import {
   matchesAny,
   matchesAnyCollege,
@@ -77,6 +78,34 @@ function AdminMapPage() {
   const pins = useMemo(() => filtered.flatMap((r) => (r.pin ? [r.pin] : [])), [filtered]);
   const employed = pins.filter((pin) => pin.status === "Employed").length;
   const overseas = pins.filter((pin) => pin.country && pin.country !== "Philippines").length;
+
+  const affiliationBreakdown = useMemo(
+    () => [
+      { label: "Secular", value: filtered.filter((r) => r.affiliation === "Secular").length },
+      {
+        label: "Non-secular",
+        value: filtered.filter((r) => r.affiliation === "Non-secular").length,
+      },
+      {
+        label: "No affiliation",
+        value: filtered.filter((r) => r.affiliation === "No affiliation").length,
+      },
+    ],
+    [filtered],
+  );
+
+  const provinceBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of filtered) {
+      const province = r.province?.trim();
+      if (!province || province === "-" || province === "Not provided") continue;
+      counts.set(province, (counts.get(province) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10);
+  }, [filtered]);
 
   const clearAll = () => {
     setBatches([]);
@@ -226,6 +255,32 @@ function AdminMapPage() {
               )}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-4">
+          <h2 className="text-sm font-semibold text-foreground">
+            Group affiliations (secular / non-secular)
+          </h2>
+          <div className="mt-3">
+            <PieChart items={affiliationBreakdown} size={220} />
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <h2 className="text-sm font-semibold text-foreground">Top provinces / locations</h2>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Top 10 provinces among filtered alumni
+          </p>
+          <div className="mt-3">
+            {provinceBreakdown.length > 0 ? (
+              <BarList items={provinceBreakdown} suffix="" />
+            ) : (
+              <p className="py-8 text-center text-xs text-muted-foreground">
+                No province data for the current filters.
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </AdminShell>
