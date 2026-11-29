@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ArrowRight, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { POSTS, findPostPhoto, type Post } from "@/data/news";
 import { getPostViewer, getPublishedPosts } from "@/lib/posts.functions";
@@ -20,6 +20,9 @@ export const Route = createFileRoute("/news")({
         content: "Latest announcements, alumni events, and job postings from OARCC.",
       },
     ],
+  }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    post: typeof search.post === "string" && search.post.trim() ? search.post.trim() : undefined,
   }),
   loader: async () => {
     const [result, viewer] = await Promise.all([getPublishedPosts(), getPostViewer()]);
@@ -57,6 +60,7 @@ function toFeedPost(post: PostRecord): FeedPost {
 
 function NewsPage() {
   const { posts: loaded, canSeeJobs } = Route.useLoaderData();
+  const { post: requestedPostId } = Route.useSearch();
   const [tab, setTab] = useState<TabValue>("All");
   const [open, setOpen] = useState<FeedPost | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -79,11 +83,20 @@ function NewsPage() {
 
   const visibleTabs = canSeeJobs ? TABS : TABS.filter((t) => t.value !== "Job");
 
-  const posts: FeedPost[] = (
-    loaded.length > 0
-      ? loaded.map(toFeedPost)
-      : POSTS.map((post) => ({ ...post, images: post.photo ? [post.photo] : [] }))
-  ).filter((post) => canSeeJobs || post.category !== "Job");
+  const posts: FeedPost[] = useMemo(
+    () =>
+      (loaded.length > 0
+        ? loaded.map(toFeedPost)
+        : POSTS.map((post) => ({ ...post, images: post.photo ? [post.photo] : [] }))
+      ).filter((post) => canSeeJobs || post.category !== "Job"),
+    [loaded, canSeeJobs],
+  );
+
+  useEffect(() => {
+    if (!requestedPostId) return;
+    const match = posts.find((post) => String(post.id) === requestedPostId);
+    if (match) setOpen(match);
+  }, [requestedPostId, posts]);
 
   const featuredPosts = posts.filter((post) => post.featured);
   const listed = posts.filter((post) => tab === "All" || post.category === tab);

@@ -36,7 +36,6 @@ function DashboardPage() {
   const { workspace: data, posts: storedPosts } = Route.useLoaderData();
   const profile = data.ok ? data.profile : null;
 
-  const firstName = profile?.firstName || "Alumni";
   const fullName = profile?.fullName || "Alumni User";
   const batch = profile?.batch || "-";
   const currentJob = profile?.employment?.[0]?.position || profile?.course || "Not specified";
@@ -92,7 +91,7 @@ function DashboardPage() {
 
   return (
     <AlumniShell
-      title={`Welcome back, ${firstName}`}
+      title={`Welcome back, ${fullName}`}
       subtitle="Keep your alumni record up to date so OARCC can reach you."
       user={{
         name: fullName,
@@ -103,10 +102,19 @@ function DashboardPage() {
     >
       <div className="grid w-full min-w-0 max-w-full gap-3 overflow-x-hidden sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-lg border border-border bg-card p-4">
-            <s.icon className="size-4 text-brand" />
-            <p className="mt-3 text-2xl font-bold text-foreground">{s.value}</p>
-            <p className="text-xs text-muted-foreground">{s.label}</p>
+          <div
+            key={s.label}
+            className="flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5"
+          >
+            <s.icon className="size-4 shrink-0 text-brand" />
+            <span className="min-w-0">
+              <span className="block text-xl font-bold leading-tight text-foreground">
+                {s.value}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground">
+                {s.label}
+              </span>
+            </span>
           </div>
         ))}
       </div>
@@ -143,24 +151,30 @@ function DashboardPage() {
           </div>
           <ul className="mt-3 divide-y divide-border">
             {posts.map((p) => (
-              <li key={p.id} className="flex gap-3 py-3">
-                {p.photo && (
-                  <img
-                    src={p.photo}
-                    alt=""
-                    loading="lazy"
-                    className="size-16 shrink-0 rounded-lg object-cover"
-                  />
-                )}
-                <div className="min-w-0">
-                  <span className="rounded-sm bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                    {p.category}
+              <li key={p.id}>
+                <Link
+                  to="/news"
+                  search={{ post: String(p.id) }}
+                  className="-mx-2 flex gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-muted/50"
+                >
+                  {p.photo && (
+                    <img
+                      src={p.photo}
+                      alt=""
+                      loading="lazy"
+                      className="size-16 shrink-0 rounded-lg object-cover"
+                    />
+                  )}
+                  <span className="min-w-0">
+                    <span className="rounded-sm bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                      {p.category}
+                    </span>
+                    <span className="mt-2 block text-sm font-semibold leading-snug text-foreground">
+                      {p.title}
+                    </span>
+                    <span className="mt-1 block text-xs text-muted-foreground">{p.date}</span>
                   </span>
-                  <p className="mt-2 text-sm font-semibold leading-snug text-foreground">
-                    {p.title}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">{p.date}</p>
-                </div>
+                </Link>
               </li>
             ))}
           </ul>
