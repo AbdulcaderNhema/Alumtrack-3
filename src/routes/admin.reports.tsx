@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
-import { PieChart } from "@/components/cluster-map";
 import { GraduatesPerYearCard } from "@/components/graduates-per-year-card";
+import { TracerPieChartCard } from "@/components/TracerPieChartCard";
 import {
   findCountryByName,
   loadGeoCountries,
@@ -306,36 +305,22 @@ function AdminReports() {
 
       <div className="mt-4 grid w-full max-w-full min-w-0 gap-4 md:grid-cols-2">
         <GraduatesPerYearCard data={perYear} numbered />
-        <Panel title="2. Tribal percentage - Muslim / Non-Muslim graduates" icon>
-          <PieChart items={tribalSplit} />
-        </Panel>
-        <Panel title="3. No. of graduates by gender" icon>
-          <PieChart items={byGender} />
-        </Panel>
-        <Panel title="4. Group affiliations (secular / non-secular)" icon>
-          <PieChart items={byAffiliation} />
-        </Panel>
+        <TracerPieChartCard
+          title="2. Tribal percentage - Muslim / Non-Muslim graduates"
+          subtitle="Cultural and indigenous heritage classification of graduates (Muslim vs. Non-Muslim groups)."
+          items={tribalSplit}
+        />
+        <TracerPieChartCard
+          title="3. No. of graduates by gender"
+          subtitle="Breakdown of graduate records by reported sex/gender."
+          items={byGender}
+        />
+        <TracerPieChartCard
+          title="4. Group affiliations (secular / non-secular)"
+          subtitle="Membership in student or alumni organizations—non-religious (secular) vs. faith-based (non-secular)."
+          items={byAffiliation}
+        />
       </div>
     </AdminShell>
-  );
-}
-
-function Panel({
-  title,
-  children,
-  icon,
-}: {
-  title: string;
-  children: React.ReactNode;
-  icon?: boolean;
-}) {
-  return (
-    <div className="w-full min-w-0 max-w-full rounded-lg border border-border bg-card p-4 sm:p-5">
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-        {icon && <BarChart3 className="size-4 text-brand" />}
-        {title}
-      </h2>
-      <div className="mt-4 w-full min-w-0 max-w-full">{children}</div>
-    </div>
   );
 }
