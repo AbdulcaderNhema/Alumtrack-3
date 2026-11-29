@@ -4,7 +4,8 @@ import { BarChart3 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
-import { PieChart, ColumnChart } from "@/components/cluster-map";
+import { PieChart } from "@/components/cluster-map";
+import { GraduatesPerYearCard } from "@/components/graduates-per-year-card";
 import {
   findCountryByName,
   loadGeoCountries,
@@ -67,9 +68,6 @@ const emptyFilters: Filters = {
   employment: [],
   country: [],
 };
-
-const YEAR_FROM = 2012;
-const YEAR_TO = 2026;
 
 function uniqueSorted(values: string[]) {
   return [
@@ -189,19 +187,10 @@ function AdminReports() {
   const perYear = useMemo(() => {
     const counts = new Map<string, number>();
     for (const r of filtered) {
-      if (/^\d{4}$/.test(r.batch)) counts.set(r.batch, (counts.get(r.batch) ?? 0) + 1);
+      const year = (r.batch ?? "").trim();
+      counts.set(year, (counts.get(year) ?? 0) + 1);
     }
-    const items = [];
-    for (let year = YEAR_FROM; year <= YEAR_TO; year += 1) {
-      const label = String(year);
-      items.push({ label, value: counts.get(label) ?? 0 });
-    }
-    // Include any out-of-range years present in data.
-    const extra = [...counts.keys()]
-      .filter((y) => Number(y) < YEAR_FROM || Number(y) > YEAR_TO)
-      .sort((a, b) => Number(a) - Number(b));
-    for (const label of extra) items.push({ label, value: counts.get(label) ?? 0 });
-    return items;
+    return [...counts.entries()].map(([year, count]) => ({ year, count }));
   }, [filtered]);
 
   const tribalSplit = useMemo(() => {
@@ -316,9 +305,7 @@ function AdminReports() {
       </section>
 
       <div className="mt-4 grid w-full max-w-full min-w-0 gap-4 md:grid-cols-2">
-        <Panel title="1. No. of graduates per year (masteral & undergrad)" icon>
-          <ResponsiveColumnChart items={perYear} barHeight={240} />
-        </Panel>
+        <GraduatesPerYearCard data={perYear} numbered />
         <Panel title="2. Tribal percentage - Muslim / Non-Muslim graduates" icon>
           <PieChart items={tribalSplit} />
         </Panel>
@@ -330,42 +317,6 @@ function AdminReports() {
         </Panel>
       </div>
     </AdminShell>
-  );
-}
-
-/** Keep the full single-row year chart scrollable on phones only. */
-function ResponsiveColumnChart({
-  items,
-  tone,
-  barHeight,
-}: {
-  items: { label: string; value: number }[];
-  tone?: "brand" | "success" | "highlight";
-  barHeight?: number;
-}) {
-  return (
-    <div className="w-full min-w-0 max-w-full">
-      <div className="block w-full overflow-x-auto md:hidden">
-        <div className="min-w-[560px]">
-          <ColumnChart
-            items={items}
-            {...(tone ? { tone } : {})}
-            {...(barHeight ? { barHeight } : {})}
-          />
-        </div>
-      </div>
-      <div className="hidden w-full min-w-0 md:block">
-        <div className="overflow-x-auto md:max-h-[350px] md:overflow-y-auto md:scrollbar-thin md:scrollbar-thumb-gray-400">
-          <div className="min-w-[720px]">
-            <ColumnChart
-              items={items}
-              {...(tone ? { tone } : {})}
-              {...(barHeight ? { barHeight } : {})}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 
