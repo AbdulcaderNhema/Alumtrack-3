@@ -41,6 +41,7 @@ export function LabeledInput({
   required = false,
   disabled = false,
   className = "",
+  inputClassName,
 }: {
   label: string;
   defaultValue?: string | undefined;
@@ -51,6 +52,7 @@ export function LabeledInput({
   required?: boolean;
   disabled?: boolean;
   className?: string;
+  inputClassName?: string;
 }) {
   return (
     <div className={className}>
@@ -65,7 +67,9 @@ export function LabeledInput({
         placeholder={placeholder}
         required={required}
         disabled={disabled}
-        className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand disabled:opacity-60"
+        className={`mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand disabled:opacity-60 ${
+          inputClassName ?? "rounded-md"
+        }`}
       />
     </div>
   );

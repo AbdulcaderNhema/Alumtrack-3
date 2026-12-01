@@ -20,8 +20,8 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import {
-  COLLEGE_ONLY_TRIGGER_CLASS,
   CollegeCourseSelect,
+  CollegeOnlySelect,
   SearchableFilterSelect,
 } from "@/components/college-course-select";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
@@ -33,7 +33,7 @@ import { AddressFields } from "@/components/address-fields";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import { useAdminRole } from "@/hooks/use-session";
 import { BATCHES, initials } from "@/data/alumni";
-import { COLLEGE_OPTIONS, sameCollege, sameCourse } from "@/lib/msu-colleges";
+import { sameCollege, sameCourse } from "@/lib/msu-colleges";
 import { CSV_IMPORT_LIMITS, splitCsvIntoChunks, type CsvChunk } from "@/lib/csv-chunk";
 import { toast } from "sonner";
 
@@ -1697,15 +1697,11 @@ function AdminAlumni() {
                         />
                       ) : (
                         <div className="grid grid-cols-1 gap-4 sm:col-span-2 md:grid-cols-2">
-                          <SearchableFilterSelect
+                          <CollegeOnlySelect
                             label="Name of College"
-                            hideLabel={false}
-                            options={[...COLLEGE_OPTIONS]}
                             value={wizardDegreeDetails[d]?.college ?? ""}
                             onChange={(value) => updateWizardDegree(d, "college", value)}
                             placeholder="Select college..."
-                            compact={false}
-                            controlClassName={COLLEGE_ONLY_TRIGGER_CLASS}
                           />
                           <LabeledInput
                             label="Degree / Program"
@@ -1716,6 +1712,7 @@ function AdminAlumni() {
                                 ? "e.g. Master in English"
                                 : "e.g. Doctor of Philosophy"
                             }
+                            inputClassName="rounded-xl"
                           />
                         </div>
                       )}

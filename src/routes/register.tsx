@@ -4,13 +4,9 @@ import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 
 import { AddressFields } from "@/components/address-fields";
-import {
-  COLLEGE_ONLY_TRIGGER_CLASS,
-  CollegeCourseSelect,
-  SearchableFilterSelect,
-} from "@/components/college-course-select";
+import { CollegeCourseSelect, CollegeOnlySelect } from "@/components/college-course-select";
 import { ReligionCombobox } from "@/components/religion-select";
-import { COLLEGE_OPTIONS } from "@/lib/msu-colleges";
+
 import { calculateAge } from "@/lib/profile-format";
 import { registerAlumni } from "@/lib/registration.functions";
 import {
@@ -777,15 +773,11 @@ function RegisterPage() {
                       />
                     ) : (
                       <div className="grid grid-cols-1 gap-4 sm:col-span-2 md:grid-cols-2">
-                        <SearchableFilterSelect
+                        <CollegeOnlySelect
                           label="Name of College"
-                          hideLabel={false}
-                          options={[...COLLEGE_OPTIONS]}
                           value={detail.college}
                           onChange={(value) => updateDegree(degree, "college", value)}
                           placeholder="Select college..."
-                          compact={false}
-                          controlClassName={COLLEGE_ONLY_TRIGGER_CLASS}
                         />
                         <Field
                           label="Degree / Program"
@@ -796,6 +788,7 @@ function RegisterPage() {
                               ? "e.g. Master in English"
                               : "e.g. Doctor of Philosophy"
                           }
+                          inputClassName="rounded-xl"
                         />
                       </div>
                     )}
@@ -1062,6 +1055,7 @@ function Field({
   required,
   readOnly,
   autoComplete,
+  inputClassName,
 }: {
   label: string;
   value: string;
@@ -1071,6 +1065,7 @@ function Field({
   required?: boolean;
   readOnly?: boolean;
   autoComplete?: string;
+  inputClassName?: string;
 }) {
   return (
     <div>
@@ -1085,9 +1080,9 @@ function Field({
         placeholder={placeholder}
         readOnly={readOnly}
         autoComplete={autoComplete}
-        className={`mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand ${
-          readOnly ? "cursor-not-allowed bg-muted text-muted-foreground" : ""
-        }`}
+        className={`mt-2 w-full border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand ${
+          inputClassName ?? "rounded-lg"
+        } ${readOnly ? "cursor-not-allowed bg-muted text-muted-foreground" : ""}`}
       />
     </div>
   );

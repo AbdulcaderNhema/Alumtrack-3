@@ -13,7 +13,7 @@ import {
 
 type SelectOption = { value: string; label: string; searchText: string };
 
-function SearchableSelect({
+export function SearchableSelect({
   options,
   value,
   onChange,
@@ -144,7 +144,7 @@ function SearchableSelect({
             ? (controlClassName ??
               "flex h-11 w-full items-center justify-between gap-2 rounded-full border border-[#E5DDD3] bg-white/75 px-4 text-sm text-[#3D2E2E] shadow-sm backdrop-blur-md transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315] disabled:opacity-60")
             : (controlClassName ??
-              "mt-1 flex w-full items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-left text-sm text-foreground outline-none transition-colors hover:border-brand focus:border-brand disabled:opacity-60")
+              "mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-left text-sm text-foreground outline-none transition-colors hover:border-brand focus:border-brand disabled:opacity-60")
         }
       >
         <span
@@ -265,6 +265,51 @@ export function SearchableFilterSelect({
       hideLabel={hideLabel}
       compact={compact}
       controlClassName={controlClassName}
+    />
+  );
+}
+
+/**
+ * College-only searchable dropdown. Renders the EXACT same rectangular
+ * `rounded-xl` `NAME OF COLLEGE` trigger + searchable college list as the
+ * college half of `CollegeCourseSelect` (Baccalaureate `NAME OF COLLEGE`),
+ * but without any degree/course field.
+ */
+export function CollegeOnlySelect({
+  value,
+  onChange,
+  label = "Name of College",
+  placeholder = "Select college...",
+  hideLabel = false,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label?: string;
+  placeholder?: string;
+  hideLabel?: boolean;
+}) {
+  const collegeOptions = useMemo<SelectOption[]>(
+    () =>
+      COLLEGE_OPTIONS.map((name) => ({
+        value: name,
+        label: name,
+        searchText: `${name} ${resolveCollege(name)?.code ?? ""} ${
+          resolveCollege(name)?.courses.join(" ") ?? ""
+        }`,
+      })),
+    [],
+  );
+
+  return (
+    <SearchableSelect
+      label={label}
+      options={collegeOptions}
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+      allowEmpty={false}
+      hideLabel={hideLabel}
+      compact={false}
     />
   );
 }

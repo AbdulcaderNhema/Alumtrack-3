@@ -4,18 +4,14 @@ import { Plus, Pencil, GraduationCap, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AlumniShell } from "@/components/alumni-shell";
-import {
-  COLLEGE_ONLY_TRIGGER_CLASS,
-  CollegeCourseSelect,
-  SearchableFilterSelect,
-} from "@/components/college-course-select";
+import { CollegeCourseSelect, CollegeOnlySelect } from "@/components/college-course-select";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import {
   deleteMyEducationData,
   getMyWorkspaceData,
   saveMyEducationData,
 } from "@/lib/profile.functions";
-import { COLLEGE_OPTIONS } from "@/lib/msu-colleges";
+
 import { formatDate } from "@/lib/profile-format";
 import { EDUCATION_LEVELS, type EducationLevel } from "@/lib/registration.types";
 import type { EducationRecordInput, WorkspaceEducation } from "@/lib/profile.types";
@@ -116,15 +112,11 @@ function EducationFormModal({
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <SearchableFilterSelect
+            <CollegeOnlySelect
               label="Name of College"
-              hideLabel={false}
-              options={[...COLLEGE_OPTIONS]}
               value={form.college}
               onChange={(value) => set("college", value)}
               placeholder="Select college..."
-              compact={false}
-              controlClassName={COLLEGE_ONLY_TRIGGER_CLASS}
             />
             <LabeledInput
               label="Degree / Program"
@@ -135,6 +127,7 @@ function EducationFormModal({
                   ? "e.g. Master in English"
                   : "e.g. Doctor of Philosophy"
               }
+              inputClassName="rounded-xl"
             />
           </div>
         )}
