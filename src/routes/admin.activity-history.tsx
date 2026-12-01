@@ -20,52 +20,78 @@ export const Route = createFileRoute("/admin/activity-history")({
 const ACTION_LABELS: Record<string, string> = {
   registration: "Registration",
   verification: "Verification",
-  deletion: "Deletion / restoration",
+  deletion: "Deletion",
+  restoration: "Restoration",
   admin: "Admin change",
-  login: "Login / logout",
 };
 
 const ACTION_OPTIONS = [
   ACTION_LABELS.registration,
   ACTION_LABELS.verification,
   ACTION_LABELS.deletion,
+  ACTION_LABELS.restoration,
   ACTION_LABELS.admin,
   "Login",
   "Logout",
 ];
 
-function matchesAction(text: string, kind: string, label: string): boolean {
-  if (label === "Login" || label === "Logout") return kind === "login" && text === label;
-  return ACTION_LABELS[kind] === label;
+function actionLabel(item: { kind: string; text: string }): string {
+  if (item.kind === "login") return item.text;
+  return ACTION_LABELS[item.kind] ?? item.kind;
 }
 
 function ActivityHistoryPage() {
   const data = Route.useLoaderData();
   const activity = data.ok ? data.activity : [];
-  const [actorsFilter, setActorsFilter] = useState<string[]>([]);
+  const [userFilter, setUserFilter] = useState<string[]>([]);
+  const [alumniFilter, setAlumniFilter] = useState<string[]>([]);
   const [actionsFilter, setActionsFilter] = useState<string[]>([]);
   const [date, setDate] = useState("");
 
-  const actors = useMemo(
-    () => [...new Set(activity.map((item) => item.actorName))].sort(),
+  const adminUsers = useMemo(
+    () =>
+      [
+        ...new Set(
+          activity.filter((item) => item.actorRole === "Admin").map((item) => item.actorName),
+        ),
+      ].sort(),
     [activity],
   );
+  const alumniUsers = useMemo(
+    () =>
+      [
+        ...new Set(
+          activity.filter((item) => item.actorRole === "Alumni").map((item) => item.actorName),
+        ),
+      ].sort(),
+    [activity],
+  );
+  const allAlumniSelected = userFilter.includes("All alumni");
+  const userOptions = ["All alumni", ...adminUsers];
+  const selectedAdmins = userFilter.filter((name) => name !== "All alumni");
 
-  const hasFilter = actorsFilter.length > 0 || actionsFilter.length > 0 || date.trim() !== "";
+  const hasFilter =
+    userFilter.length > 0 ||
+    (allAlumniSelected && alumniFilter.length > 0) ||
+    actionsFilter.length > 0 ||
+    date.trim() !== "";
 
   const filtered = useMemo(
     () =>
       activity.filter((item) => {
-        if (actorsFilter.length > 0 && !actorsFilter.includes(item.actorName)) return false;
-        if (
-          actionsFilter.length > 0 &&
-          !actionsFilter.some((label) => matchesAction(item.text, item.kind, label))
-        )
-          return false;
+        if (userFilter.length > 0) {
+          const adminMatch = selectedAdmins.includes(item.actorName);
+          const alumniMatch =
+            allAlumniSelected &&
+            item.actorRole === "Alumni" &&
+            (alumniFilter.length === 0 || alumniFilter.includes(item.actorName));
+          if (!adminMatch && !alumniMatch) return false;
+        }
+        if (actionsFilter.length > 0 && !actionsFilter.includes(actionLabel(item))) return false;
         if (date && !item.date.includes(date.trim())) return false;
         return true;
       }),
-    [activity, actorsFilter, actionsFilter, date],
+    [activity, userFilter, alumniFilter, actionsFilter, date, allAlumniSelected],
   );
 
   return (
@@ -81,11 +107,14 @@ function ActivityHistoryPage() {
       <div className="rounded-lg border border-border bg-card p-4">
         <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-3">
           <MultiFilterSelect
-            placeholder="All admins"
-            options={actors}
-            value={actorsFilter}
-            onChange={setActorsFilter}
-            allLabel="All admins"
+            placeholder="All users"
+            options={userOptions}
+            value={userFilter}
+            onChange={(next) => {
+              setUserFilter(next);
+              if (!next.includes("All alumni")) setAlumniFilter([]);
+            }}
+            allLabel="All users"
             controlClassName="h-10 px-4 text-xs"
           />
           <MultiFilterSelect
@@ -105,12 +134,29 @@ function ActivityHistoryPage() {
           />
         </div>
 
+        {allAlumniSelected && (
+          <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Alumni users
+            </p>
+            <MultiFilterSelect
+              placeholder="Search alumnus name..."
+              options={alumniUsers}
+              value={alumniFilter}
+              onChange={setAlumniFilter}
+              allLabel="All alumni"
+              controlClassName="h-10 px-4 text-xs"
+            />
+          </div>
+        )}
+
         {hasFilter && (
           <div className="mt-2 flex justify-end">
             <button
               type="button"
               onClick={() => {
-                setActorsFilter([]);
+                setUserFilter([]);
+                setAlumniFilter([]);
                 setActionsFilter([]);
                 setDate("");
               }}
@@ -131,7 +177,7 @@ function ActivityHistoryPage() {
             <thead className="sticky top-0 bg-muted/80 text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-semibold">Date / time</th>
-                <th className="px-3 py-2 font-semibold">Admin</th>
+                <th className="px-3 py-2 font-semibold">User</th>
                 <th className="px-3 py-2 font-semibold">Action</th>
                 <th className="px-3 py-2 font-semibold">Details</th>
               </tr>
@@ -143,11 +189,24 @@ function ActivityHistoryPage() {
                     {item.date} {item.clock}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-xs font-medium">
-                    {item.actorName}
+                    <span className="inline-flex items-center gap-2">
+                      {item.actorName}
+                      {item.actorRole !== "Unknown" && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                            item.actorRole === "Admin"
+                              ? "bg-brand/10 text-brand"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
+                          {item.actorRole}
+                        </span>
+                      )}
+                    </span>
                   </td>
                   <td className="px-3 py-2 text-xs">
                     <span className="rounded-full bg-brand/10 px-2 py-0.5 font-semibold text-brand">
-                      {ACTION_LABELS[item.kind] ?? item.kind}
+                      {actionLabel(item)}
                     </span>
                   </td>
                   <td className="px-3 py-2 text-xs">{item.text}</td>

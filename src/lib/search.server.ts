@@ -7,7 +7,7 @@ import { formatAddress, fullName } from "./profile-format";
 import { formatLocationLabel } from "./geo";
 import { avatarUrlForUser, ensureAvatarSchema } from "./avatar.server";
 import type { ProfileEmploymentStatus } from "./admin.types";
-import type { PublicAlumniResult, PublicAlumnus } from "./search.types";
+import type { PublicAlumniResult, PublicAlumnus, PublicDegree } from "./search.types";
 
 type PublicAlumniRow = RowDataPacket & {
   id: number;
@@ -22,6 +22,7 @@ type PublicAlumniRow = RowDataPacket & {
   bac_grad_year: number | string | null;
   grad_grad_year: number | string | null;
   postgrad_grad_year: number | string | null;
+  education_history: string | null;
   employment_status: ProfileEmploymentStatus;
   current_position: string | null;
   current_company: string | null;
@@ -53,6 +54,28 @@ function statusLabel(status: ProfileEmploymentStatus): PublicAlumnus["status"] {
   if (status === "employed") return "Employed";
   if (status === "unemployed") return "Unemployed";
   return "Not provided";
+}
+
+function degreeLabel(level: string): PublicDegree["level"] | null {
+  const normalized = level.trim().toLocaleLowerCase();
+  if (normalized.includes("baccalaureate")) return "Baccalaureate";
+  if (normalized.includes("post")) return "Post-Graduate";
+  if (normalized.includes("graduate")) return "Graduate";
+  return null;
+}
+
+function degreesFromRow(value: string | null, fallbackCourse: string): PublicDegree[] {
+  const degrees: PublicDegree[] = [];
+  for (const entry of (value ?? "").split(";;")) {
+    const separator = entry.indexOf("|");
+    if (separator === -1) continue;
+    const level = degreeLabel(entry.slice(0, separator));
+    const degree = entry.slice(separator + 1).trim();
+    if (level && degree) degrees.push({ level, degree });
+  }
+  return degrees.length > 0
+    ? degrees
+    : [{ level: "Baccalaureate", degree: fallbackCourse || "Course not provided" }];
 }
 
 /** Missing settings rows fall back to the defaults (`1` = shown). */
@@ -94,6 +117,10 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
                 WHERE user_id = p.user_id AND level = 'Post Graduate Degree'
                   AND graduated_on IS NOT NULL
                 ORDER BY graduated_on DESC LIMIT 1) AS postgrad_grad_year,
+              (SELECT GROUP_CONCAT(CONCAT(level, '|', degree) SEPARATOR ';;')
+                 FROM alumni_education
+                WHERE user_id = p.user_id AND degree IS NOT NULL AND TRIM(degree) <> ''
+                ORDER BY FIELD(level, 'Baccalaureate Degree', 'Graduate Degree', 'Post Graduate Degree')) AS education_history,
               p.employment_status, p.current_position, p.current_company,
               p.current_region, cur.city AS current_city, cur.province AS current_province,
               cur.country AS current_country,
@@ -174,13 +201,10 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
         const year = Number(value);
         return Number.isFinite(year) && year > 0 ? Math.floor(year) : null;
       };
-      // Batch Year priority: Baccalaureate → Graduate → Post Graduate →
-      // stored `batch_year` (only when no education year exists).
-      const batchYear =
-        toYear(row.bac_grad_year) ??
-        toYear(row.grad_grad_year) ??
-        toYear(row.postgrad_grad_year) ??
-        toYear(row.batch_year);
+      // Batch Year is strictly the Baccalaureate graduation year; the stored
+      // profile batch is only a fallback when no Baccalaureate date exists.
+      const batchYear = toYear(row.bac_grad_year) ?? toYear(row.batch_year);
+      const course = row.course?.trim() || "Course not provided";
 
       return {
         id: row.id,
@@ -190,8 +214,9 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
         firstName: row.first_name,
         middleName: row.middle_name ?? "",
         lastName: row.last_name,
-        course: row.course?.trim() || "Course not provided",
+        course,
         college: row.college?.trim() || "College not provided",
+        degrees: degreesFromRow(row.education_history, course),
         batch: batchYear ? String(batchYear) : "-",
         job: showJob
           ? row.current_position?.trim() || row.employment_position?.trim() || "Not provided"

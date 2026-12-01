@@ -15,6 +15,11 @@
  *   (`publicShowContact` + `directoryShowMobile`, `directoryShowFacebook`
  *   signed-in only, `publicShowEmail`).
  */
+export type PublicDegree = {
+  level: "Baccalaureate" | "Graduate" | "Post-Graduate";
+  degree: string;
+};
+
 export type PublicAlumnus = {
   id: number;
   userId: number;
@@ -26,6 +31,9 @@ export type PublicAlumnus = {
   lastName: string;
   course: string;
   college: string;
+  /** All earned degree levels, Baccalaureate first. */
+  degrees: PublicDegree[];
+  /** Graduation year of the Baccalaureate degree only. */
   batch: string;
   job: string | null;
   company: string | null;

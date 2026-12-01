@@ -50,9 +50,11 @@ export type AdminActivityItem = {
   id: string;
   text: string;
   time: string;
-  kind: "registration" | "verification" | "deletion" | "login" | "admin";
-  /** Actor display name for the full-history view (Date/Time/Admin/Action). */
+  kind: "registration" | "verification" | "deletion" | "restoration" | "login" | "admin";
+  /** Actor display name for the full-history view (Date/Time/User/Action). */
   actorName: string;
+  /** Role of the actor, used to separate Admin and Alumni audit entries. */
+  actorRole: "Admin" | "Alumni" | "Unknown";
   /** Full timestamp pieces for history + date filtering (local date parts). */
   date: string;
   clock: string;

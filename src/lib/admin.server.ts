@@ -51,7 +51,9 @@ type CountRow = RowDataPacket & {
 
 type ActivityRow = RowDataPacket & {
   id: number;
+  actor_user_id: number | null;
   actor_name: string | null;
+  actor_role: "admin" | "alumni" | null;
   action: string;
   entity_type: string | null;
   created_at: Date | string;
@@ -199,11 +201,16 @@ function employmentLabel(status: ProfileEmploymentStatus): string {
 }
 
 function activityKind(
+  action: string,
   entityType: string | null,
-): "registration" | "verification" | "deletion" | "admin" {
-  if (entityType === "registration") return "registration";
-  if (entityType === "verification") return "verification";
-  if (entityType === "deletion") return "deletion";
+): "registration" | "verification" | "deletion" | "restoration" | "login" | "admin" {
+  const text = action.trim().toLocaleLowerCase();
+  if (/^(login|logout)\b/.test(text) || entityType === "login") return "login";
+  if (/delet|moved to recycle bin|recycle bin/.test(text) || entityType === "deletion")
+    return "deletion";
+  if (/restor/.test(text)) return "restoration";
+  if (/verif/.test(text) || entityType === "verification") return "verification";
+  if (/registr/.test(text) || entityType === "registration") return "registration";
   return "admin";
 }
 
@@ -256,9 +263,11 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
            (SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1 AND ${notDeleted("")}) AS admins`,
       ),
       pool.query<ActivityRow[]>(
-        `SELECT id, actor_name, action, entity_type, created_at
-           FROM activity_log
-          ORDER BY created_at DESC, id DESC
+        `SELECT a.id, a.actor_user_id, a.actor_name, a.action, a.entity_type, a.created_at,
+                u.role AS actor_role
+           FROM activity_log a
+      LEFT JOIN users u ON u.id = a.actor_user_id
+          ORDER BY a.created_at DESC, a.id DESC
           LIMIT 200`,
       ),
       pool.query<RecentAlumniRow[]>(
@@ -284,16 +293,9 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
 
     const statRow = counts[0];
 
-    // Head Admins see the complete feed (including Login/Logout). Standard
-    // and Viewer admins only see real administrative actions (registrations,
-    // record/post/admin changes, etc.) - login/logout events are filtered
-    // out on the server so they never reach the browser.
-    const isHead = access.admin.adminRole === "head";
-    const visibleActivity = activityRows.filter(
-      (row) =>
-        isHead ||
-        (row.action !== "Login" && row.action !== "Logout" && row.entity_type !== "login"),
-    );
+    // Activity History is the complete audit feed for every admin tier:
+    // Admin and Alumni actions, including Login/Logout, are all recorded.
+    const visibleActivity = activityRows;
 
     return {
       ok: true,
@@ -315,8 +317,14 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
           id: String(row.id),
           text: row.action,
           time: relativeTime(row.created_at),
-          kind: activityKind(row.entity_type),
+          kind: activityKind(row.action, row.entity_type),
           actorName: row.actor_name?.trim() || "-",
+          actorRole:
+            row.actor_role === "admin"
+              ? "Admin"
+              : row.actor_role === "alumni"
+                ? "Alumni"
+                : "Unknown",
           date,
           clock,
           stamp: valid ? stampDate.toISOString() : "",
