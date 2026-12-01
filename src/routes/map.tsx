@@ -37,50 +37,9 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-PH").format(value);
 }
 
-function formatRate(value: number): string {
-  return `${Number(value.toFixed(1)).toString()}%`;
-}
-
 function AlumniMapPage() {
   const { stats: statsResult, map: mapResult } = Route.useLoaderData();
   const stats = statsResult.ok ? statsResult.stats : null;
-  const knownEmployment = stats ? stats.employed + stats.unemployed : 0;
-
-  const publicStats = stats
-    ? [
-        {
-          value: formatNumber(stats.totalTraced),
-          label: "Total traced alumni",
-          note: `Across ${stats.batchYears} batch years`,
-        },
-        {
-          value: formatRate(stats.employmentRate),
-          label: "Employment rate",
-          note:
-            knownEmployment > 0
-              ? `${formatNumber(stats.employed)} employed of ${formatNumber(knownEmployment)} with employment status`
-              : "No employment status recorded yet",
-        },
-        {
-          value: formatNumber(stats.workingOverseas),
-          label: "Working overseas",
-          note:
-            stats.hostCountries > 0
-              ? `${stats.hostCountries} host ${stats.hostCountries === 1 ? "country" : "countries"}`
-              : "No overseas placements recorded yet",
-        },
-        {
-          value: formatNumber(stats.employedLocally),
-          label: "Employed locally",
-          note: "Based in the Philippines",
-        },
-      ]
-    : [
-        { value: "-", label: "Total traced alumni", note: "Across - batch years" },
-        { value: "-", label: "Employment rate", note: "Employment status unavailable" },
-        { value: "-", label: "Working overseas", note: "Host countries unavailable" },
-        { value: "-", label: "Employed locally", note: "Based in the Philippines" },
-      ];
 
   const allPins = mapResult.ok ? mapResult.pins : [];
   const [colleges, setColleges] = useState<string[]>([]);
@@ -123,6 +82,36 @@ function AlumniMapPage() {
       }),
     [allPins, colleges, courses, batches, countries],
   );
+
+  const uniqueLocationCount = (values: string[]) =>
+    new Set(
+      values
+        .map((value) => value.trim().toLocaleLowerCase())
+        .filter((value) => value && value !== "-" && value !== "not provided"),
+    ).size;
+
+  const publicStats = [
+    {
+      value: stats ? formatNumber(stats.totalTraced) : "-",
+      label: "Total traced alumni",
+      note: `Across ${stats?.batchYears ?? "-"} batch years`,
+    },
+    {
+      value: formatNumber(uniqueLocationCount(pins.map((pin) => pin.country))),
+      label: "Countries reached",
+      note: "Global alumni presence",
+    },
+    {
+      value: formatNumber(uniqueLocationCount(pins.map((pin) => (pin.region || pin.city).trim()))),
+      label: "Provinces & regions",
+      note: "Nationwide & overseas coverage",
+    },
+    {
+      value: formatNumber(uniqueLocationCount(pins.map((pin) => pin.city))),
+      label: "Cities & municipalities",
+      note: "Active local communities",
+    },
+  ];
 
   const hasFilters =
     colleges.length > 0 || courses.length > 0 || batches.length > 0 || countries.length > 0;

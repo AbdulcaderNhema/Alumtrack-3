@@ -46,7 +46,7 @@ type Filters = {
   batch: string[];
   college: string[];
   course: string[];
-  tribe: string[];
+  education: string[];
   religion: string[];
   province: string[];
   gender: string[];
@@ -59,7 +59,7 @@ const emptyFilters: Filters = {
   batch: [],
   college: [],
   course: [],
-  tribe: [],
+  education: [],
   religion: [],
   province: [],
   gender: [],
@@ -132,7 +132,7 @@ function AdminReports() {
       ),
       colleges: uniqueSorted(all.map((r) => r.college)),
       courses: uniqueSorted(all.map((r) => r.course)),
-      tribes: uniqueSorted(all.map((r) => r.ethnicity)),
+      education: ["Baccalaureate", "Graduated", "Post-graduate"],
       genders: uniqueSorted(all.map((r) => r.gender)),
       affiliations: ["Secular", "Non-secular", "No affiliation"].filter((label) =>
         all.some((r) => r.affiliation === label),
@@ -168,7 +168,11 @@ function AdminReports() {
         if (!matchesAny(r.batch, filters.batch)) return false;
         if (!matchesAnyCollege(r.college, filters.college)) return false;
         if (!matchesAnyCourse(r.course, filters.course)) return false;
-        if (!matchesAny(r.ethnicity, filters.tribe)) return false;
+        if (
+          filters.education.length > 0 &&
+          !filters.education.some((level) => r.educationLevels.includes(level))
+        )
+          return false;
         if (!matchesAnyReligion(r.religion, filters.religion)) return false;
         if (!matchesAny(r.province, filters.province)) return false;
         if (!matchesAny(r.gender, filters.gender)) return false;
@@ -271,11 +275,11 @@ function AdminReports() {
             />
             <MultiFilterSelect
               compact
-              placeholder="All tribes"
-              options={options.tribes}
-              value={filters.tribe}
-              onChange={(v) => set("tribe", v)}
-              allLabel="All tribes"
+              placeholder="All education"
+              options={options.education}
+              value={filters.education}
+              onChange={(v) => set("education", v)}
+              allLabel="All education"
             />
             <MultiFilterSelect
               compact

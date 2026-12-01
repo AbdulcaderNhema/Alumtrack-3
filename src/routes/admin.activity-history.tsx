@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { History } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
+import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { getAdminDashboardData } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/admin/activity-history")({
@@ -24,11 +25,25 @@ const ACTION_LABELS: Record<string, string> = {
   login: "Login / logout",
 };
 
+const ACTION_OPTIONS = [
+  ACTION_LABELS.registration,
+  ACTION_LABELS.verification,
+  ACTION_LABELS.deletion,
+  ACTION_LABELS.admin,
+  "Login",
+  "Logout",
+];
+
+function matchesAction(text: string, kind: string, label: string): boolean {
+  if (label === "Login" || label === "Logout") return kind === "login" && text === label;
+  return ACTION_LABELS[kind] === label;
+}
+
 function ActivityHistoryPage() {
   const data = Route.useLoaderData();
-  const activity = data.ok ? data.activity.filter((item) => item.kind !== "login") : [];
-  const [actor, setActor] = useState("");
-  const [action, setAction] = useState("");
+  const activity = data.ok ? data.activity : [];
+  const [actorsFilter, setActorsFilter] = useState<string[]>([]);
+  const [actionsFilter, setActionsFilter] = useState<string[]>([]);
   const [date, setDate] = useState("");
 
   const actors = useMemo(
@@ -39,12 +54,16 @@ function ActivityHistoryPage() {
   const filtered = useMemo(
     () =>
       activity.filter((item) => {
-        if (actor && item.actorName !== actor) return false;
-        if (action && item.kind !== action) return false;
+        if (actorsFilter.length > 0 && !actorsFilter.includes(item.actorName)) return false;
+        if (
+          actionsFilter.length > 0 &&
+          !actionsFilter.some((label) => matchesAction(item.text, item.kind, label))
+        )
+          return false;
         if (date && !item.date.includes(date.trim())) return false;
         return true;
       }),
-    [activity, actor, action, date],
+    [activity, actorsFilter, actionsFilter, date],
   );
 
   return (
@@ -59,40 +78,20 @@ function ActivityHistoryPage() {
       )}
       <div className="rounded-lg border border-border bg-card p-4">
         <div className="grid gap-2 sm:grid-cols-3">
-          <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Admin
-            </span>
-            <select
-              value={actor}
-              onChange={(e) => setActor(e.target.value)}
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
-            >
-              <option value="">All admins</option>
-              {actors.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Action type
-            </span>
-            <select
-              value={action}
-              onChange={(e) => setAction(e.target.value)}
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
-            >
-              <option value="">All actions</option>
-              {Object.entries(ACTION_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <MultiFilterSelect
+            placeholder="All admins"
+            options={actors}
+            value={actorsFilter}
+            onChange={setActorsFilter}
+            allLabel="All admins"
+          />
+          <MultiFilterSelect
+            placeholder="All actions"
+            options={ACTION_OPTIONS}
+            value={actionsFilter}
+            onChange={setActionsFilter}
+            allLabel="All actions"
+          />
           <label className="block">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               Date

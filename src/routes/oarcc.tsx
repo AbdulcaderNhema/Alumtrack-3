@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Facebook, Mail, MapPin, Phone, Clock, Globe } from "lucide-react";
 
+import { OARCC_FACEBOOK_URL } from "@/lib/oarcc-links";
+
 export const Route = createFileRoute("/oarcc")({
   head: () => ({
     meta: [
@@ -198,7 +200,7 @@ function OarccPage() {
             <SocialButton
               icon={<Facebook className="size-4" />}
               label="Facebook Page"
-              href="https://www.facebook.com"
+              href={OARCC_FACEBOOK_URL}
             />
             <SocialButton
               icon={<Mail className="size-4" />}

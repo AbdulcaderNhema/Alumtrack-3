@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Loader2, MessageCircle, Send } from "lucide-react";
+import { ArrowLeft, Loader2, MessageCircle, Send } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { ChatMessageItem } from "@/components/chat-message-item";
@@ -42,6 +42,7 @@ function AdminMessagesPage() {
     initialData.ok ? (initialData.conversations[0]?.id ?? null) : null,
   );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [loadingThread, setLoadingThread] = useState(false);
   const [sending, setSending] = useState(false);
@@ -147,8 +148,16 @@ function AdminMessagesPage() {
           <p className="mt-2 text-sm text-muted-foreground">{error}</p>
         </div>
       ) : (
-        <div className="grid h-[min(680px,calc(100dvh-220px))] min-h-[480px] w-full min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-sm md:grid-cols-[280px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
-          <aside className="flex min-h-0 min-w-0 flex-col border-b border-border md:border-b-0 md:border-r">
+        <div
+          className={`grid w-full min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-sm md:grid-cols-[280px_minmax(0,1fr)] lg:grid-cols-[320px_1fr] lg:h-[calc(100vh-150px)] lg:min-h-[580px] ${
+            activeConversation && mobileThreadOpen
+              ? "h-[calc(100dvh-110px)] min-h-[520px]"
+              : "h-[min(680px,calc(100dvh-220px))] min-h-[480px]"
+          }`}
+        >
+          <aside
+            className={`${activeConversation && mobileThreadOpen ? "hidden lg:flex" : "flex"} min-h-0 min-w-0 flex-col border-b border-border md:border-b-0 md:border-r`}
+          >
             <div className="border-b border-border px-4 py-3">
               <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
                 <MessageCircle className="size-4 text-brand" /> Conversations
@@ -171,7 +180,10 @@ function AdminMessagesPage() {
                     <button
                       key={conversation.id}
                       type="button"
-                      onClick={() => setActiveId(conversation.id)}
+                      onClick={() => {
+                        setActiveId(conversation.id);
+                        setMobileThreadOpen(true);
+                      }}
                       className={`flex w-full min-w-0 items-center gap-3 border-b border-border px-3 py-3 text-left transition-colors hover:bg-muted/60 ${selected ? "bg-brand/5" : ""}`}
                     >
                       <AvatarImage
@@ -229,10 +241,21 @@ function AdminMessagesPage() {
             </div>
           </aside>
 
-          <section className="flex min-h-0 min-w-0 flex-col bg-[#FAF6F0]/50">
+          <section
+            className={`${
+              activeConversation && mobileThreadOpen ? "flex" : "hidden lg:flex"
+            } min-h-0 min-w-0 flex-col bg-[#FAF6F0]/50`}
+          >
             {activeConversation ? (
               <>
                 <header className="flex shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setMobileThreadOpen(false)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-brand lg:hidden"
+                  >
+                    <ArrowLeft className="size-3.5" /> Back to conversations
+                  </button>
                   <AvatarImage
                     userId={activeConversation.alumniUserId}
                     name={activeConversation.alumniName}
@@ -262,7 +285,7 @@ function AdminMessagesPage() {
                   </span>
                 </header>
 
-                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 sm:px-5">
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
                   {loadingThread && messages.length === 0 && (
                     <div className="flex justify-center py-8 text-xs text-muted-foreground">
                       <Loader2 className="mr-2 size-4 animate-spin" /> Loading conversation…
@@ -274,6 +297,7 @@ function AdminMessagesPage() {
                       message={item}
                       own={item.senderType === "admin"}
                       theme="admin"
+                      large
                       onEdit={async (id, text) => {
                         const ok = await editMessage(id, text);
                         if (ok && activeId !== null) await refreshThread(activeId);
@@ -298,7 +322,7 @@ function AdminMessagesPage() {
                 )}
                 <form
                   onSubmit={submitReply}
-                  className="flex shrink-0 items-center gap-2 border-t border-border bg-card p-3 sm:p-4"
+                  className="flex shrink-0 items-center gap-3 border-t border-border bg-card p-4 sm:p-5"
                 >
                   <input
                     value={draft}
@@ -306,12 +330,12 @@ function AdminMessagesPage() {
                     maxLength={4000}
                     aria-label="Reply to alumni"
                     placeholder="Write a reply…"
-                    className="min-w-0 flex-1 rounded-full border border-border bg-background px-4 py-2.5 text-xs text-foreground outline-none focus:border-brand"
+                    className="min-w-0 flex-1 rounded-full border border-border bg-background px-4 py-3 text-sm text-foreground outline-none focus:border-brand"
                   />
                   <button
                     type="submit"
                     disabled={!draft.trim() || sending}
-                    className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground hover:bg-brand-dark disabled:opacity-40"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground hover:bg-brand-dark disabled:opacity-40"
                     aria-label="Send reply"
                   >
                     {sending ? (

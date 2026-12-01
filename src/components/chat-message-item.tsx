@@ -12,6 +12,8 @@ type ChatMessageItemProps = {
   /** True when the current viewer is the sender of this message. */
   own: boolean;
   theme: "alumni" | "admin";
+  /** Slightly larger bubbles for the expanded admin inbox. */
+  large?: boolean;
   onEdit: (messageId: number, text: string) => Promise<boolean>;
   onDelete: (messageId: number) => Promise<boolean>;
 };
@@ -43,7 +45,14 @@ const themeStyles = {
   },
 } as const;
 
-export function ChatMessageItem({ message, own, theme, onEdit, onDelete }: ChatMessageItemProps) {
+export function ChatMessageItem({
+  message,
+  own,
+  theme,
+  large = false,
+  onEdit,
+  onDelete,
+}: ChatMessageItemProps) {
   const styles = themeStyles[theme];
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
@@ -211,7 +220,9 @@ export function ChatMessageItem({ message, own, theme, onEdit, onDelete }: ChatM
           </form>
         ) : (
           <div
-            className={`rounded-2xl px-3 py-2 text-xs leading-relaxed shadow-sm ${own ? styles.bubbleOwn : styles.bubbleOther}`}
+            className={`rounded-2xl leading-relaxed shadow-sm ${
+              large ? "px-4 py-2.5 text-sm" : "px-3 py-2 text-xs"
+            } ${own ? styles.bubbleOwn : styles.bubbleOther}`}
           >
             {message.isDeleted ? (
               <p className="italic opacity-70">

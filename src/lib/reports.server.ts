@@ -15,6 +15,7 @@ type ReportRow = RowDataPacket & {
   last_name: string;
   course: string | null;
   college: string | null;
+  education_levels: string | null;
   batch_year: number | null;
   /** Batch priority: Baccalaureate year, then Graduate, then Post Graduate. */
   bac_grad_year: number | string | null;
@@ -78,6 +79,19 @@ function affiliationFromOrgs(orgNames: string | null): ReportRecord["affiliation
   return hitsReligion ? "Non-secular" : "Secular";
 }
 
+/** Normalize stored education level labels to the three report buckets. */
+function educationLevelsFromRow(value: string | null): string[] {
+  const levels = new Set<string>();
+  for (const raw of (value ?? "").split("|")) {
+    const level = raw.trim().toLocaleLowerCase();
+    if (!level) continue;
+    if (level.includes("baccalaureate")) levels.add("Baccalaureate");
+    else if (level.includes("post")) levels.add("Post-graduate");
+    else if (level.includes("graduate")) levels.add("Graduated");
+  }
+  return [...levels];
+}
+
 /**
  * Verified, active alumni rows for Reports & Graduate Statistics. Batch
  * year follows the priority Baccalaureate → Graduate → Post Graduate
@@ -93,6 +107,8 @@ export async function listReportRecords(): Promise<ReportRecordsResult> {
     const [rows] = await getPool().query<ReportRow[]>(
       `SELECT p.id, p.user_id, p.first_name, p.middle_name, p.last_name,
               p.course, p.college, p.batch_year,
+               (SELECT GROUP_CONCAT(DISTINCT level SEPARATOR '|') FROM alumni_education
+                 WHERE user_id = p.user_id) AS education_levels,
               (SELECT YEAR(graduated_on) FROM alumni_education
                 WHERE user_id = p.user_id AND level = 'Baccalaureate Degree'
                   AND graduated_on IS NOT NULL
@@ -146,6 +162,7 @@ export async function listReportRecords(): Promise<ReportRecordsResult> {
         name: fullName(row.first_name, row.middle_name ?? "", row.last_name),
         course: row.course?.trim() || "Course not provided",
         college: row.college?.trim() || "College not provided",
+        educationLevels: educationLevelsFromRow(row.education_levels),
         batch,
         gender: row.gender?.trim() || "Not provided",
         ethnicity: row.ethnicity?.trim() || "Not provided",

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { Facebook, Instagram, Mail, MapPin, Phone, Clock, Globe } from "lucide-react";
+import { Facebook, Mail, MapPin, Phone, Clock, Globe } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { OARCC_FACEBOOK_URL } from "@/lib/oarcc-links";
 
 export function SiteFooter() {
   return (
@@ -45,7 +46,7 @@ export function SiteFooter() {
           </p>
           <div className="mt-4 flex gap-2">
             <a
-              href="https://www.facebook.com"
+              href={OARCC_FACEBOOK_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="AlumTrack Facebook"
@@ -59,15 +60,6 @@ export function SiteFooter() {
               className="flex size-10 items-center justify-center rounded-full border border-[#D8CFC4] text-[#7A1315] transition-colors hover:bg-[#7A1315] hover:text-white"
             >
               <Mail className="size-4" />
-            </a>
-            <a
-              href="https://www.instagram.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="MSU OARCC Instagram"
-              className="flex size-10 items-center justify-center rounded-full border border-[#D8CFC4] text-[#7A1315] transition-colors hover:bg-[#7A1315] hover:text-white"
-            >
-              <Instagram className="size-4" />
             </a>
             <a
               href="https://www.msumain.edu.ph"

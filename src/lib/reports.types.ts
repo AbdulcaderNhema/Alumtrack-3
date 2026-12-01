@@ -9,6 +9,8 @@ export type ReportRecord = {
   name: string;
   course: string;
   college: string;
+  /** Normalized education levels: Baccalaureate / Graduated / Post-graduate. */
+  educationLevels: string[];
   /** Effective batch year (profile fallback to education), as a string. */
   batch: string;
   gender: string;
@@ -46,5 +48,4 @@ export type ReportRecord = {
 };
 
 export type ReportRecordsResult =
-  | { ok: true; records: ReportRecord[] }
-  | { ok: false; message: string };
+  { ok: true; records: ReportRecord[] } | { ok: false; message: string };
