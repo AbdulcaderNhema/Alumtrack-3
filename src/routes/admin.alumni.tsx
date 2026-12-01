@@ -1010,7 +1010,7 @@ function AdminAlumni() {
         {rows.length} record{rows.length === 1 ? "" : "s"} found
       </p>
 
-      <div className="mt-3 block max-h-[580px] w-full max-w-full overflow-x-auto overflow-y-auto rounded-lg border border-border bg-card md:overflow-x-hidden">
+      <div className="mt-3 hidden max-h-[580px] w-full max-w-full overflow-x-auto overflow-y-auto rounded-lg border border-border bg-card md:block md:overflow-x-hidden">
         <table className="w-full table-fixed text-left text-sm">
           <colgroup>
             <col className="w-[28%]" />
@@ -1129,6 +1129,102 @@ function AdminAlumni() {
             })}
           </tbody>
         </table>
+      </div>
+
+      <div className="mt-3 space-y-3 md:hidden">
+        {rows.length === 0 && (
+          <p className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+            No alumni records match your filters yet.
+          </p>
+        )}
+        {rows.map((a) => {
+          const verified = a.verified;
+          return (
+            <div key={a.id} className="rounded-lg border border-border bg-card p-4">
+              <div className="flex items-start gap-3">
+                <button
+                  type="button"
+                  aria-label={`View ${a.name}'s details`}
+                  onClick={() => setViewing(a)}
+                  className="shrink-0 cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-brand"
+                >
+                  <AvatarImage
+                    userId={a.userId}
+                    name={a.name}
+                    initials={initials(a.name)}
+                    avatarUrl={a.avatarUrl}
+                    sizeClassName="size-11"
+                    textClassName="text-[11px]"
+                  />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewing(a)}
+                    className="cursor-pointer break-words text-left font-semibold text-foreground hover:text-brand hover:underline"
+                  >
+                    {a.name}
+                  </button>
+                  <p className="break-words text-xs text-muted-foreground">ID No. {idNumber(a)}</p>
+                  <p className="break-words text-xs text-muted-foreground">{a.region}</p>
+                </div>
+              </div>
+
+              <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+                <p className="break-words">
+                  {a.course}
+                  <br />
+                  Batch {a.batch}
+                </p>
+                <p className="break-words">
+                  {a.job}
+                  <br />
+                  {a.company}
+                </p>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#7A121C]/10 pt-3">
+                {canManage ? (
+                  <button
+                    type="button"
+                    onClick={() => setVerificationTarget(a)}
+                    disabled={busyId === a.id}
+                    title={verified ? "Click to unverify" : "Click to verify"}
+                    aria-label={verified ? "Click to unverify" : "Click to verify"}
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-all hover:brightness-110 hover:ring-2 hover:ring-brand disabled:cursor-not-allowed disabled:opacity-50 ${
+                      verified
+                        ? "bg-success text-success-foreground"
+                        : "bg-highlight text-highlight-foreground"
+                    }`}
+                  >
+                    <BadgeCheck className="size-3" />
+                    {verified ? "Verified" : "For verification"}
+                  </button>
+                ) : (
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                      verified
+                        ? "bg-success text-success-foreground"
+                        : "bg-highlight text-highlight-foreground"
+                    }`}
+                  >
+                    <BadgeCheck className="size-3" />
+                    {verified ? "Verified" : "For verification"}
+                  </span>
+                )}
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleting(a)}
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 px-2 text-xs font-semibold text-muted-foreground hover:text-brand hover:underline"
+                  >
+                    <Trash2 className="size-3" /> Delete
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {exporting && (

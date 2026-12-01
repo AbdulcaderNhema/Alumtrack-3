@@ -1,9 +1,10 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { Plus, Pencil, GraduationCap, Loader2, Trash2 } from "lucide-react";
+import { Plus, GraduationCap, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AlumniShell } from "@/components/alumni-shell";
+import { CardEditRemoveActions } from "@/components/card-edit-remove-actions";
 import { CollegeCourseSelect, CollegeOnlySelect } from "@/components/college-course-select";
 import { RoundedSelect } from "@/components/rounded-select";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
@@ -266,24 +267,14 @@ function EducationPage() {
                   <p className="text-xs font-semibold text-foreground">
                     {record.graduatedOn ? formatDate(record.graduatedOn) : "-"}
                   </p>
-                  {canEdit && (
-                    <div className="mt-2 flex flex-col items-end gap-1">
-                      <button
-                        onClick={() => setEditing(record)}
-                        className="flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                      >
-                        <Pencil className="size-3" /> Edit
-                      </button>
-                      <button
-                        onClick={() => setDeleting(record)}
-                        className="flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-red-600 hover:underline"
-                      >
-                        <Trash2 className="size-3" /> Remove
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
+              {canEdit && (
+                <CardEditRemoveActions
+                  onEdit={() => setEditing(record)}
+                  onRemove={() => setDeleting(record)}
+                />
+              )}
             </li>
           ))}
         </ol>

@@ -1,9 +1,10 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { Plus, Pencil, Users, MapPin, Loader2, Trash2 } from "lucide-react";
+import { Plus, Users, MapPin, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AlumniShell } from "@/components/alumni-shell";
+import { CardEditRemoveActions } from "@/components/card-edit-remove-actions";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import {
   deleteMyOrganizationData,
@@ -212,20 +213,10 @@ function OrganizationPage() {
                 )}
               </dl>
               {canEdit && (
-                <div className="mt-4 flex flex-wrap items-center gap-4">
-                  <button
-                    onClick={() => setEditing(record)}
-                    className="flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                  >
-                    <Pencil className="size-3" /> View and Edit
-                  </button>
-                  <button
-                    onClick={() => setDeleting(record)}
-                    className="flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-red-600 hover:underline"
-                  >
-                    <Trash2 className="size-3" /> Remove
-                  </button>
-                </div>
+                <CardEditRemoveActions
+                  onEdit={() => setEditing(record)}
+                  onRemove={() => setDeleting(record)}
+                />
               )}
             </li>
           ))}
