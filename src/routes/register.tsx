@@ -4,7 +4,11 @@ import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 
 import { AddressFields } from "@/components/address-fields";
-import { CollegeCourseSelect, SearchableFilterSelect } from "@/components/college-course-select";
+import {
+  COLLEGE_ONLY_TRIGGER_CLASS,
+  CollegeCourseSelect,
+  SearchableFilterSelect,
+} from "@/components/college-course-select";
 import { ReligionCombobox } from "@/components/religion-select";
 import { COLLEGE_OPTIONS } from "@/lib/msu-colleges";
 import { calculateAge } from "@/lib/profile-format";
@@ -780,6 +784,8 @@ function RegisterPage() {
                           value={detail.college}
                           onChange={(value) => updateDegree(degree, "college", value)}
                           placeholder="Select college..."
+                          compact={false}
+                          controlClassName={COLLEGE_ONLY_TRIGGER_CLASS}
                         />
                         <Field
                           label="Degree / Program"
@@ -787,8 +793,8 @@ function RegisterPage() {
                           onChange={(value) => updateDegree(degree, "degree", value)}
                           placeholder={
                             degree === "Graduate Degree"
-                              ? "Enter degree / program (e.g. Master in Information Technology)"
-                              : "Enter doctorate degree..."
+                              ? "e.g. Master in English"
+                              : "e.g. Doctor of Philosophy"
                           }
                         />
                       </div>

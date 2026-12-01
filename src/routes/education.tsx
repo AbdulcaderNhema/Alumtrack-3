@@ -4,7 +4,11 @@ import { Plus, Pencil, GraduationCap, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AlumniShell } from "@/components/alumni-shell";
-import { CollegeCourseSelect, SearchableFilterSelect } from "@/components/college-course-select";
+import {
+  COLLEGE_ONLY_TRIGGER_CLASS,
+  CollegeCourseSelect,
+  SearchableFilterSelect,
+} from "@/components/college-course-select";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import {
   deleteMyEducationData,
@@ -119,6 +123,8 @@ function EducationFormModal({
               value={form.college}
               onChange={(value) => set("college", value)}
               placeholder="Select college..."
+              compact={false}
+              controlClassName={COLLEGE_ONLY_TRIGGER_CLASS}
             />
             <LabeledInput
               label="Degree / Program"
@@ -126,8 +132,8 @@ function EducationFormModal({
               onChange={(value) => set("degree", value)}
               placeholder={
                 form.level === "Graduate Degree"
-                  ? "Enter degree / program (e.g. Master in Information Technology)"
-                  : "Enter doctorate degree..."
+                  ? "e.g. Master in English"
+                  : "e.g. Doctor of Philosophy"
               }
             />
           </div>

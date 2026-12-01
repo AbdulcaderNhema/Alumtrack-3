@@ -19,7 +19,11 @@ import {
   UserRound,
 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
-import { CollegeCourseSelect, SearchableFilterSelect } from "@/components/college-course-select";
+import {
+  COLLEGE_ONLY_TRIGGER_CLASS,
+  CollegeCourseSelect,
+  SearchableFilterSelect,
+} from "@/components/college-course-select";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
 import { matchesAny, matchesAnyCollege, matchesAnyCourse } from "@/lib/multi-filter";
@@ -1700,6 +1704,8 @@ function AdminAlumni() {
                             value={wizardDegreeDetails[d]?.college ?? ""}
                             onChange={(value) => updateWizardDegree(d, "college", value)}
                             placeholder="Select college..."
+                            compact={false}
+                            controlClassName={COLLEGE_ONLY_TRIGGER_CLASS}
                           />
                           <LabeledInput
                             label="Degree / Program"
@@ -1707,8 +1713,8 @@ function AdminAlumni() {
                             onChange={(value) => updateWizardDegree(d, "degree", value)}
                             placeholder={
                               d === "Graduate Degree"
-                                ? "Enter degree / program (e.g. Master in Information Technology)"
-                                : "Enter doctorate degree..."
+                                ? "e.g. Master in English"
+                                : "e.g. Doctor of Philosophy"
                             }
                           />
                         </div>

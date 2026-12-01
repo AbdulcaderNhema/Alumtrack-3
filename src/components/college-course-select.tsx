@@ -143,7 +143,8 @@ function SearchableSelect({
           compact
             ? (controlClassName ??
               "flex h-11 w-full items-center justify-between gap-2 rounded-full border border-[#E5DDD3] bg-white/75 px-4 text-sm text-[#3D2E2E] shadow-sm backdrop-blur-md transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315] disabled:opacity-60")
-            : "mt-1 flex w-full items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-left text-sm text-foreground outline-none transition-colors hover:border-brand focus:border-brand disabled:opacity-60"
+            : (controlClassName ??
+              "mt-1 flex w-full items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-left text-sm text-foreground outline-none transition-colors hover:border-brand focus:border-brand disabled:opacity-60")
         }
       >
         <span
@@ -225,6 +226,13 @@ function SearchableSelect({
   );
 }
 
+/**
+ * Rectangular `rounded-xl` trigger matching the `NAME OF COLLEGE` box used by
+ * the shared cascading college selector (not pill-shaped `rounded-full`).
+ */
+export const COLLEGE_ONLY_TRIGGER_CLASS =
+  "mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-left text-sm text-foreground outline-none transition-colors hover:border-brand focus:border-brand disabled:opacity-60";
+
 /** Searchable filter control matching the uniform filter-grid styling. */
 export function SearchableFilterSelect({
   options,
@@ -233,6 +241,8 @@ export function SearchableFilterSelect({
   placeholder,
   label,
   hideLabel = true,
+  compact = true,
+  controlClassName,
 }: {
   options: string[];
   value: string;
@@ -240,6 +250,8 @@ export function SearchableFilterSelect({
   placeholder: string;
   label?: string;
   hideLabel?: boolean;
+  compact?: boolean;
+  controlClassName?: string;
 }) {
   return (
     <SearchableSelect
@@ -251,7 +263,8 @@ export function SearchableFilterSelect({
       allowEmpty
       emptyLabel={placeholder}
       hideLabel={hideLabel}
-      compact
+      compact={compact}
+      controlClassName={controlClassName}
     />
   );
 }
