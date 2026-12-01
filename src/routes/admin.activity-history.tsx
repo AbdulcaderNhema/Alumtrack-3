@@ -51,6 +51,8 @@ function ActivityHistoryPage() {
     [activity],
   );
 
+  const hasFilter = actorsFilter.length > 0 || actionsFilter.length > 0 || date.trim() !== "";
+
   const filtered = useMemo(
     () =>
       activity.filter((item) => {
@@ -77,13 +79,14 @@ function ActivityHistoryPage() {
         </p>
       )}
       <div className="rounded-lg border border-border bg-card p-4">
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-3">
           <MultiFilterSelect
             placeholder="All admins"
             options={actors}
             value={actorsFilter}
             onChange={setActorsFilter}
             allLabel="All admins"
+            controlClassName="h-10 px-4 text-xs"
           />
           <MultiFilterSelect
             placeholder="All actions"
@@ -91,19 +94,32 @@ function ActivityHistoryPage() {
             value={actionsFilter}
             onChange={setActionsFilter}
             allLabel="All actions"
+            controlClassName="h-10 px-4 text-xs"
           />
-          <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Date
-            </span>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
-            />
-          </label>
+          <input
+            type="date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            aria-label="Filter by date"
+            className="h-10 w-full rounded-full border border-[#E5DDD3] bg-white/75 px-4 text-xs text-foreground shadow-sm outline-none transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315]"
+          />
         </div>
+
+        {hasFilter && (
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setActorsFilter([]);
+                setActionsFilter([]);
+                setDate("");
+              }}
+              className="text-xs font-medium text-[#7A121C] hover:text-[#5C0D15]"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
 
         <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
           <History className="size-3.5 text-brand" /> Showing {filtered.length} of {activity.length}{" "}

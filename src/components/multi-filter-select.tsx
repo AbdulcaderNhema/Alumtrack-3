@@ -17,6 +17,7 @@ export function MultiFilterSelect({
   placeholder,
   allLabel,
   compact = false,
+  controlClassName,
 }: {
   options: string[];
   value: string[];
@@ -25,6 +26,8 @@ export function MultiFilterSelect({
   allLabel?: string;
   /** Shorter trigger for compact admin filter bars. */
   compact?: boolean;
+  /** Overrides trigger height, padding, and text size when a surface needs an exact pill size. */
+  controlClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -124,7 +127,7 @@ export function MultiFilterSelect({
       aria-label={placeholder}
       onClick={toggleOpen}
       className={`flex w-full items-center justify-between gap-2 rounded-full border border-[#E5DDD3] bg-white/75 shadow-sm backdrop-blur-md transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315] ${
-        compact ? "h-9 px-3 text-xs" : "h-11 px-4 text-sm"
+        controlClassName ?? (compact ? "h-9 px-3 text-xs" : "h-11 px-4 text-sm")
       } ${value.length > 0 ? "text-[#3D2E2E]" : "text-[#6B5B5B]"}`}
     >
       <span className="min-w-0 flex-1 truncate text-left">{triggerLabel}</span>
