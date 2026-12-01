@@ -59,7 +59,7 @@ const profileSchema = z.object({
   firstName: requiredText(100, "Enter your first name."),
   middleName: optionalText(100),
   lastName: requiredText(100, "Enter your last name."),
-  gender: z.enum(["Male", "Female", "Prefer not to say"]),
+  gender: z.enum(["Male", "Female"]),
   birthDate: z
     .string()
     .trim()

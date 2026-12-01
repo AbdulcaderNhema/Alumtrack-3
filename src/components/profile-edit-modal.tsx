@@ -18,7 +18,7 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "contact", label: "Contact" },
 ];
 
-const GENDERS = ["Female", "Male", "Prefer not to say"] as const;
+const GENDERS = ["Female", "Male"] as const;
 
 function TextField({
   label,

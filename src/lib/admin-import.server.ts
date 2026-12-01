@@ -755,12 +755,12 @@ function resolveAddressLocation(raw: string | null | undefined): ResolvedLocatio
   return best;
 }
 
-function normalizeGender(raw: string | null | undefined): "Male" | "Female" | "Prefer not to say" {
+function normalizeGender(raw: string | null | undefined): "Male" | "Female" {
   const value = normalizeKey(raw);
-  if (!value) return "Prefer not to say";
+  if (!value) return "Male";
   if (value === "m" || value.startsWith("male") || value === "lalaki") return "Male";
   if (value === "f" || value.startsWith("female") || value === "babae") return "Female";
-  return "Prefer not to say";
+  return "Male";
 }
 
 function normalizeEducationLevel(raw: string | null | undefined): EducationLevel {

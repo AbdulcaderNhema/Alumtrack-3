@@ -16,7 +16,7 @@ export type ProfileEditInput = {
   firstName: string;
   middleName: string;
   lastName: string;
-  gender: "Male" | "Female" | "Prefer not to say";
+  gender: "Male" | "Female";
   birthDate: string;
   ethnicity: string;
   birthPlace: string;

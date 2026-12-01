@@ -75,7 +75,7 @@ type FormState = {
   firstName: string;
   middleName: string;
   lastName: string;
-  gender: "" | "Male" | "Female" | "Prefer not to say";
+  gender: "" | "Male" | "Female";
   birthDate: string;
   ethnicity: string;
   birthPlace: string;
@@ -263,7 +263,7 @@ function buildPayload(form: FormState): RegistrationInput {
     firstName: trim(form.firstName),
     middleName: trim(form.middleName),
     lastName: trim(form.lastName),
-    gender: form.gender || "Prefer not to say",
+    gender: form.gender as RegistrationInput["gender"],
     birthDate: form.birthDate,
     ethnicity: trim(form.ethnicity),
     birthPlace: trim(form.birthPlace),
@@ -612,7 +612,7 @@ function RegisterPage() {
                 label="Gender"
                 value={form.gender}
                 onChange={(value) => update("gender", value as FormState["gender"])}
-                options={["Male", "Female", "Prefer not to say"]}
+                options={["Male", "Female"]}
                 required
               />
               <Field

@@ -59,7 +59,7 @@ const addressSchema = z.object({
 
 const saveAlumniSchema = z.object({
   fullName: z.string().trim().min(1, "Enter the alumni's full name.").max(150),
-  gender: z.enum(["Male", "Female", "Prefer not to say"]),
+  gender: z.enum(["Male", "Female"]),
   birthDate: z.string(),
   ethnicity: z.string().max(120).default(""),
   birthPlace: z.string().max(265).default(""),

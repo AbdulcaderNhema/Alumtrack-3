@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS alumni_profiles (
   last_name VARCHAR(100) NOT NULL,
   first_name VARCHAR(100) NOT NULL,
   middle_name VARCHAR(100) NULL,
-  gender ENUM('Male', 'Female', 'Prefer not to say') NOT NULL,
+  gender ENUM('Male', 'Female') NOT NULL,
   birth_date DATE NOT NULL,
   age TINYINT UNSIGNED NULL,
   ethnicity VARCHAR(120) NOT NULL,
