@@ -25,6 +25,7 @@ import {
   SearchableFilterSelect,
 } from "@/components/college-course-select";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
+import { RoundedSelect } from "@/components/rounded-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
 import { matchesAny, matchesAnyCollege, matchesAnyCourse } from "@/lib/multi-filter";
 import { ReligionCombobox } from "@/components/religion-select";
@@ -1525,23 +1526,24 @@ function AdminAlumni() {
                   onChange={setWizardFullName}
                 />
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="block">
+                  <div className="block">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                       Gender
                     </span>
-                    <select
+                    <RoundedSelect
                       value={wizardGender}
-                      onChange={(e) => setWizardGender(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
-                      aria-label="Gender"
-                    >
-                      <option value="" disabled>
-                        Select Gender
-                      </option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                    </select>
-                  </label>
+                      onChange={setWizardGender}
+                      hideLabel
+                      ariaLabel="Gender"
+                      placeholder="Select..."
+                      options={[
+                        { value: "", label: "Select..." },
+                        { value: "Male", label: "Male" },
+                        { value: "Female", label: "Female" },
+                        { value: "Prefer not to say", label: "Prefer not to say" },
+                      ]}
+                    />
+                  </div>
                   <LabeledInput
                     label="Date of birth"
                     type="date"
@@ -1762,16 +1764,17 @@ function AdminAlumni() {
                     <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                       Batch year
                     </label>
-                    <select
+                    <RoundedSelect
                       value={wizardBatch}
-                      onChange={(e) => setWizardBatch(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
-                    >
-                      <option value="">Select batch year...</option>
-                      {wizardBatchOptions.map((b) => (
-                        <option key={b}>{b}</option>
-                      ))}
-                    </select>
+                      onChange={setWizardBatch}
+                      hideLabel
+                      ariaLabel="Batch year"
+                      placeholder="Select batch year..."
+                      options={[
+                        { value: "", label: "Select batch year..." },
+                        ...wizardBatchOptions.map((b) => ({ value: b, label: b })),
+                      ]}
+                    />
                   </div>
                 </div>
               </div>

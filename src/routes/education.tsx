@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { AlumniShell } from "@/components/alumni-shell";
 import { CollegeCourseSelect, CollegeOnlySelect } from "@/components/college-course-select";
+import { RoundedSelect } from "@/components/rounded-select";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import {
   deleteMyEducationData,
@@ -90,15 +91,13 @@ function EducationFormModal({
           <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Degree level
           </label>
-          <select
+          <RoundedSelect
             value={form.level}
-            onChange={(event) => set("level", event.target.value as EducationLevel)}
-            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
-          >
-            {EDUCATION_LEVELS.map((level) => (
-              <option key={level}>{level}</option>
-            ))}
-          </select>
+            onChange={(value) => set("level", value as EducationLevel)}
+            hideLabel
+            ariaLabel="Degree level"
+            options={EDUCATION_LEVELS.map((level) => ({ value: level, label: level }))}
+          />
         </div>
         {form.level === "Baccalaureate Degree" ? (
           <CollegeCourseSelect

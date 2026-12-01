@@ -3,6 +3,7 @@ import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AddressFields } from "@/components/address-fields";
+import { RoundedSelect } from "@/components/rounded-select";
 import { Modal } from "@/components/modal";
 import { ReligionCombobox } from "@/components/religion-select";
 import { updateMyProfileData } from "@/lib/profile.functions";
@@ -155,17 +156,14 @@ export function ProfileEditModal({
               <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Gender
               </span>
-              <select
+              <RoundedSelect
                 value={form.gender}
-                onChange={(event) =>
-                  set("gender", event.target.value as ProfileEditInput["gender"])
-                }
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
-              >
-                {GENDERS.map((gender) => (
-                  <option key={gender}>{gender}</option>
-                ))}
-              </select>
+                onChange={(value) => set("gender", value as ProfileEditInput["gender"])}
+                hideLabel
+                ariaLabel="Gender"
+                placeholder="Select..."
+                options={GENDERS.map((gender) => ({ value: gender, label: gender }))}
+              />
             </label>
             <TextField
               label="Date of birth"

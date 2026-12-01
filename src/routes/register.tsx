@@ -5,6 +5,7 @@ import { BrandMark } from "@/components/brand-mark";
 
 import { AddressFields } from "@/components/address-fields";
 import { CollegeCourseSelect, CollegeOnlySelect } from "@/components/college-course-select";
+import { RoundedSelect } from "@/components/rounded-select";
 import { ReligionCombobox } from "@/components/religion-select";
 
 import { calculateAge } from "@/lib/profile-format";
@@ -1107,20 +1108,17 @@ function Select({
         {label}
         {required && <span className="ml-0.5 text-brand">*</span>}
       </Label>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="mt-2 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
-      >
-        <option value="" disabled>
-          Select...
-        </option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
+      <div className="mt-2">
+        <RoundedSelect
+          value={value}
+          onChange={onChange}
+          placeholder="Select..."
+          hideLabel
+          ariaLabel={label}
+          required={required}
+          options={options.map((option) => ({ value: option, label: option }))}
+        />
+      </div>
     </div>
   );
 }

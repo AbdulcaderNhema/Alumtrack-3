@@ -64,8 +64,8 @@ const SECTIONS = [
 function OarccPage() {
   return (
     <div>
-      <section className="border-b border-border bg-brand text-brand-foreground">
-        <div className="mx-auto max-w-4xl px-4 py-16 text-center">
+      <section className="border-b border-border bg-[#5A0012] text-brand-foreground">
+        <div className="mx-auto max-w-7xl px-6 py-16 text-center md:px-10">
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-highlight">
             Office of the President
           </p>
@@ -78,7 +78,7 @@ function OarccPage() {
         </div>
       </section>
 
-      <div className="mx-auto max-w-4xl px-4 py-14">
+      <div className="mx-auto max-w-7xl px-6 py-14 md:px-10">
         <Block title="Brief Description of the Office">
           <p>
             The Office of Alumni Relations (OAR) at Mindanao State University, Marawi City was

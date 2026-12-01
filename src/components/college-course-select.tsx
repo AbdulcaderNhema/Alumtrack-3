@@ -163,7 +163,7 @@ export function SearchableSelect({
             ref={panelRef}
             role="listbox"
             aria-label={label}
-            className="fixed z-[9999] overflow-hidden rounded-2xl border border-[#E5DDD3] bg-white/90 shadow-xl backdrop-blur-xl"
+            className="fixed z-[9999] overflow-hidden rounded-xl border border-[#E5DDD3] bg-white shadow-xl backdrop-blur-xl"
             style={{ top: position.top, left: position.left, width: position.width }}
           >
             <div className="flex items-center gap-2 border-b border-border px-3 py-2">

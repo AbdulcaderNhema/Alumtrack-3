@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
+import { RoundedSelect } from "@/components/rounded-select";
 import { useAdminRole } from "@/hooks/use-session";
 import {
   createPostRecord,
@@ -663,34 +664,28 @@ function AdminPosts() {
                 <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Post type
                 </label>
-                <select
+                <RoundedSelect
                   value={composing.type}
-                  onChange={(event) =>
-                    setComposing({ ...composing, type: event.target.value as PostType })
-                  }
-                  className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
-                >
-                  {TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {POST_TYPE_LABELS[type]}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(value) => setComposing({ ...composing, type: value as PostType })}
+                  hideLabel
+                  ariaLabel="Post type"
+                  options={TYPES.map((type) => ({ value: type, label: POST_TYPE_LABELS[type] }))}
+                />
               </div>
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Status
                 </label>
-                <select
+                <RoundedSelect
                   value={composing.status}
-                  onChange={(event) =>
-                    setComposing({ ...composing, status: event.target.value as PostStatus })
-                  }
-                  className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
-                >
-                  <option value="Published">Published</option>
-                  <option value="Draft">Draft</option>
-                </select>
+                  onChange={(value) => setComposing({ ...composing, status: value as PostStatus })}
+                  hideLabel
+                  ariaLabel="Status"
+                  options={[
+                    { value: "Published", label: "Published" },
+                    { value: "Draft", label: "Draft" },
+                  ]}
+                />
               </div>
             </div>
 

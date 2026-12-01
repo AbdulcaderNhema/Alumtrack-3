@@ -39,6 +39,11 @@ export function SiteFooter() {
           <div className="flex items-center gap-3">
             <BrandMark className="h-12 w-auto shrink-0" />
             <p className="text-lg font-bold">AlumTrack</p>
+            <img
+              src="/assets/oarcc-logo.png"
+              alt="Office of Alumni Relations and Career Center"
+              className="h-10 w-auto shrink-0 object-contain"
+            />
           </div>
           <p className="mt-3 max-w-xs text-sm leading-relaxed text-[#5A0012]/80">
             Alumni Tracing System and Online Platform for Mindanao State University - Main Campus,

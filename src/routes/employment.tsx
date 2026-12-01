@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { AlumniShell } from "@/components/alumni-shell";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
+import { RoundedSelect } from "@/components/rounded-select";
 import {
   deleteMyEmploymentData,
   getMyWorkspaceData,
@@ -137,18 +138,17 @@ function EmploymentFormModal({
           <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Present employment sector
           </label>
-          <select
+          <RoundedSelect
             value={form.sector}
-            onChange={(event) =>
-              set("sector", event.target.value as EmploymentRecordInput["sector"])
-            }
-            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
-          >
-            <option value="">Select a sector</option>
-            {SECTORS.map((sector) => (
-              <option key={sector}>{sector}</option>
-            ))}
-          </select>
+            onChange={(value) => set("sector", value as EmploymentRecordInput["sector"])}
+            placeholder="Select a sector"
+            hideLabel
+            ariaLabel="Present employment sector"
+            options={[
+              { value: "", label: "Select a sector" },
+              ...SECTORS.map((sector) => ({ value: sector, label: sector })),
+            ]}
+          />
         </div>
 
         <div className="grid grid-cols-2 gap-3">

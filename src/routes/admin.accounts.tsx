@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
+import { RoundedSelect } from "@/components/rounded-select";
 import { createAdmin, deleteAdmin, getAdminAccounts, updateAdmin } from "@/lib/admin.functions";
 import type { AdminAccount, AdminAccountRole } from "@/lib/admin.types";
 
@@ -451,23 +452,16 @@ function AdminAccounts() {
               >
                 Admin role
               </label>
-              <select
+              <RoundedSelect
                 id="new-admin-role"
                 value={createForm.role}
-                onChange={(e) =>
-                  setCreateForm((form) => ({
-                    ...form,
-                    role: e.target.value as AdminAccountRole,
-                  }))
+                onChange={(value) =>
+                  setCreateForm((form) => ({ ...form, role: value as AdminAccountRole }))
                 }
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
-              >
-                {ROLES.map((role) => (
-                  <option key={role.value} value={role.value}>
-                    {role.name}
-                  </option>
-                ))}
-              </select>
+                hideLabel
+                ariaLabel="Admin role"
+                options={ROLES.map((role) => ({ value: role.value, label: role.name }))}
+              />
               <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
                 {ROLES.find((role) => role.value === createForm.role)?.description}
               </p>
@@ -531,22 +525,16 @@ function AdminAccounts() {
               >
                 Admin role
               </label>
-              <select
+              <RoundedSelect
                 id="edit-admin-role"
                 value={editing.role}
-                onChange={(e) =>
-                  setEditing((form) =>
-                    form ? { ...form, role: e.target.value as AdminAccountRole } : form,
-                  )
+                onChange={(value) =>
+                  setEditing((form) => (form ? { ...form, role: value as AdminAccountRole } : form))
                 }
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
-              >
-                {ROLES.map((role) => (
-                  <option key={role.value} value={role.value}>
-                    {role.name}
-                  </option>
-                ))}
-              </select>
+                hideLabel
+                ariaLabel="Admin role"
+                options={ROLES.map((role) => ({ value: role.value, label: role.name }))}
+              />
               <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
                 {ROLES.find((role) => role.value === editing.role)?.description}
               </p>
