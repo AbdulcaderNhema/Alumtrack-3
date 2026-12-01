@@ -29,7 +29,7 @@ import { AddressFields } from "@/components/address-fields";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import { useAdminRole } from "@/hooks/use-session";
 import { BATCHES, initials } from "@/data/alumni";
-import { sameCollege, sameCourse } from "@/lib/msu-colleges";
+import { COLLEGE_OPTIONS, sameCollege, sameCourse } from "@/lib/msu-colleges";
 import { CSV_IMPORT_LIMITS, splitCsvIntoChunks, type CsvChunk } from "@/lib/csv-chunk";
 import { toast } from "sonner";
 
@@ -1692,17 +1692,26 @@ function AdminAlumni() {
                           coursePlaceholder="Select degree / course..."
                         />
                       ) : (
-                        <LabeledInput
-                          className="sm:col-span-2"
-                          label="Degree / Program"
-                          value={wizardDegreeDetails[d]?.degree ?? ""}
-                          onChange={(value) => updateWizardDegree(d, "degree", value)}
-                          placeholder={
-                            d === "Graduate Degree"
-                              ? "Enter degree / program (e.g. Master in Information Technology)"
-                              : "Enter doctorate degree..."
-                          }
-                        />
+                        <div className="grid grid-cols-1 gap-4 sm:col-span-2 md:grid-cols-2">
+                          <SearchableFilterSelect
+                            label="Name of College"
+                            hideLabel={false}
+                            options={[...COLLEGE_OPTIONS]}
+                            value={wizardDegreeDetails[d]?.college ?? ""}
+                            onChange={(value) => updateWizardDegree(d, "college", value)}
+                            placeholder="Select college..."
+                          />
+                          <LabeledInput
+                            label="Degree / Program"
+                            value={wizardDegreeDetails[d]?.degree ?? ""}
+                            onChange={(value) => updateWizardDegree(d, "degree", value)}
+                            placeholder={
+                              d === "Graduate Degree"
+                                ? "Enter degree / program (e.g. Master in Information Technology)"
+                                : "Enter doctorate degree..."
+                            }
+                          />
+                        </div>
                       )}
                       <LabeledInput
                         label="Major"

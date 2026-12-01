@@ -231,22 +231,26 @@ export function SearchableFilterSelect({
   value,
   onChange,
   placeholder,
+  label,
+  hideLabel = true,
 }: {
   options: string[];
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
+  label?: string;
+  hideLabel?: boolean;
 }) {
   return (
     <SearchableSelect
-      label={placeholder}
+      label={label ?? placeholder}
       options={options.map((option) => ({ value: option, label: option, searchText: option }))}
       value={value}
       onChange={onChange}
       placeholder={placeholder}
       allowEmpty
       emptyLabel={placeholder}
-      hideLabel
+      hideLabel={hideLabel}
       compact
     />
   );

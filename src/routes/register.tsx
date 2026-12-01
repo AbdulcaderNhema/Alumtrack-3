@@ -4,8 +4,9 @@ import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 
 import { AddressFields } from "@/components/address-fields";
-import { CollegeCourseSelect } from "@/components/college-course-select";
+import { CollegeCourseSelect, SearchableFilterSelect } from "@/components/college-course-select";
 import { ReligionCombobox } from "@/components/religion-select";
+import { COLLEGE_OPTIONS } from "@/lib/msu-colleges";
 import { calculateAge } from "@/lib/profile-format";
 import { registerAlumni } from "@/lib/registration.functions";
 import {
@@ -771,7 +772,15 @@ function RegisterPage() {
                         courseLabel="Degree / Course"
                       />
                     ) : (
-                      <div className="sm:col-span-2">
+                      <div className="grid grid-cols-1 gap-4 sm:col-span-2 md:grid-cols-2">
+                        <SearchableFilterSelect
+                          label="Name of College"
+                          hideLabel={false}
+                          options={[...COLLEGE_OPTIONS]}
+                          value={detail.college}
+                          onChange={(value) => updateDegree(degree, "college", value)}
+                          placeholder="Select college..."
+                        />
                         <Field
                           label="Degree / Program"
                           value={detail.degree}

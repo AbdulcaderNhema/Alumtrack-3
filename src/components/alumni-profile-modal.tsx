@@ -66,7 +66,7 @@ export function AlumniProfileModal({
           type="button"
           aria-label="Close profile"
           onClick={onClose}
-          className="absolute right-3 top-3 z-10 flex size-9 items-center justify-center rounded-full border border-border bg-card/90 text-muted-foreground transition-colors hover:text-brand"
+          className="absolute right-7 top-3 z-10 flex size-9 items-center justify-center rounded-full border border-border bg-card/90 text-muted-foreground transition-colors hover:text-brand"
         >
           <X className="size-5" />
         </button>

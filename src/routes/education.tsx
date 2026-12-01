@@ -4,13 +4,14 @@ import { Plus, Pencil, GraduationCap, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AlumniShell } from "@/components/alumni-shell";
-import { CollegeCourseSelect } from "@/components/college-course-select";
+import { CollegeCourseSelect, SearchableFilterSelect } from "@/components/college-course-select";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import {
   deleteMyEducationData,
   getMyWorkspaceData,
   saveMyEducationData,
 } from "@/lib/profile.functions";
+import { COLLEGE_OPTIONS } from "@/lib/msu-colleges";
 import { formatDate } from "@/lib/profile-format";
 import { EDUCATION_LEVELS, type EducationLevel } from "@/lib/registration.types";
 import type { EducationRecordInput, WorkspaceEducation } from "@/lib/profile.types";
@@ -110,16 +111,26 @@ function EducationFormModal({
             courseLabel="Degree / Course"
           />
         ) : (
-          <LabeledInput
-            label="Degree / Program"
-            value={form.degree}
-            onChange={(value) => set("degree", value)}
-            placeholder={
-              form.level === "Graduate Degree"
-                ? "Enter degree / program (e.g. Master in Information Technology)"
-                : "Enter doctorate degree..."
-            }
-          />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <SearchableFilterSelect
+              label="Name of College"
+              hideLabel={false}
+              options={[...COLLEGE_OPTIONS]}
+              value={form.college}
+              onChange={(value) => set("college", value)}
+              placeholder="Select college..."
+            />
+            <LabeledInput
+              label="Degree / Program"
+              value={form.degree}
+              onChange={(value) => set("degree", value)}
+              placeholder={
+                form.level === "Graduate Degree"
+                  ? "Enter degree / program (e.g. Master in Information Technology)"
+                  : "Enter doctorate degree..."
+              }
+            />
+          </div>
         )}
         <LabeledInput
           label="ID Number"
