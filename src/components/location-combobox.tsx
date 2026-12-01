@@ -18,6 +18,7 @@ export function LocationCombobox({
   required = false,
   hint,
   sortOptions = true,
+  inputClassName,
 }: {
   label: string;
   value: string;
@@ -28,6 +29,8 @@ export function LocationCombobox({
   hint?: string;
   /** Set false to keep caller order (e.g. Month Jan-Dec, Year descending). */
   sortOptions?: boolean;
+  /** Override trigger radius/class; defaults keep filter usage unchanged. */
+  inputClassName?: string;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -83,7 +86,9 @@ export function LocationCombobox({
           onKeyDown={(event) => {
             if (event.key === "Escape") setOpen(false);
           }}
-          className="w-full rounded-md border border-border bg-background py-2 pl-3 pr-8 text-sm text-foreground outline-none focus:border-brand"
+          className={`w-full border border-border bg-background py-2 pl-3 pr-8 text-sm text-foreground outline-none focus:border-brand ${
+            inputClassName ?? "rounded-md"
+          }`}
         />
         <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       </div>

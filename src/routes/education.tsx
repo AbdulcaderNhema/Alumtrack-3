@@ -93,7 +93,7 @@ function EducationFormModal({
           <select
             value={form.level}
             onChange={(event) => set("level", event.target.value as EducationLevel)}
-            className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
+            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
           >
             {EDUCATION_LEVELS.map((level) => (
               <option key={level}>{level}</option>

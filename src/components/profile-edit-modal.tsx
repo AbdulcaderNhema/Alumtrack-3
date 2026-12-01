@@ -45,7 +45,7 @@ function TextField({
         placeholder={placeholder}
         required={required}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
+        className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
       />
     </label>
   );
@@ -160,7 +160,7 @@ export function ProfileEditModal({
                 onChange={(event) =>
                   set("gender", event.target.value as ProfileEditInput["gender"])
                 }
-                className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
+                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
               >
                 {GENDERS.map((gender) => (
                   <option key={gender}>{gender}</option>

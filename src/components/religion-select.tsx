@@ -31,6 +31,7 @@ export function ReligionCombobox({
       placeholder={placeholder}
       required={required}
       sortOptions={false}
+      inputClassName="rounded-xl"
     />
   );
 }

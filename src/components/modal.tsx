@@ -68,7 +68,7 @@ export function LabeledInput({
         required={required}
         disabled={disabled}
         className={`mt-1 w-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand disabled:opacity-60 ${
-          inputClassName ?? "rounded-md"
+          inputClassName ?? "rounded-xl"
         }`}
       />
     </div>

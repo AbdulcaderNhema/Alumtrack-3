@@ -1081,7 +1081,7 @@ function Field({
         readOnly={readOnly}
         autoComplete={autoComplete}
         className={`mt-2 w-full border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand ${
-          inputClassName ?? "rounded-lg"
+          inputClassName ?? "rounded-xl"
         } ${readOnly ? "cursor-not-allowed bg-muted text-muted-foreground" : ""}`}
       />
     </div>
@@ -1110,7 +1110,7 @@ function Select({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
+        className="mt-2 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
       >
         <option value="" disabled>
           Select...

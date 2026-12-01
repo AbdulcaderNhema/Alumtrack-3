@@ -327,75 +327,75 @@ function AdminAccounts() {
       ) : (
         <ul className="mt-4 grid max-h-[580px] overflow-y-auto gap-3 pr-2 md:grid-cols-2">
           {visibleAccounts.map((account) => (
-          <li key={account.id} className="rounded-lg border border-border bg-card p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-foreground">
-                  {account.fullName}
-                  {account.isSelf && (
-                    <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-muted-foreground">
-                      You
-                    </span>
-                  )}
-                </p>
-                <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
-                  <Mail className="size-3" /> {account.email}
-                </p>
+            <li key={account.id} className="rounded-lg border border-border bg-card p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-foreground">
+                    {account.fullName}
+                    {account.isSelf && (
+                      <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-muted-foreground">
+                        You
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
+                    <Mail className="size-3" /> {account.email}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                    account.active
+                      ? "bg-success text-success-foreground"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {account.active ? "Active" : "Deactivated"}
+                </span>
               </div>
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                  account.active
-                    ? "bg-success text-success-foreground"
-                    : "bg-muted text-muted-foreground"
-                }`}
+
+              <p
+                className={`mt-3 inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${ROLE_BADGE[account.role]}`}
               >
-                {account.active ? "Active" : "Deactivated"}
-              </span>
-            </div>
+                <ShieldCheck className="size-3" /> {ROLE_LABEL[account.role]}
+              </p>
 
-            <p
-              className={`mt-3 inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${ROLE_BADGE[account.role]}`}
-            >
-              <ShieldCheck className="size-3" /> {ROLE_LABEL[account.role]}
-            </p>
+              <dl className="mt-3 grid gap-1 text-[11px] text-muted-foreground">
+                <div className="flex items-center gap-1.5">
+                  <Clock className="size-3 text-brand" /> Last login: {account.lastLogin}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <UserRound className="size-3 text-brand" /> Created: {account.createdAt || "-"}
+                </div>
+              </dl>
 
-            <dl className="mt-3 grid gap-1 text-[11px] text-muted-foreground">
-              <div className="flex items-center gap-1.5">
-                <Clock className="size-3 text-brand" /> Last login: {account.lastLogin}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  onClick={() => startEditing(account)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                >
+                  <Pencil className="size-3" /> Edit
+                </button>
+                <button
+                  onClick={() => void toggleActive(account)}
+                  disabled={busy || account.isSelf}
+                  title={account.isSelf ? "You cannot deactivate your own account." : undefined}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-brand hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Power className="size-3" /> {account.active ? "Deactivate" : "Reactivate"}
+                </button>
+                <button
+                  onClick={() => {
+                    setMessage(null);
+                    setDeleting(account);
+                  }}
+                  disabled={account.isSelf}
+                  title={account.isSelf ? "You cannot delete your own account." : undefined}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-red-600 hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Trash2 className="size-3" /> Delete
+                </button>
               </div>
-              <div className="flex items-center gap-1.5">
-                <UserRound className="size-3 text-brand" /> Created: {account.createdAt || "-"}
-              </div>
-            </dl>
-
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => startEditing(account)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-              >
-                <Pencil className="size-3" /> Edit
-              </button>
-              <button
-                onClick={() => void toggleActive(account)}
-                disabled={busy || account.isSelf}
-                title={account.isSelf ? "You cannot deactivate your own account." : undefined}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-brand hover:underline disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Power className="size-3" /> {account.active ? "Deactivate" : "Reactivate"}
-              </button>
-              <button
-                onClick={() => {
-                  setMessage(null);
-                  setDeleting(account);
-                }}
-                disabled={account.isSelf}
-                title={account.isSelf ? "You cannot delete your own account." : undefined}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-red-600 hover:underline disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Trash2 className="size-3" /> Delete
-              </button>
-            </div>
-          </li>
+            </li>
           ))}
         </ul>
       )}
@@ -460,7 +460,7 @@ function AdminAccounts() {
                     role: e.target.value as AdminAccountRole,
                   }))
                 }
-                className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
+                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
               >
                 {ROLES.map((role) => (
                   <option key={role.value} value={role.value}>
@@ -539,7 +539,7 @@ function AdminAccounts() {
                     form ? { ...form, role: e.target.value as AdminAccountRole } : form,
                   )
                 }
-                className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
+                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
               >
                 {ROLES.map((role) => (
                   <option key={role.value} value={role.value}>

@@ -94,7 +94,9 @@ export function AddressFields({
   );
 
   const cityOptions = useMemo<ComboOption[]>(() => {
-    const source = selectedState?.cities.length ? selectedState.cities : (countryData?.cities ?? []);
+    const source = selectedState?.cities.length
+      ? selectedState.cities
+      : (countryData?.cities ?? []);
     return [...source]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((city) => ({ label: city.name, lat: city.lat, lng: city.lng }));
@@ -151,8 +153,9 @@ export function AddressFields({
     onChange({ ...value, subdivision: name });
   };
 
-  const setText = (key: "subdivision" | "street" | "block" | "houseNo" | "zipCode") => (text: string) =>
-    onChange({ ...value, [key]: text });
+  const setText =
+    (key: "subdivision" | "street" | "block" | "houseNo" | "zipCode") => (text: string) =>
+      onChange({ ...value, [key]: text });
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -163,6 +166,7 @@ export function AddressFields({
         options={countryOptions}
         placeholder="Search or type a country"
         required
+        inputClassName="rounded-xl"
       />
       <LocationCombobox
         label="Province / State / Region"
@@ -171,6 +175,7 @@ export function AddressFields({
         options={stateOptions}
         placeholder={countryCode ? "Search or type a province" : "Choose a country first, or type"}
         required
+        inputClassName="rounded-xl"
       />
       <LocationCombobox
         label="City / Municipality"
@@ -179,6 +184,7 @@ export function AddressFields({
         options={cityOptions}
         placeholder={selectedState || countryData ? "Search or type a city" : "Type a city"}
         required
+        inputClassName="rounded-xl"
       />
       {isPhilippines ? (
         <LocationCombobox
@@ -193,6 +199,7 @@ export function AddressFields({
                 ? "No PSGC match - type a barangay"
                 : "Search or type a barangay"
           }
+          inputClassName="rounded-xl"
         />
       ) : (
         <TextField
@@ -227,7 +234,7 @@ function TextField({
         type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
+        className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
       />
     </label>
   );
