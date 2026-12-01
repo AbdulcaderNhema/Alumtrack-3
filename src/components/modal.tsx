@@ -40,6 +40,7 @@ export function LabeledInput({
   type = "text",
   required = false,
   disabled = false,
+  className = "",
 }: {
   label: string;
   defaultValue?: string | undefined;
@@ -49,9 +50,10 @@ export function LabeledInput({
   type?: string;
   required?: boolean;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
-    <div>
+    <div className={className}>
       <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </label>

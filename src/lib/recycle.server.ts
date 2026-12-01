@@ -57,8 +57,7 @@ function stampOf(value: Date | string | null) {
 export async function listRecycleBin(): Promise<RecycleBinResult> {
   const access = await requireAdmin("viewer");
   if (!access.ok) return { ok: true, canViewRecycleBin: false, items: [] };
-  if (access.admin.adminRole !== "head")
-    return { ok: true, canViewRecycleBin: false, items: [] };
+  if (access.admin.adminRole !== "head") return { ok: true, canViewRecycleBin: false, items: [] };
 
   try {
     await ensureSoftDeleteColumns();
@@ -150,9 +149,7 @@ export async function listRecycleBin(): Promise<RecycleBinResult> {
 }
 
 /** Sets `is_deleted = 0` so the record returns to every live UI. */
-export async function restoreRecycleItem(
-  input: RecycleRestoreInput,
-): Promise<RecycleActionResult> {
+export async function restoreRecycleItem(input: RecycleRestoreInput): Promise<RecycleActionResult> {
   const access = await requireAdmin("head");
   if (!access.ok) return { ok: false, message: access.message };
   if (!Number.isInteger(input.id) || input.id <= 0)
@@ -162,6 +159,12 @@ export async function restoreRecycleItem(
     await ensureSoftDeleteColumns();
     const pool = getPool();
     if (input.kind === "posts") {
+      const [postRows] = await pool.execute<PostDeletedRow[]>(
+        `SELECT title FROM posts WHERE id = ? AND is_deleted = 1 LIMIT 1`,
+        [input.id],
+      );
+      const post = postRows[0];
+      if (!post) return { ok: false, message: "That post is no longer in the recycle bin." };
       const [result] = await pool.execute<ResultSetHeader>(
         `UPDATE posts SET is_deleted = 0, deleted_at = NULL
           WHERE id = ? AND is_deleted = 1`,
@@ -169,9 +172,26 @@ export async function restoreRecycleItem(
       );
       if (result.affectedRows === 0)
         return { ok: false, message: "That post is no longer in the recycle bin." };
+      await pool.execute(
+        `INSERT INTO activity_log (actor_user_id, actor_name, action, entity_type, entity_id)
+         VALUES (?, ?, ?, 'restoration', ?)`,
+        [
+          access.admin.id,
+          access.admin.fullName ?? access.admin.email,
+          `Restored post: ${post.title}`,
+          input.id,
+        ],
+      );
       return { ok: true, message: "The post was restored to the live list." };
     }
     if (input.kind === "admin") {
+      const [adminRows] = await pool.execute<AdminDeletedRow[]>(
+        `SELECT email FROM users WHERE id = ? AND role = 'admin' AND is_deleted = 1 LIMIT 1`,
+        [input.id],
+      );
+      const restoredAdmin = adminRows[0];
+      if (!restoredAdmin)
+        return { ok: false, message: "That admin account is no longer in the recycle bin." };
       const [result] = await pool.execute<ResultSetHeader>(
         `UPDATE users SET is_deleted = 0, deleted_at = NULL
           WHERE id = ? AND role = 'admin' AND is_deleted = 1`,
@@ -179,15 +199,27 @@ export async function restoreRecycleItem(
       );
       if (result.affectedRows === 0)
         return { ok: false, message: "That admin account is no longer in the recycle bin." };
+      await pool.execute(
+        `INSERT INTO activity_log (actor_user_id, actor_name, action, entity_type, entity_id)
+         VALUES (?, ?, ?, 'restoration', ?)`,
+        [
+          access.admin.id,
+          access.admin.fullName ?? access.admin.email,
+          `Restored admin account: ${restoredAdmin.email}`,
+          input.id,
+        ],
+      );
       return { ok: true, message: "The admin account was restored." };
     }
     // Alumni: restore the profile and its owning user account together.
     const [rows] = await pool.execute<AlumniDeletedRow[]>(
-      `SELECT id, user_id FROM alumni_profiles WHERE id = ? AND is_deleted = 1 LIMIT 1`,
+      `SELECT id, user_id, first_name, middle_name, last_name
+         FROM alumni_profiles WHERE id = ? AND is_deleted = 1 LIMIT 1`,
       [input.id],
     );
     const profile = rows[0];
-    if (!profile) return { ok: false, message: "That alumni record is no longer in the recycle bin." };
+    if (!profile)
+      return { ok: false, message: "That alumni record is no longer in the recycle bin." };
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -201,8 +233,17 @@ export async function restoreRecycleItem(
       );
       await connection.execute(
         `INSERT INTO activity_log (actor_user_id, actor_name, action, entity_type, entity_id)
-         VALUES (?, ?, 'Restored alumni record from recycle bin', 'restoration', ?)`,
-        [access.admin.id, access.admin.fullName ?? access.admin.email, input.id],
+         VALUES (?, ?, ?, 'restoration', ?)`,
+        [
+          access.admin.id,
+          access.admin.fullName ?? access.admin.email,
+          `Restored alumni record: ${fullName(
+            profile.first_name,
+            profile.middle_name ?? "",
+            profile.last_name,
+          )}`,
+          input.id,
+        ],
       );
       await connection.commit();
       return { ok: true, message: "The alumni record was restored to the directory." };

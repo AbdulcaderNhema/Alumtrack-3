@@ -759,16 +759,31 @@ function RegisterPage() {
                       onChange={(value) => updateDegree(degree, "schoolIdNo", value)}
                       placeholder="e.g. 2020-30124"
                     />
-                    <CollegeCourseSelect
-                      className="sm:col-span-2"
-                      college={detail.college}
-                      course={detail.degree}
-                      onChange={({ college, course }) =>
-                        updateDegreeCollegeCourse(degree, college, course)
-                      }
-                      collegeLabel="Name of College"
-                      courseLabel="Degree / Course"
-                    />
+                    {degree === "Baccalaureate Degree" ? (
+                      <CollegeCourseSelect
+                        className="sm:col-span-2"
+                        college={detail.college}
+                        course={detail.degree}
+                        onChange={({ college, course }) =>
+                          updateDegreeCollegeCourse(degree, college, course)
+                        }
+                        collegeLabel="Name of College"
+                        courseLabel="Degree / Course"
+                      />
+                    ) : (
+                      <div className="sm:col-span-2">
+                        <Field
+                          label="Degree / Program"
+                          value={detail.degree}
+                          onChange={(value) => updateDegree(degree, "degree", value)}
+                          placeholder={
+                            degree === "Graduate Degree"
+                              ? "Enter degree / program (e.g. Master in Information Technology)"
+                              : "Enter doctorate degree..."
+                          }
+                        />
+                      </div>
+                    )}
                     <Field
                       label="Major"
                       value={detail.major}

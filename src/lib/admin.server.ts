@@ -267,8 +267,7 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
                 u.role AS actor_role
            FROM activity_log a
       LEFT JOIN users u ON u.id = a.actor_user_id
-          ORDER BY a.created_at DESC, a.id DESC
-          LIMIT 200`,
+          ORDER BY a.created_at DESC, a.id DESC`,
       ),
       pool.query<RecentAlumniRow[]>(
         `SELECT id, first_name, middle_name, last_name, course, batch_year,

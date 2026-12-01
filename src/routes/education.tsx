@@ -99,15 +99,28 @@ function EducationFormModal({
             ))}
           </select>
         </div>
-        <CollegeCourseSelect
-          college={form.college}
-          course={form.degree}
-          onChange={({ college, course }) =>
-            setForm((current) => ({ ...current, college, degree: course }))
-          }
-          collegeLabel="Name of College"
-          courseLabel="Degree / Course"
-        />
+        {form.level === "Baccalaureate Degree" ? (
+          <CollegeCourseSelect
+            college={form.college}
+            course={form.degree}
+            onChange={({ college, course }) =>
+              setForm((current) => ({ ...current, college, degree: course }))
+            }
+            collegeLabel="Name of College"
+            courseLabel="Degree / Course"
+          />
+        ) : (
+          <LabeledInput
+            label="Degree / Program"
+            value={form.degree}
+            onChange={(value) => set("degree", value)}
+            placeholder={
+              form.level === "Graduate Degree"
+                ? "Enter degree / program (e.g. Master in Information Technology)"
+                : "Enter doctorate degree..."
+            }
+          />
+        )}
         <LabeledInput
           label="ID Number"
           value={form.schoolIdNo}

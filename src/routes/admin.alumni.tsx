@@ -1678,18 +1678,32 @@ function AdminAlumni() {
                         onChange={(value) => updateWizardDegree(d, "schoolIdNo", value)}
                         placeholder="e.g. 2020-30124"
                       />
-                      <CollegeCourseSelect
-                        className="sm:col-span-2"
-                        college={wizardDegreeDetails[d]?.college ?? ""}
-                        course={wizardDegreeDetails[d]?.degree ?? ""}
-                        onChange={({ college, course }) =>
-                          updateWizardDegreeCollegeCourse(d, college, course)
-                        }
-                        collegeLabel="Name of College"
-                        courseLabel="Degree"
-                        collegePlaceholder="Select college..."
-                        coursePlaceholder="Select degree / course..."
-                      />
+                      {d === "Baccalaureate Degree" ? (
+                        <CollegeCourseSelect
+                          className="sm:col-span-2"
+                          college={wizardDegreeDetails[d]?.college ?? ""}
+                          course={wizardDegreeDetails[d]?.degree ?? ""}
+                          onChange={({ college, course }) =>
+                            updateWizardDegreeCollegeCourse(d, college, course)
+                          }
+                          collegeLabel="Name of College"
+                          courseLabel="Degree / Course"
+                          collegePlaceholder="Select college..."
+                          coursePlaceholder="Select degree / course..."
+                        />
+                      ) : (
+                        <LabeledInput
+                          className="sm:col-span-2"
+                          label="Degree / Program"
+                          value={wizardDegreeDetails[d]?.degree ?? ""}
+                          onChange={(value) => updateWizardDegree(d, "degree", value)}
+                          placeholder={
+                            d === "Graduate Degree"
+                              ? "Enter degree / program (e.g. Master in Information Technology)"
+                              : "Enter doctorate degree..."
+                          }
+                        />
+                      )}
                       <LabeledInput
                         label="Major"
                         value={wizardDegreeDetails[d]?.major ?? ""}

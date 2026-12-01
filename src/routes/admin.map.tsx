@@ -41,7 +41,7 @@ function AdminMapPage() {
   const [batches, setBatches] = useState<string[]>([]);
   const [colleges, setColleges] = useState<string[]>([]);
   const [courses, setCourses] = useState<string[]>([]);
-  const [tribes, setTribes] = useState<string[]>([]);
+  const [education, setEducation] = useState<string[]>([]);
   const [religions, setReligions] = useState<string[]>([]);
   const [affiliations, setAffiliations] = useState<string[]>([]);
   const [countries, setCountries] = useState<string[]>([]);
@@ -50,7 +50,7 @@ function AdminMapPage() {
   const options = useMemo(
     () => ({
       batches: unique(records.map((r) => r.batch)).sort((a, b) => b.localeCompare(a)),
-      tribes: unique(records.map((r) => r.ethnicity)),
+      education: ["Baccalaureate", "Graduated", "Post-graduate"],
       affiliations: unique(records.map((r) => r.affiliation)),
       countries: unique(records.map((r) => r.country)),
       provinces: unique(records.map((r) => r.province)),
@@ -64,14 +64,15 @@ function AdminMapPage() {
         if (!matchesAny(r.batch, batches)) return false;
         if (!matchesAnyCollege(r.college, colleges)) return false;
         if (!matchesAnyCourse(r.course, courses)) return false;
-        if (!matchesAny(r.ethnicity, tribes)) return false;
+        if (education.length > 0 && !education.some((level) => r.educationLevels.includes(level)))
+          return false;
         if (!matchesAnyReligion(r.religion, religions)) return false;
         if (!matchesAny(r.affiliation, affiliations)) return false;
         if (!matchesAny(r.province, provinces)) return false;
         if (!matchesAny(r.country, countries)) return false;
         return true;
       }),
-    [records, batches, colleges, courses, tribes, religions, affiliations, countries, provinces],
+    [records, batches, colleges, courses, education, religions, affiliations, countries, provinces],
   );
 
   const pins = useMemo(() => filtered.flatMap((r) => (r.pin ? [r.pin] : [])), [filtered]);
@@ -82,7 +83,7 @@ function AdminMapPage() {
     setBatches([]);
     setColleges([]);
     setCourses([]);
-    setTribes([]);
+    setEducation([]);
     setReligions([]);
     setAffiliations([]);
     setCountries([]);
@@ -130,11 +131,11 @@ function AdminMapPage() {
           />
           <MultiFilterSelect
             compact
-            placeholder="All tribes"
-            options={options.tribes}
-            value={tribes}
-            onChange={setTribes}
-            allLabel="All tribes"
+            placeholder="All education"
+            options={options.education}
+            value={education}
+            onChange={setEducation}
+            allLabel="All education"
           />
           <MultiFilterSelect
             compact
