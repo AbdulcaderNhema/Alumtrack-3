@@ -31,6 +31,7 @@ dist-ssr
 # Never commit SQL dumps - they contain real alumni/admin records and hashes.
 backups/
 backups/*.sql
+*.sql
 
 # Vercel CLI project link
 .vercel

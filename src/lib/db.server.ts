@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import mysql from "mysql2/promise";
 
 type Pool = ReturnType<typeof mysql.createPool>;
@@ -21,15 +23,28 @@ function isSslEnabled(): boolean {
 }
 
 /**
- * Hosted MySQL providers such as Aiven use a private CA, so allow the PEM to
- * be supplied as base64 (env-safe for Vercel). Falls back to the system trust
- * store for providers with publicly trusted certificates.
+ * TLS is always verified. TiDB Cloud Serverless uses TLS; supply the provider
+ * CA as a PEM file or env-safe base64 when required, falling back to the system
+ * trust store.
  */
-function sslConfig(): { ssl?: { ca?: string; rejectUnauthorized: boolean } } {
+function sslConfig(): {
+  ssl?: { minVersion: "TLSv1.2"; ca?: string; rejectUnauthorized: boolean };
+} {
   if (!isSslEnabled()) return {};
   const caBase64 = process.env["DB_SSL_CA_BASE64"]?.trim();
-  const ca = caBase64 ? Buffer.from(caBase64, "base64").toString("utf8") : undefined;
-  return { ssl: ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: true } };
+  const caPath = process.env["DB_SSL_CA_PATH"]?.trim();
+  const ca = caBase64
+    ? Buffer.from(caBase64, "base64").toString("utf8")
+    : caPath
+      ? readFileSync(caPath, "utf8")
+      : undefined;
+  return {
+    ssl: {
+      minVersion: "TLSv1.2",
+      rejectUnauthorized: true,
+      ...(ca ? { ca } : {}),
+    },
+  };
 }
 
 function connectionLimit(): number {

@@ -26,7 +26,7 @@ const envFile = resolve(
 );
 
 const REQUIRED = ["DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"];
-const OPTIONAL = ["DB_SSL", "DB_CONNECTION_LIMIT", "DB_SSL_CA_BASE64"];
+const OPTIONAL = ["DB_SSL", "DB_CONNECTION_LIMIT", "DB_SSL_CA_BASE64", "DATABASE_URL"];
 
 if (!existsSync(envFile)) {
   console.error(`Missing ${envFile}.`);
@@ -36,8 +36,10 @@ if (!existsSync(envFile)) {
 
 loadEnvFile(envFile);
 
-// Aiven hands out a ca.pem file. Accept its path and convert it to the
-// base64 form that the app (and Vercel env vars) expect.
+// Hosted MySQL providers may hand out a private CA. Accept its path and
+// convert it to the base64 form that the app (and Vercel env vars) expect.
+// TiDB Cloud Serverless uses TLS; provide its CA via DB_SSL_CA_BASE64 or
+// DB_SSL_CA_PATH when the system trust store does not already include it.
 if (!process.env.DB_SSL_CA_BASE64 && process.env.DB_SSL_CA_PATH) {
   const caPath = isAbsolute(process.env.DB_SSL_CA_PATH)
     ? process.env.DB_SSL_CA_PATH
@@ -66,7 +68,7 @@ if (localHosts.has(process.env.DB_HOST.trim())) {
 
 if (process.env.DB_SSL === "true" && !process.env.DB_SSL_CA_BASE64) {
   console.warn(
-    "Warning: DB_SSL=true without DB_SSL_CA_BASE64. Aiven uses a private CA, so TLS will fail unless the CA is provided.",
+    "Warning: DB_SSL=true without DB_SSL_CA_BASE64. The system trust store will be used; private-CA providers may require a CA.",
   );
 }
 
@@ -77,7 +79,9 @@ const entries = [...REQUIRED, ...OPTIONAL]
 if (dryRun) {
   console.log(`\nDry run — ${entries.length} variables from ${envFile}:`);
   for (const [key, value] of entries) {
-    const shown = /PASSWORD|CA_BASE64/.test(key) ? `(hidden, ${value.length} chars)` : value;
+    const shown = /PASSWORD|CA_BASE64|DATABASE_URL/.test(key)
+      ? `(hidden, ${value.length} chars)`
+      : value;
     console.log(`  ${key}=${shown}`);
   }
   process.exit(0);
