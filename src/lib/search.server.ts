@@ -117,10 +117,11 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
                 WHERE user_id = p.user_id AND level = 'Post Graduate Degree'
                   AND graduated_on IS NOT NULL
                 ORDER BY graduated_on DESC LIMIT 1) AS postgrad_grad_year,
-              (SELECT GROUP_CONCAT(CONCAT(level, '|', degree) SEPARATOR ';;')
+              (SELECT GROUP_CONCAT(CONCAT(level, '|', degree)
+                         ORDER BY FIELD(level, 'Baccalaureate Degree', 'Graduate Degree', 'Post Graduate Degree')
+                         SEPARATOR ';;')
                  FROM alumni_education
-                WHERE user_id = p.user_id AND degree IS NOT NULL AND TRIM(degree) <> ''
-                ORDER BY FIELD(level, 'Baccalaureate Degree', 'Graduate Degree', 'Post Graduate Degree')) AS education_history,
+                WHERE user_id = p.user_id AND degree IS NOT NULL AND TRIM(degree) <> '') AS education_history,
               p.employment_status, p.current_position, p.current_company,
               p.current_region, cur.city AS current_city, cur.province AS current_province,
               cur.country AS current_country,
@@ -134,10 +135,16 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
          FROM alumni_profiles p
          JOIN users u ON u.id = p.user_id AND u.is_active = 1 AND COALESCE(u.is_deleted, 0) = 0
     LEFT JOIN alumni_addresses cur ON cur.user_id = p.user_id AND cur.kind = 'current'
-    LEFT JOIN alumni_employment emp ON emp.id = (
-                SELECT e.id FROM alumni_employment e
-                 WHERE e.user_id = p.user_id AND e.is_current = 1
-              ORDER BY e.id DESC LIMIT 1)
+    LEFT JOIN (
+                SELECT user_id, position, company
+                  FROM (
+                    SELECT e.user_id, e.position, e.company,
+                           ROW_NUMBER() OVER (PARTITION BY e.user_id ORDER BY e.id DESC) AS rn
+                      FROM alumni_employment e
+                     WHERE e.is_current = 1
+                  ) ranked_employment
+                 WHERE rn = 1
+              ) emp ON emp.user_id = p.user_id
     LEFT JOIN alumni_privacy_settings ps ON ps.user_id = p.user_id
         WHERE p.verification_status = 'verified' AND COALESCE(p.is_deleted, 0) = 0
      ORDER BY p.last_name ASC, p.first_name ASC`,
@@ -235,7 +242,17 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
       };
     });
 
-    return { ok: true, alumni, signedIn };
+    const colleges = [
+      ...new Set(alumni.map((a) => a.college.trim()).filter((value) => value.length > 0)),
+    ].sort((a, b) => a.localeCompare(b));
+    const courses = [
+      ...new Set(alumni.map((a) => a.course.trim()).filter((value) => value.length > 0)),
+    ].sort((a, b) => a.localeCompare(b));
+    const batchYears = [
+      ...new Set(alumni.map((a) => a.batch).filter((batch) => batch !== "-")),
+    ].sort((a, b) => b.localeCompare(a));
+
+    return { ok: true, alumni, signedIn, colleges, courses, batchYears };
   } catch (error) {
     console.error("[search] Public alumni query failed:", error);
     return {

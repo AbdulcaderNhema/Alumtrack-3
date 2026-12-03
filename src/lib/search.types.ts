@@ -46,4 +46,13 @@ export type PublicAlumnus = {
 };
 
 export type PublicAlumniResult =
-  { ok: true; alumni: PublicAlumnus[]; signedIn: boolean } | { ok: false; message: string };
+  | {
+      ok: true;
+      alumni: PublicAlumnus[];
+      signedIn: boolean;
+      /** Public filter options derived from verified, visible records. */
+      colleges: string[];
+      courses: string[];
+      batchYears: string[];
+    }
+  | { ok: false; message: string };
