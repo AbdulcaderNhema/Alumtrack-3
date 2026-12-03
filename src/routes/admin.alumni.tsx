@@ -27,6 +27,7 @@ import {
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { RoundedSelect } from "@/components/rounded-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
+import { OrganizationTypeSelect } from "@/components/organization-type-select";
 import { matchesAny, matchesAnyCollege, matchesAnyCourse } from "@/lib/multi-filter";
 import { ReligionCombobox } from "@/components/religion-select";
 import { AvatarImage, ProfileAvatar } from "@/components/profile-avatar";
@@ -35,6 +36,7 @@ import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import { useAdminRole } from "@/hooks/use-session";
 import { BATCHES, initials } from "@/data/alumni";
 import { sameCollege, sameCourse } from "@/lib/msu-colleges";
+import { isReligiousOrganizationName, type OrganizationType } from "@/lib/organization-type";
 import { CSV_IMPORT_LIMITS, splitCsvIntoChunks, type CsvChunk } from "@/lib/csv-chunk";
 import { toast } from "sonner";
 
@@ -273,6 +275,7 @@ function AdminAlumni() {
   const [wizardOrgContact, setWizardOrgContact] = useState("");
   const [wizardOrgEmail, setWizardOrgEmail] = useState("");
   const [wizardOrgSince, setWizardOrgSince] = useState("");
+  const [wizardOrgType, setWizardOrgType] = useState<OrganizationType>("Secular");
   const [degreeTypes, setDegreeTypes] = useState<string[]>([]);
   const [employed, setEmployed] = useState<"employed" | "unemployed" | "">("");
   const [affiliated, setAffiliated] = useState<"yes" | "no" | "">("");
@@ -353,6 +356,7 @@ function AdminAlumni() {
     setWizardOrgContact(organization?.contactNo ?? "");
     setWizardOrgEmail(organization?.email ?? "");
     setWizardOrgSince(organization?.memberSince ? toIsoDate(organization.memberSince) : "");
+    setWizardOrgType(organization?.organizationType === "Non-secular" ? "Non-secular" : "Secular");
   };
 
   const resetWizard = () => {
@@ -564,6 +568,7 @@ function AdminAlumni() {
                 contactNo: wizardOrgContact,
                 email: wizardOrgEmail,
                 memberSince: wizardOrgSince,
+                organizationType: wizardOrgType,
               }
             : null,
       };
@@ -1987,8 +1992,14 @@ function AdminAlumni() {
                       <LabeledInput
                         label="Group / organization name"
                         value={wizardOrgName}
-                        onChange={setWizardOrgName}
+                        onChange={(value) => {
+                          setWizardOrgName(value);
+                          if (isReligiousOrganizationName(value)) setWizardOrgType("Non-secular");
+                        }}
                       />
+                      <div className="sm:col-span-2">
+                        <OrganizationTypeSelect value={wizardOrgType} onChange={setWizardOrgType} />
+                      </div>
                       <LabeledInput
                         label="Group / organization address"
                         value={wizardOrgAddress}

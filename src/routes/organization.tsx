@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { AlumniShell } from "@/components/alumni-shell";
 import { CardEditRemoveActions } from "@/components/card-edit-remove-actions";
+import { OrganizationTypeSelect } from "@/components/organization-type-select";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import {
   deleteMyOrganizationData,
@@ -12,6 +13,7 @@ import {
   saveMyOrganizationData,
 } from "@/lib/profile.functions";
 import { formatDate } from "@/lib/profile-format";
+import { isReligiousOrganizationName } from "@/lib/organization-type";
 import type { OrganizationRecordInput, WorkspaceOrganization } from "@/lib/profile.types";
 
 export const Route = createFileRoute("/organization")({
@@ -35,7 +37,15 @@ export const Route = createFileRoute("/organization")({
 });
 
 function emptyRecord(): OrganizationRecordInput {
-  return { name: "", address: "", position: "", contactNo: "", email: "", memberSince: "" };
+  return {
+    name: "",
+    address: "",
+    position: "",
+    contactNo: "",
+    email: "",
+    memberSince: "",
+    organizationType: "Secular",
+  };
 }
 
 function OrganizationFormModal({
@@ -80,9 +90,23 @@ function OrganizationFormModal({
         <LabeledInput
           label="Group / Organization Name"
           value={form.name}
-          onChange={(value) => set("name", value)}
+          onChange={(value) => {
+            setForm((current) => ({
+              ...current,
+              name: value,
+              organizationType: isReligiousOrganizationName(value)
+                ? "Non-secular"
+                : current.organizationType,
+            }));
+          }}
           required
         />
+        <div className="md:col-span-2">
+          <OrganizationTypeSelect
+            value={form.organizationType}
+            onChange={(value) => set("organizationType", value)}
+          />
+        </div>
         <LabeledInput
           label="Group / Organization Address"
           value={form.address}

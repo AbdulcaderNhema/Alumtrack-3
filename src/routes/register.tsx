@@ -5,6 +5,8 @@ import { BrandMark } from "@/components/brand-mark";
 
 import { AddressFields } from "@/components/address-fields";
 import { CollegeCourseSelect, CollegeOnlySelect } from "@/components/college-course-select";
+import { OrganizationTypeSelect } from "@/components/organization-type-select";
+import { isReligiousOrganizationName, type OrganizationType } from "@/lib/organization-type";
 import { RoundedSelect } from "@/components/rounded-select";
 import { ReligionCombobox } from "@/components/religion-select";
 
@@ -69,6 +71,7 @@ type OrganizationForm = {
   contactNo: string;
   email: string;
   memberSince: string;
+  organizationType: OrganizationType;
 };
 
 type FormState = {
@@ -144,6 +147,7 @@ function emptyOrganization(): OrganizationForm {
     contactNo: "",
     email: "",
     memberSince: "",
+    organizationType: "Secular",
   };
 }
 
@@ -305,6 +309,7 @@ function buildPayload(form: FormState): RegistrationInput {
             contactNo: trim(form.organization.contactNo),
             email: trim(form.organization.email),
             memberSince: form.organization.memberSince,
+            organizationType: form.organization.organizationType,
           }
         : null,
   };
@@ -954,9 +959,20 @@ function RegisterPage() {
                   <Field
                     label="Group / Organization Name"
                     value={form.organization.name}
-                    onChange={(value) => updateOrganization("name", value)}
+                    onChange={(value) => {
+                      updateOrganization("name", value);
+                      if (isReligiousOrganizationName(value)) {
+                        updateOrganization("organizationType", "Non-secular");
+                      }
+                    }}
                     required
                   />
+                  <div className="sm:col-span-2">
+                    <OrganizationTypeSelect
+                      value={form.organization.organizationType}
+                      onChange={(value) => updateOrganization("organizationType", value)}
+                    />
+                  </div>
                   <Field
                     label="Group / Organization Address"
                     value={form.organization.address}

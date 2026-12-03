@@ -109,6 +109,7 @@ const saveAlumniSchema = z.object({
       contactNo: z.string().max(50).default(""),
       email: z.string().max(255).default(""),
       memberSince: z.string().default(""),
+      organizationType: z.enum(["Secular", "Non-secular"]).optional().default("Secular"),
     })
     .nullable()
     .default(null),

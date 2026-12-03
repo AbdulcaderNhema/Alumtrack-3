@@ -207,13 +207,10 @@ function AdminReports() {
   const byGender = useMemo(() => {
     const count = (wanted: string) =>
       filtered.filter((r) => r.gender.trim().toLowerCase() === wanted).length;
-    const items = [
+    return [
       { name: "Female", value: count("female") },
       { name: "Male", value: count("male") },
     ];
-    const other = filtered.length - count("female") - count("male");
-    if (other > 0) items.push({ name: "Not provided", value: other });
-    return items;
   }, [filtered]);
 
   const byAffiliation = useMemo(

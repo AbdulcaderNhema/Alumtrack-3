@@ -61,6 +61,7 @@ export type OrganizationRecordInput = {
   contactNo: string;
   email: string;
   memberSince: string;
+  organizationType: import("./organization-type").OrganizationType;
 };
 
 export type WorkspaceEducation = EducationRecordInput & { id: number };

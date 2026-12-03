@@ -3,6 +3,7 @@ import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
 import { getSessionUser, hashPassword, type AuthUser } from "./auth.server";
 import { getPool } from "./db.server";
 import { manilaClock, manilaDate } from "./manila-time";
+import { ensureOrganizationTypeColumn } from "./organization-type.server";
 import { formatAddress, formatDate, fullName, calculateAge, relativeTime } from "./profile-format";
 import { formatLocationLabel, savedLocation } from "./geo";
 import { isAdminRole, type AdminRole } from "./session";
@@ -158,6 +159,7 @@ type OrganizationRow = RowDataPacket & {
   contact_no: string | null;
   email: string | null;
   member_since: Date | string | null;
+  organization_type: string | null;
 };
 
 type ProfileOwnerRow = RowDataPacket & {
@@ -418,6 +420,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
 
     const userIds = rows.map((row) => row.user_id);
 
+    await ensureOrganizationTypeColumn();
     const [[educationRows], [employmentRows], [organizationRows]] = await Promise.all([
       pool.query<EducationRow[]>(
         `SELECT user_id, level, school_id_no, degree, major, college, school,
@@ -436,7 +439,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
         [userIds],
       ),
       pool.query<OrganizationRow[]>(
-        `SELECT user_id, name, address, position, contact_no, email, member_since
+        `SELECT user_id, name, address, position, contact_no, email, member_since, organization_type
            FROM alumni_organizations
           WHERE user_id IN (?)
           ORDER BY member_since DESC, id DESC`,
@@ -486,6 +489,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
         contactNo: row.contact_no ?? "",
         email: row.email ?? "",
         memberSince: formatDate(row.member_since),
+        organizationType: row.organization_type === "Non-secular" ? "Non-secular" : "Secular",
       });
       organizationByUser.set(row.user_id, list);
     }
@@ -786,10 +790,11 @@ async function saveOrganization(
 ) {
   await connection.execute("DELETE FROM alumni_organizations WHERE user_id = ?", [userId]);
   if (!organization || !organization.name.trim()) return;
+  await ensureOrganizationTypeColumn();
   await connection.execute(
     `INSERT INTO alumni_organizations
-       (user_id, name, address, position, contact_no, email, member_since)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       (user_id, name, address, position, contact_no, email, member_since, organization_type)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
       organization.name.trim(),
@@ -798,6 +803,7 @@ async function saveOrganization(
       organization.contactNo.trim() || null,
       organization.email.trim().toLowerCase() || null,
       organization.memberSince || null,
+      organization.organizationType === "Non-secular" ? "Non-secular" : "Secular",
     ],
   );
 }

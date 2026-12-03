@@ -116,6 +116,7 @@ export type AdminOrganizationRecord = {
   contactNo: string;
   email: string;
   memberSince: string;
+  organizationType: import("./organization-type").OrganizationType;
 };
 
 export type AdminAlumnus = {
@@ -207,6 +208,7 @@ export type AdminAlumniSaveInput = {
     contactNo: string;
     email: string;
     memberSince: string;
+    organizationType: import("./organization-type").OrganizationType;
   } | null;
 };
 

@@ -2,6 +2,8 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "./db.server";
 import { ensureSoftDeleteColumns } from "./soft-delete.server";
+import { ensureOrganizationTypeColumn } from "./organization-type.server";
+import { isReligiousOrganizationName } from "./organization-type";
 import { listAlumniMapPins } from "./gis.server";
 import { fullName } from "./profile-format";
 import type { ReportRecord, ReportRecordsResult } from "./reports.types";
@@ -40,6 +42,7 @@ type ReportRow = RowDataPacket & {
   address_subdivision: string | null;
   address_street: string | null;
   org_names: string | null;
+  org_types: string | null;
   gis_show_workplace: number | null;
   gis_city_only: number | null;
 };
@@ -50,32 +53,23 @@ function toYear(value: number | string | null): number | null {
   return Number.isFinite(year) && year > 0 ? Math.floor(year) : null;
 }
 
-const RELIGIOUS_KEYWORDS = [
-  "islam",
-  "muslim",
-  "church",
-  "chapel",
-  "ministry",
-  "faith",
-  "religious",
-  "christian",
-  "catholic",
-  "inc",
-  "jehovah",
-  "mosque",
-  "quran",
-  "madrasa",
-];
-
-function affiliationFromOrgs(orgNames: string | null): ReportRecord["affiliation"] {
+function affiliationFromOrgs(
+  orgNames: string | null,
+  orgTypes: string | null,
+): ReportRecord["affiliation"] {
   const names = (orgNames ?? "")
     .split("|")
     .map((n) => n.trim())
     .filter(Boolean);
   if (names.length === 0) return "No affiliation";
-  const hitsReligion = names.some((name) =>
-    RELIGIOUS_KEYWORDS.some((keyword) => name.toLowerCase().includes(keyword)),
-  );
+  const types = (orgTypes ?? "").split("|").map((type) => type.trim());
+  const hitsReligion = names.some((name, index) => {
+    const storedType = types[index];
+    // Stored `organization_type` wins. Keyword detection only for legacy NULLs.
+    if (storedType === "Non-secular") return true;
+    if (storedType === "Secular") return false;
+    return isReligiousOrganizationName(name);
+  });
   return hitsReligion ? "Non-secular" : "Secular";
 }
 
@@ -104,6 +98,7 @@ function educationLevelsFromRow(value: string | null): string[] {
 export async function listReportRecords(): Promise<ReportRecordsResult> {
   try {
     await ensureSoftDeleteColumns();
+    await ensureOrganizationTypeColumn();
     const [rows] = await getPool().query<ReportRow[]>(
       `SELECT p.id, p.user_id, p.first_name, p.middle_name, p.last_name,
               p.course, p.college, p.batch_year,
@@ -128,8 +123,10 @@ export async function listReportRecords(): Promise<ReportRecordsResult> {
               cur.city AS address_city, cur.province AS address_province,
               cur.country AS address_country, cur.subdivision AS address_subdivision,
               cur.street AS address_street,
-              (SELECT GROUP_CONCAT(name SEPARATOR '|') FROM alumni_organizations
+              (SELECT GROUP_CONCAT(name ORDER BY id SEPARATOR '|') FROM alumni_organizations
                 WHERE user_id = p.user_id) AS org_names,
+              (SELECT GROUP_CONCAT(COALESCE(organization_type, '') ORDER BY id SEPARATOR '|') FROM alumni_organizations
+                WHERE user_id = p.user_id) AS org_types,
               ps.gis_show_workplace, ps.gis_city_only
          FROM alumni_profiles p
          JOIN users u ON u.id = p.user_id AND u.is_active = 1 AND COALESCE(u.is_deleted, 0) = 0
@@ -173,7 +170,7 @@ export async function listReportRecords(): Promise<ReportRecordsResult> {
         city: row.current_city?.trim() || row.address_city?.trim() || "-",
         country,
         abroad,
-        affiliation: affiliationFromOrgs(row.org_names),
+        affiliation: affiliationFromOrgs(row.org_names, row.org_types),
         pin: null,
       });
     }

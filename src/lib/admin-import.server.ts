@@ -5,7 +5,9 @@ import { getSessionUser, hashPassword, type AuthUser } from "./auth.server";
 import { getPool } from "./db.server";
 import { manilaClock, manilaDate } from "./manila-time";
 import { resolveLocation, type ResolvedLocation } from "./geo";
+import { ensureOrganizationTypeColumn } from "./organization-type.server";
 import { calculateAge, fullName } from "./profile-format";
+import { isReligiousOrganizationName } from "./organization-type";
 import { syncPrimaryEducation, syncPrimaryEmployment } from "./profile.server";
 import type { EducationLevel, EmploymentInput } from "./registration.types";
 
@@ -1092,6 +1094,15 @@ async function importRow(
   const orgContact = clamp(get("orgContact"), 50);
   const orgEmail = clamp(get("orgEmail").toLowerCase(), 255);
   const orgMemberSince = parseCsvDate(get("orgMemberSince"));
+  const orgTypeRaw = get("organization_type") || get("organizationType") || get("orgType");
+  const organizationType =
+    orgTypeRaw === "Non-secular"
+      ? "Non-secular"
+      : orgTypeRaw === "Secular"
+        ? "Secular"
+        : isReligiousOrganizationName(orgName)
+          ? "Non-secular"
+          : "Secular";
 
   // Account upsert. Admin accounts are never overwritten by an import.
   let userId: number;
@@ -1237,11 +1248,12 @@ async function importRow(
   }
 
   if (orgName) {
+    await ensureOrganizationTypeColumn();
     await connection.execute("DELETE FROM alumni_organizations WHERE user_id = ?", [userId]);
     await connection.execute(
       `INSERT INTO alumni_organizations
-         (user_id, name, address, position, contact_no, email, member_since)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (user_id, name, address, position, contact_no, email, member_since, organization_type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         userId,
         orgName,
@@ -1250,6 +1262,7 @@ async function importRow(
         optional(orgContact, 50),
         optional(orgEmail, 255),
         orgMemberSince,
+        organizationType,
       ],
     );
   }

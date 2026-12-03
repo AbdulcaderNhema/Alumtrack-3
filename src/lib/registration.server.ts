@@ -3,6 +3,7 @@ import type { Connection, RowDataPacket, ResultSetHeader } from "mysql2/promise"
 import { hashPassword } from "./auth.server";
 import { getPool } from "./db.server";
 import { savedLocation } from "./geo";
+import { ensureOrganizationTypeColumn } from "./organization-type.server";
 import { calculateAge, fullName } from "./profile-format";
 import type {
   AddressInput,
@@ -12,10 +13,7 @@ import type {
   RegistrationInput,
   RegistrationResult,
 } from "./registration.types";
-import {
-  priorityBatchYear,
-  primaryEducationRecord,
-} from "./registration.types";
+import { priorityBatchYear, primaryEducationRecord } from "./registration.types";
 
 function optional(value: string | null | undefined): string | null {
   const trimmed = (value ?? "").trim();
@@ -113,10 +111,11 @@ async function insertOrganization(
   userId: number,
   organization: OrganizationInput,
 ): Promise<void> {
+  await ensureOrganizationTypeColumn();
   await connection.execute(
     `INSERT INTO alumni_organizations
-       (user_id, name, address, position, contact_no, email, member_since)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       (user_id, name, address, position, contact_no, email, member_since, organization_type)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
       organization.name.trim(),
@@ -125,6 +124,7 @@ async function insertOrganization(
       optional(organization.contactNo),
       optional(organization.email),
       isoDate(organization.memberSince),
+      organization.organizationType === "Non-secular" ? "Non-secular" : "Secular",
     ],
   );
 }

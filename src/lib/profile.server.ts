@@ -2,6 +2,7 @@ import type { Connection, ResultSetHeader, RowDataPacket } from "mysql2/promise"
 
 import { getSessionUser } from "./auth.server";
 import { getPool } from "./db.server";
+import { ensureOrganizationTypeColumn } from "./organization-type.server";
 import { savedLocation } from "./geo";
 import {
   calculateAge,
@@ -116,6 +117,7 @@ type OrganizationRow = RowDataPacket & {
   contact_no: string | null;
   email: string | null;
   member_since: Date | string | null;
+  organization_type: string | null;
 };
 
 type EditorRow = RowDataPacket & {
@@ -222,6 +224,7 @@ async function loadProfileBundle(userId: number): Promise<ProfileBundle | null> 
   const row = rows[0];
   if (!row) return null;
 
+  await ensureOrganizationTypeColumn();
   const [[education], [employment], [organizations]] = await Promise.all([
     pool.execute<EducationRow[]>(
       `SELECT id, level, school_id_no, degree, major, college, school, school_address, graduated_on
@@ -239,7 +242,7 @@ async function loadProfileBundle(userId: number): Promise<ProfileBundle | null> 
       [userId],
     ),
     pool.execute<OrganizationRow[]>(
-      `SELECT id, name, address, position, contact_no, email, member_since
+      `SELECT id, name, address, position, contact_no, email, member_since, organization_type
          FROM alumni_organizations
         WHERE user_id = ?
         ORDER BY member_since DESC, id DESC`,
@@ -287,6 +290,7 @@ function mapOrganizations(records: OrganizationRow[]): AdminOrganizationRecord[]
     contactNo: record.contact_no ?? "",
     email: record.email ?? "",
     memberSince: formatDate(record.member_since),
+    organizationType: record.organization_type === "Non-secular" ? "Non-secular" : "Secular",
   }));
 }
 
@@ -459,6 +463,7 @@ export async function getMyWorkspace(): Promise<MyWorkspace> {
       contactNo: record.contact_no ?? "",
       email: record.email ?? "",
       memberSince: toIsoDate(formatDate(record.member_since)),
+      organizationType: record.organization_type === "Non-secular" ? "Non-secular" : "Secular",
     }));
 
     const profile = buildMyProfile(bundle);
@@ -1008,15 +1013,17 @@ export async function saveMyOrganization(input: OrganizationRecordInput): Promis
     optional(input.contactNo),
     optional(input.email.trim().toLowerCase()),
     isoOrNull(input.memberSince),
+    input.organizationType === "Non-secular" ? "Non-secular" : "Secular",
   ];
 
   try {
     const pool = getPool();
+    await ensureOrganizationTypeColumn();
 
     if (input.id) {
       const [result] = await pool.execute<ResultSetHeader>(
         `UPDATE alumni_organizations
-            SET name = ?, address = ?, position = ?, contact_no = ?, email = ?, member_since = ?
+            SET name = ?, address = ?, position = ?, contact_no = ?, email = ?, member_since = ?, organization_type = ?
           WHERE id = ? AND user_id = ?`,
         [...values, input.id, editor.userId],
       );
@@ -1026,8 +1033,8 @@ export async function saveMyOrganization(input: OrganizationRecordInput): Promis
     } else {
       await pool.execute(
         `INSERT INTO alumni_organizations
-           (user_id, name, address, position, contact_no, email, member_since)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           (user_id, name, address, position, contact_no, email, member_since, organization_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [editor.userId, ...values],
       );
     }

@@ -99,6 +99,7 @@ export type OrganizationInput = {
   contactNo: string;
   email: string;
   memberSince: string;
+  organizationType: import("./organization-type").OrganizationType;
 };
 
 export type RegistrationInput = {

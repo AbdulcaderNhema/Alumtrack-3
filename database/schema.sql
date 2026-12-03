@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS alumni_organizations (
   contact_no VARCHAR(50) NULL,
   email VARCHAR(255) NULL,
   member_since DATE NULL,
+  organization_type ENUM('Secular', 'Non-secular') NULL DEFAULT 'Secular',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_organizations_user (user_id),
