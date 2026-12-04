@@ -10,7 +10,7 @@ import {
   handoffAlumniChat,
   sendAlumniChat,
 } from "@/lib/chat.functions";
-import type { AlumniChatSession, ChatAttachment, ChatMode } from "@/lib/chat.types";
+import type { AlumniChatSession, ChatAttachment, ChatMessage, ChatMode } from "@/lib/chat.types";
 import { OPEN_ALUMNI_CHAT_EVENT } from "@/lib/chat-widget";
 
 function isHumanAgent(mode: ChatMode | undefined): boolean {
@@ -33,8 +33,12 @@ export function AlumniChatWidget() {
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [error, setError] = useState("");
   const [unread, setUnread] = useState(0);
+  const [editing, setEditing] = useState<{ id: number; original: string } | null>(null);
+  const [editingBackup, setEditingBackup] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLFormElement>(null);
 
   const refreshThread = useCallback(async () => {
     try {
@@ -105,6 +109,51 @@ export function AlumniChatWidget() {
     if (typeof window !== "undefined") window.requestAnimationFrame(apply);
   }, []);
 
+  const cancelEditing = useCallback(() => {
+    setEditing(null);
+    setDraft(editingBackup);
+    setEditingBackup("");
+  }, [editingBackup]);
+
+  const startEdit = useCallback(
+    (message: ChatMessage) => {
+      setEditingBackup((prev) => (editing ? prev : draft));
+      setEditing({ id: message.id, original: message.message });
+      setDraft(message.message);
+      setPending([]);
+      setTimeout(() => {
+        const input = inputRef.current;
+        input?.focus();
+        input?.setSelectionRange(message.message.length, message.message.length);
+      }, 0);
+    },
+    [draft, editing],
+  );
+
+  // Escape or clicking outside the composer cancels editing without sending.
+  useEffect(() => {
+    if (!editing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancelEditing();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (composerRef.current?.contains(target)) return;
+      cancelEditing();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    const timer = window.setTimeout(() => document.addEventListener("pointerdown", onPointerDown), 0);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [editing, cancelEditing]);
+
   // Auto-scroll to latest message on open, on new messages, and after images render.
   useEffect(() => {
     if (!open) return;
@@ -173,6 +222,13 @@ export function AlumniChatWidget() {
 
   const submitForm = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    // Messenger-style editing: saving happens in the main bottom bar.
+    if (editing) {
+      void saveEditedMessage();
+      return;
+    }
+
     const attachments = pending.map((item) => item.attachment);
     const message = draft.trim();
     if (!message && attachments.length === 0) return;
@@ -180,12 +236,37 @@ export function AlumniChatWidget() {
     setPending([]);
   };
 
+  const saveEditedMessage = async () => {
+    if (!editing || sending) return;
+    const text = draft.trim();
+    if (!text) return;
+    setSending(true);
+    setError("");
+    try {
+      const ok = await editMessage(editing.id, text);
+      if (!ok) {
+        setError("Could not save this edit. Try again.");
+        return;
+      }
+      setEditing(null);
+      setEditingBackup("");
+      setDraft("");
+      await refreshThread();
+      scrollToBottom();
+    } catch (editError) {
+      console.error("[alumni-chat] Edit failed:", editError);
+      setError("Could not save this edit. Try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <div className="fixed bottom-4 right-4 z-[55] flex max-w-[calc(100vw-2rem)] flex-col items-end gap-3 sm:bottom-6 sm:right-6">
       {open && (
         <section
           aria-label="OARCC support chat"
-          className="flex h-[min(72vh,620px)] max-h-[calc(100dvh-6rem)] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#E6DFD5] bg-[#FAF6F0] shadow-2xl"
+          className="flex h-[min(72vh,620px)] max-h-[82vh] w-[92vw] flex-col overflow-hidden rounded-2xl border border-[#E6DFD5] bg-[#FAF6F0] shadow-2xl sm:w-[460px] md:w-[500px]"
         >
           <header className="flex shrink-0 items-center gap-3 bg-[#7A1315] px-4 py-3 text-white transition-colors duration-300">
             {isHumanAgent(thread?.mode) ? (
@@ -226,11 +307,7 @@ export function AlumniChatWidget() {
                 own={item.senderType === "alumni"}
                 theme="alumni"
                 onImageLoad={scrollToBottom}
-                onEdit={async (id, text) => {
-                  const ok = await editMessage(id, text);
-                  if (ok) await refreshThread();
-                  return ok;
-                }}
+                onStartEdit={startEdit}
                 onDelete={async (id) => {
                   const ok = await deleteMessage(id);
                   if (ok) await refreshThread();
@@ -282,28 +359,43 @@ export function AlumniChatWidget() {
                 </button>
               </p>
             )}
-            <ChatAttachmentComposer
-              pending={pending}
-              onChange={setPending}
-              disabled={sending}
-            />
-            <form onSubmit={submitForm} className="flex items-center gap-2">
-              <input
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                maxLength={4000}
-                placeholder={isHumanAgent(thread?.mode) ? "Message OARCC…" : "Ask a question…"}
-                aria-label="Type a support message"
-                className="min-w-0 flex-1 rounded-full border border-[#E6DFD5] bg-[#FAF6F0] px-4 py-2.5 text-xs text-[#312B27] outline-none focus:border-[#7A1315]"
-              />
-              <button
-                type="submit"
-                aria-label="Send message"
-                disabled={(!draft.trim() && pending.length === 0) || sending}
-                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#7A1315] text-white transition-colors hover:bg-[#5A0012] disabled:cursor-not-allowed disabled:opacity-40"
+            <form ref={composerRef} onSubmit={submitForm}>
+              {editing && (
+                <div className="mb-2 flex items-center justify-between rounded-lg border border-[#7a1c24]/15 bg-[#7a1c24]/10 px-3 py-1.5 text-[11px] font-semibold text-[#5c3a3e]">
+                  <span>Editing message</span>
+                  <button
+                    type="button"
+                    aria-label="Cancel editing"
+                    onClick={cancelEditing}
+                    className="flex size-5 items-center justify-center rounded-full text-[#5c3a3e] hover:bg-[#7a1c24]/10"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              )}
+              <ChatAttachmentComposer
+                pending={pending}
+                onChange={setPending}
+                disabled={sending || !!editing}
               >
-                <Send className="size-4" />
-              </button>
+                <input
+                  ref={inputRef}
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  maxLength={4000}
+                  placeholder={editing ? "Edit message…" : isHumanAgent(thread?.mode) ? "Message OARCC…" : "Ask a question…"}
+                  aria-label="Type a support message"
+                  className="min-w-0 flex-1 rounded-full border border-[#E6DFD5] bg-[#FAF6F0] px-4 py-2.5 text-xs text-[#312B27] outline-none focus:border-[#7A1315]"
+                />
+                <button
+                  type="submit"
+                  aria-label="Send message"
+                  disabled={editing ? !draft.trim() || sending : (!draft.trim() && pending.length === 0) || sending}
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#7A1315] text-white transition-colors hover:bg-[#5A0012] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Send className="size-4" />
+                </button>
+              </ChatAttachmentComposer>
             </form>
           </div>
         </section>

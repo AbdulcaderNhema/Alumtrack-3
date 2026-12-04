@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Bot, Loader2, MessageCircle, Send } from "lucide-react";
+import { ArrowLeft, Bot, Loader2, MessageCircle, Send, X } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
@@ -61,7 +61,11 @@ function AdminMessagesPage() {
   const [loadingThread, setLoadingThread] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(initialData.ok ? "" : initialData.message);
+  const [editing, setEditing] = useState<{ id: number; original: string } | null>(null);
+  const [editingBackup, setEditingBackup] = useState("");
   const threadRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLFormElement>(null);
 
   const scrollToBottom = useCallback(() => {
     const apply = () => {
@@ -72,6 +76,51 @@ function AdminMessagesPage() {
     apply();
     if (typeof window !== "undefined") window.requestAnimationFrame(apply);
   }, []);
+
+  const cancelEditing = useCallback(() => {
+    setEditing(null);
+    setDraft(editingBackup);
+    setEditingBackup("");
+  }, [editingBackup]);
+
+  const startEdit = useCallback(
+    (message: ChatMessage) => {
+      setEditingBackup((prev) => (editing ? prev : draft));
+      setEditing({ id: message.id, original: message.message });
+      setDraft(message.message);
+      setPending([]);
+      setTimeout(() => {
+        const input = inputRef.current;
+        input?.focus();
+        input?.setSelectionRange(message.message.length, message.message.length);
+      }, 0);
+    },
+    [draft, editing],
+  );
+
+  // Escape or clicking outside the composer cancels editing without sending.
+  useEffect(() => {
+    if (!editing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancelEditing();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (composerRef.current?.contains(target)) return;
+      cancelEditing();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    const timer = window.setTimeout(() => document.addEventListener("pointerdown", onPointerDown), 0);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [editing, cancelEditing]);
 
   const activeConversation = useMemo(
     () => conversations.find((item) => item.id === activeId) ?? null,
@@ -148,9 +197,37 @@ function AdminMessagesPage() {
 
   const submitReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!activeId || sending) return;
+
+    // Messenger-style editing: saving the edited text happens in the bottom bar.
+    if (editing) {
+      const text = draft.trim();
+      if (!text) return;
+      setSending(true);
+      setError("");
+      try {
+        const ok = await editMessage(editing.id, text);
+        if (!ok) {
+          setError("Could not save this edit. Try again.");
+          return;
+        }
+        setEditing(null);
+        setEditingBackup("");
+        setDraft("");
+        await refreshThread(activeId);
+        scrollToBottom();
+      } catch (editError) {
+        console.error("[admin-chat] Edit failed:", editError);
+        setError("Could not save this edit. Try again.");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     const message = draft.trim();
     const attachments = pending.map((item) => item.attachment);
-    if (!activeId || (!message && attachments.length === 0) || sending) return;
+    if (!message && attachments.length === 0) return;
     setSending(true);
     setError("");
     setDraft("");
@@ -351,11 +428,7 @@ function AdminMessagesPage() {
                       theme="admin"
                       large
                       onImageLoad={scrollToBottom}
-                      onEdit={async (id, text) => {
-                        const ok = await editMessage(id, text);
-                        if (ok && activeId !== null) await refreshThread(activeId);
-                        return ok;
-                      }}
+                      onStartEdit={startEdit}
                       onDelete={async (id) => {
                         const ok = await deleteMessage(id);
                         if (ok && activeId !== null) await refreshThread(activeId);
@@ -374,26 +447,40 @@ function AdminMessagesPage() {
                   </p>
                 )}
                 <form
+                  ref={composerRef}
                   onSubmit={submitReply}
                   className="shrink-0 border-t border-border bg-card p-4 sm:p-5"
                 >
+                  {editing && (
+                    <div className="mb-2 flex items-center justify-between rounded-lg border border-[#7a1c24]/15 bg-[#7a1c24]/10 px-3 py-1.5 text-[11px] font-semibold text-[#5c3a3e]">
+                      <span>Editing message</span>
+                      <button
+                        type="button"
+                        aria-label="Cancel editing"
+                        onClick={cancelEditing}
+                        className="flex size-5 items-center justify-center rounded-full text-[#5c3a3e] hover:bg-[#7a1c24]/10"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  )}
                   <ChatAttachmentComposer
                     pending={pending}
                     onChange={setPending}
-                    disabled={sending}
-                  />
-                  <div className="flex items-center gap-3">
+                    disabled={sending || !!editing}
+                  >
                     <input
+                      ref={inputRef}
                       value={draft}
                       onChange={(event) => setDraft(event.target.value)}
                       maxLength={4000}
                       aria-label="Reply to alumni"
-                      placeholder="Write a reply…"
+                      placeholder={editing ? "Edit message…" : "Write a reply…"}
                       className="min-w-0 flex-1 rounded-full border border-border bg-background px-4 py-3 text-sm text-foreground outline-none focus:border-brand"
                     />
                     <button
                       type="submit"
-                      disabled={(!draft.trim() && pending.length === 0) || sending}
+                      disabled={editing ? !draft.trim() || sending : (!draft.trim() && pending.length === 0) || sending}
                       className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground hover:bg-brand-dark disabled:opacity-40"
                       aria-label="Send reply"
                     >
@@ -403,7 +490,7 @@ function AdminMessagesPage() {
                         <Send className="size-4" />
                       )}
                     </button>
-                  </div>
+                  </ChatAttachmentComposer>
                 </form>
               </>
             ) : (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, FileText, MoreVertical, Pencil, Trash2, X } from "lucide-react";
 
@@ -14,31 +14,34 @@ type ChatMessageItemProps = {
   theme: "alumni" | "admin";
   /** Slightly larger bubbles for the expanded admin inbox. */
   large?: boolean;
-  onEdit: (messageId: number, text: string) => Promise<boolean>;
   onDelete: (messageId: number) => Promise<boolean>;
   onImageLoad?: () => void;
+  /** Request editing this message in the parent's bottom composer bar. */
+  onStartEdit?: (message: ChatMessage) => void;
 };
 
 const themeStyles = {
   alumni: {
-    bubbleOwn: "bg-[#7A1315] text-white rounded-br-sm",
+    bubbleOwn:
+      "bg-[#7a1c24]/15 backdrop-blur-md border border-[#7a1c24]/25 text-[#2b1417] shadow-sm rounded-br-sm",
     bubbleOther: "border border-[#E6DFD5] bg-white text-[#312B27] rounded-bl-sm",
-    timeOwn: "text-white/65",
+    timeOwn: "text-[#5c3a3e]/75",
     timeOther: "text-[#6B625B]/65",
     botLabel: "text-[#7A1315]/65",
-    nameOwn: "text-white/80",
+    nameOwn: "text-[#5c3a3e]",
     nameOther: "text-[#7A1315]",
     link: "text-[#7A1315] hover:text-[#5A0012]",
     historyBubble: "border-[#E6DFD5] bg-white/80 text-[#6B625B]",
     editBg: "bg-white text-[#312B27] border-[#E6DFD5]",
   },
   admin: {
-    bubbleOwn: "bg-brand text-brand-foreground rounded-br-sm",
+    bubbleOwn:
+      "bg-[#7a1c24]/15 backdrop-blur-md border border-[#7a1c24]/25 text-[#2b1417] shadow-sm rounded-br-sm",
     bubbleOther: "border border-border bg-card text-foreground rounded-bl-sm",
-    timeOwn: "text-white/65",
+    timeOwn: "text-[#5c3a3e]/75",
     timeOther: "text-muted-foreground",
     botLabel: "text-brand",
-    nameOwn: "text-white/80",
+    nameOwn: "text-[#5c3a3e]",
     nameOther: "text-brand",
     link: "text-brand hover:underline",
     historyBubble: "border-border bg-card text-muted-foreground",
@@ -57,7 +60,7 @@ function Lightbox({ image, onClose }: { image: { url: string; name: string }; on
       <button type="button" aria-label="Close image" onClick={onClose} className="absolute right-4 top-4 flex size-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"><X className="size-5" /></button>
       <div className="max-h-[90vh] max-w-[95vw]" onClick={(event) => event.stopPropagation()}>
         <img src={image.url} alt={image.name} className="max-h-[82vh] max-w-full rounded-xl object-contain" />
-        <a href={image.url} download={image.name} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#5A0012] hover:bg-[#F5EFE6]"><Download className="size-4" /> Save / Download</a>
+        <a href={image.url} download={image.name} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#5A0012] hover:bg-[#F5EFE6]"><Download className="size-4" /> Save</a>
       </div>
     </div>,
     document.body,
@@ -75,15 +78,13 @@ export function ChatMessageItem({
   own,
   theme,
   large = false,
-  onEdit,
   onDelete,
   onImageLoad,
+  onStartEdit,
 }: ChatMessageItemProps) {
   const styles = themeStyles[theme];
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(message.message);
   const [busy, setBusy] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
@@ -141,21 +142,6 @@ export function ChatMessageItem({
 
   const canManage = own && !message.isDeleted;
 
-  const handleEdit = async (event: FormEvent) => {
-    event.preventDefault();
-    const text = draft.trim();
-    if (!text || busy) return;
-    setBusy(true);
-    setError("");
-    const ok = await onEdit(message.id, text);
-    setBusy(false);
-    if (ok) {
-      setEditing(false);
-    } else {
-      setError("Could not save this edit. Try again.");
-    }
-  };
-
   const handleDelete = async () => {
     closeMenu();
     if (busy) return;
@@ -179,7 +165,7 @@ export function ChatMessageItem({
           aria-label="Message options"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          disabled={busy || editing}
+          disabled={busy}
           onClick={menuOpen ? closeMenu : openMenu}
           className={`mb-0.5 flex size-6 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40 ${styles.link} hover:bg-black/5`}
         >
@@ -212,95 +198,58 @@ export function ChatMessageItem({
           </div>
         )}
 
-        {editing ? (
-          <form
-            onSubmit={(event) => void handleEdit(event)}
-            className={`w-56 rounded-xl border p-2 shadow-sm sm:w-64 ${styles.editBg}`}
-          >
-            <textarea
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              maxLength={4000}
-              rows={3}
-              autoFocus
-              aria-label="Edit message"
-              className="w-full resize-none rounded-md border border-border bg-background/60 p-2 text-xs outline-none focus:border-brand"
-            />
-            <div className="mt-1 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(false);
-                  setDraft(message.message);
-                  setError("");
-                }}
-                className="rounded-md px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!draft.trim() || busy}
-                className="rounded-md bg-brand px-2 py-1 text-[10px] font-bold text-brand-foreground disabled:opacity-50"
-              >
-                {busy ? "Saving…" : "Save"}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div
-            className={`rounded-2xl leading-relaxed shadow-sm ${
-              large ? "px-4 py-2.5 text-sm" : "px-3 py-2 text-xs"
-            } ${own ? styles.bubbleOwn : styles.bubbleOther}`}
-          >
-            {message.isDeleted ? (
-              <p className="italic opacity-70">
-                {own ? "You deleted a message" : "This message was deleted"}
-              </p>
-            ) : (
-              <>
-                {message.senderType === "bot" && (
-                  <p className={`mb-1 text-[10px] font-semibold ${styles.botLabel}`}>
-                    Sent by chat bot
-                  </p>
-                )}
-                {message.senderName && message.senderType !== "alumni" && (
-                  <p
-                    className={`mb-1 text-[10px] font-semibold ${own ? styles.nameOwn : styles.nameOther}`}
-                  >
-                    {message.senderName}
-                  </p>
-                )}
-                {message.message && <p className="whitespace-pre-wrap break-words">{message.message}</p>}
-                {images.length > 0 && (
-                  <div className={`mt-2 grid gap-1.5 ${images.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
-                    {images.map((image, index) => (
-                      <button key={`${image.url}-${index}`} type="button" onClick={() => setLightbox({ url: image.url, name: image.name })} className="block overflow-hidden rounded-xl border border-black/5 bg-black/5">
-                        <img src={image.url} alt={image.name} className="max-h-56 w-full object-cover transition hover:opacity-90" onLoad={onImageLoad} />
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {documents.length > 0 && (
-                  <div className="mt-2 space-y-1.5">
-                    {documents.map((document, index) => (
-                      <a key={`${document.url}-${index}`} href={document.url} download={document.name} className="flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 text-[11px] hover:border-brand">
-                        <FileText className="size-4 shrink-0" />
-                        <span className="min-w-0 flex-1 truncate font-semibold">{document.name}</span>
-                        <span className="shrink-0 opacity-70">{formatFileSize(document.size)}</span>
-                        <Download className="size-3.5 shrink-0" />
-                        <span className="sr-only">Download</span>
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-            <p className={`mt-1 text-right text-[9px] ${own ? styles.timeOwn : styles.timeOther}`}>
-              {message.timeLabel}
+        <div
+          className={`rounded-2xl leading-relaxed shadow-sm ${
+            large ? "px-4 py-2.5 text-sm" : "px-3 py-2 text-xs"
+          } ${own ? styles.bubbleOwn : styles.bubbleOther}`}
+        >
+          {message.isDeleted ? (
+            <p className="italic opacity-70">
+              {own ? "You deleted a message" : "This message was deleted"}
             </p>
-          </div>
-        )}
+          ) : (
+            <>
+              {message.senderType === "bot" && (
+                <p className={`mb-1 text-[10px] font-semibold ${styles.botLabel}`}>
+                  Sent by chat bot
+                </p>
+              )}
+              {message.senderName && message.senderType !== "alumni" && (
+                <p
+                  className={`mb-1 text-[10px] font-semibold ${own ? styles.nameOwn : styles.nameOther}`}
+                >
+                  {message.senderName}
+                </p>
+              )}
+              {message.message && <p className="whitespace-pre-wrap break-words">{message.message}</p>}
+              {images.length > 0 && (
+                <div className={`mt-2 grid gap-1.5 ${images.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+                  {images.map((image, index) => (
+                    <button key={`${image.url}-${index}`} type="button" onClick={() => setLightbox({ url: image.url, name: image.name })} className="block overflow-hidden rounded-xl border border-[#7a1c24]/15 bg-white/65 backdrop-blur-sm">
+                      <img src={image.url} alt={image.name} className="max-h-56 w-full object-cover transition hover:opacity-90" onLoad={onImageLoad} />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {documents.length > 0 && (
+                <div className="mt-2 space-y-1.5">
+                  {documents.map((document, index) => (
+                    <a key={`${document.url}-${index}`} href={document.url} download={document.name} className="flex items-center gap-2 rounded-xl border border-[#7a1c24]/15 bg-white/65 px-3 py-2 text-[11px] backdrop-blur-sm hover:border-brand">
+                      <FileText className="size-4 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate font-semibold">{document.name}</span>
+                      <span className="shrink-0 opacity-70">{formatFileSize(document.size)}</span>
+                      <Download className="size-3.5 shrink-0" />
+                      <span className="sr-only">Download</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          <p className={`mt-1 text-right text-[9px] ${own ? styles.timeOwn : styles.timeOther}`}>
+            {message.timeLabel}
+          </p>
+        </div>
         {error && <p className="mt-1 text-[9px] text-red-600">{error}</p>}
       </div>
 
@@ -321,9 +270,7 @@ export function ChatMessageItem({
               role="menuitem"
               onClick={() => {
                 closeMenu();
-                setDraft(message.message);
-                setError("");
-                setEditing(true);
+                onStartEdit?.(message);
               }}
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted"
             >
