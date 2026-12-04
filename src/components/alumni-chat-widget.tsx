@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Bot, MessageCircle, Send, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
 import { ChatMessageItem } from "@/components/chat-message-item";
 import { deleteMessage, editMessage } from "@/lib/chat-message-client";
-import { getAlumniChat, handoffAlumniChat, sendAlumniChat } from "@/lib/chat.functions";
-import type { AlumniChatSession } from "@/lib/chat.types";
+import {
+  getAlumniChat,
+  getAlumniChatUnread,
+  handoffAlumniChat,
+  sendAlumniChat,
+} from "@/lib/chat.functions";
+import type { AlumniChatSession, ChatAttachment, ChatMode } from "@/lib/chat.types";
 import { OPEN_ALUMNI_CHAT_EVENT } from "@/lib/chat-widget";
+
+function isHumanAgent(mode: ChatMode | undefined): boolean {
+  return mode === "agent" || mode === "agent_active";
+}
 
 const FAQS = [
   "How can I view job postings or career opportunities?",
@@ -20,8 +30,11 @@ export function AlumniChatWidget() {
   const [sending, setSending] = useState(false);
   const [thread, setThread] = useState<AlumniChatSession | null>(null);
   const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [error, setError] = useState("");
+  const [unread, setUnread] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
 
   const refreshThread = useCallback(async () => {
     try {
@@ -81,19 +94,52 @@ export function AlumniChatWidget() {
     return () => window.clearInterval(timer);
   }, [open, refreshThread]);
 
+  const scrollToBottom = useCallback(() => {
+    const apply = () => {
+      const el = threadRef.current;
+      if (!el) return;
+      el.scrollTop = el.scrollHeight;
+    };
+    apply();
+    messagesEndRef.current?.scrollIntoView({ block: "end" });
+    if (typeof window !== "undefined") window.requestAnimationFrame(apply);
+  }, []);
+
+  // Auto-scroll to latest message on open, on new messages, and after images render.
   useEffect(() => {
     if (!open) return;
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [open, thread?.messages.length]);
+    scrollToBottom();
+  }, [open, thread?.messages.length, scrollToBottom]);
 
-  const submitMessage = async (value: string) => {
+  // Background unread polling for admin replies, even before opening the chat.
+  const refreshUnread = useCallback(async () => {
+    try {
+      const count = await getAlumniChatUnread();
+      setUnread(Number.isFinite(count) ? count : 0);
+    } catch (unreadError) {
+      console.error("[alumni-chat] Unread count failed:", unreadError);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      // Opening the drawer marks admin replies read; clear badge immediately.
+      setUnread(0);
+      return;
+    }
+    void refreshUnread();
+    const timer = window.setInterval(() => void refreshUnread(), 5000);
+    return () => window.clearInterval(timer);
+  }, [open, refreshUnread]);
+
+  const submitMessage = async (value: string, attachments: ChatAttachment[] = []) => {
     const message = value.trim();
-    if (!message || sending) return;
+    if ((!message && attachments.length === 0) || sending) return;
     setSending(true);
     setError("");
     setDraft("");
     try {
-      const result = await sendAlumniChat({ data: { message } });
+      const result = await sendAlumniChat({ data: { message, attachments } });
       if (result.ok) setThread(result.session);
       else {
         setDraft(message);
@@ -105,6 +151,7 @@ export function AlumniChatWidget() {
       setError("Your message could not be sent. Please try again.");
     } finally {
       setSending(false);
+      scrollToBottom();
     }
   };
 
@@ -126,7 +173,11 @@ export function AlumniChatWidget() {
 
   const submitForm = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void submitMessage(draft);
+    const attachments = pending.map((item) => item.attachment);
+    const message = draft.trim();
+    if (!message && attachments.length === 0) return;
+    void submitMessage(message, attachments);
+    setPending([]);
   };
 
   return (
@@ -137,7 +188,7 @@ export function AlumniChatWidget() {
           className="flex h-[min(72vh,620px)] max-h-[calc(100dvh-6rem)] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#E6DFD5] bg-[#FAF6F0] shadow-2xl"
         >
           <header className="flex shrink-0 items-center gap-3 bg-[#7A1315] px-4 py-3 text-white transition-colors duration-300">
-            {thread?.mode === "agent" ? (
+            {isHumanAgent(thread?.mode) ? (
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#FAF6F0] p-1 transition-all duration-300">
                 <BrandMark className="size-full" />
               </span>
@@ -148,10 +199,10 @@ export function AlumniChatWidget() {
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold">
-                {thread?.mode === "agent" ? "OARCC Support Agent" : "OARCC Virtual Assistant"}
+                {isHumanAgent(thread?.mode) ? "OARCC Support Agent" : "OARCC Virtual Assistant"}
               </p>
               <p className="text-[10px] text-white/75">
-                {thread?.mode === "agent" ? "Live support" : "Automated support"}
+                {isHumanAgent(thread?.mode) ? "Live support" : "Automated support"}
               </p>
             </div>
             <button
@@ -164,7 +215,7 @@ export function AlumniChatWidget() {
             </button>
           </header>
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 sm:px-4">
+          <div ref={threadRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 sm:px-4">
             {loading && !thread && (
               <p className="text-center text-xs text-[#6B625B]">Loading OARCC chat…</p>
             )}
@@ -174,6 +225,7 @@ export function AlumniChatWidget() {
                 message={item}
                 own={item.senderType === "alumni"}
                 theme="alumni"
+                onImageLoad={scrollToBottom}
                 onEdit={async (id, text) => {
                   const ok = await editMessage(id, text);
                   if (ok) await refreshThread();
@@ -230,19 +282,24 @@ export function AlumniChatWidget() {
                 </button>
               </p>
             )}
+            <ChatAttachmentComposer
+              pending={pending}
+              onChange={setPending}
+              disabled={sending}
+            />
             <form onSubmit={submitForm} className="flex items-center gap-2">
               <input
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 maxLength={4000}
-                placeholder={thread?.mode === "agent" ? "Message OARCC…" : "Ask a question…"}
+                placeholder={isHumanAgent(thread?.mode) ? "Message OARCC…" : "Ask a question…"}
                 aria-label="Type a support message"
                 className="min-w-0 flex-1 rounded-full border border-[#E6DFD5] bg-[#FAF6F0] px-4 py-2.5 text-xs text-[#312B27] outline-none focus:border-[#7A1315]"
               />
               <button
                 type="submit"
                 aria-label="Send message"
-                disabled={!draft.trim() || sending}
+                disabled={(!draft.trim() && pending.length === 0) || sending}
                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#7A1315] text-white transition-colors hover:bg-[#5A0012] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Send className="size-4" />
@@ -254,11 +311,19 @@ export function AlumniChatWidget() {
 
       <button
         type="button"
-        aria-label={open ? "Close OARCC support chat" : "Open OARCC support chat"}
+        aria-label={open ? "Close OARCC support chat" : `Open OARCC support chat${unread > 0 ? ` (${unread} unread)` : ""}`}
         onClick={() => setOpen((value) => !value)}
-        className="flex size-14 items-center justify-center rounded-full bg-[#7A1315] text-white shadow-lg ring-2 ring-white/80 transition-transform hover:scale-105 hover:bg-[#5A0012]"
+        className="relative flex size-14 items-center justify-center rounded-full bg-[#7A1315] text-white shadow-lg ring-2 ring-white/80 transition-transform hover:scale-105 hover:bg-[#5A0012]"
       >
         {open ? <X className="size-6" /> : <MessageCircle className="size-6" />}
+        {!open && unread > 0 && (
+          <span
+            aria-live="polite"
+            className="absolute -right-1 -top-1 flex min-w-[20px] items-center justify-center rounded-full bg-yellow-400 px-1.5 py-0.5 text-[11px] font-bold leading-none text-[#5A0012] ring-2 ring-white"
+          >
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
       </button>
     </div>
   );

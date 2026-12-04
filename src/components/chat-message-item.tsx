@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { Download, FileText, MoreVertical, Pencil, Trash2, X } from "lucide-react";
 
 import type { ChatMessage } from "@/lib/chat.types";
 
@@ -16,6 +16,7 @@ type ChatMessageItemProps = {
   large?: boolean;
   onEdit: (messageId: number, text: string) => Promise<boolean>;
   onDelete: (messageId: number) => Promise<boolean>;
+  onImageLoad?: () => void;
 };
 
 const themeStyles = {
@@ -45,6 +46,30 @@ const themeStyles = {
   },
 } as const;
 
+function Lightbox({ image, onClose }: { image: { url: string; name: string }; onClose: () => void }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+  return createPortal(
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/85 p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="Image lightbox">
+      <button type="button" aria-label="Close image" onClick={onClose} className="absolute right-4 top-4 flex size-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"><X className="size-5" /></button>
+      <div className="max-h-[90vh] max-w-[95vw]" onClick={(event) => event.stopPropagation()}>
+        <img src={image.url} alt={image.name} className="max-h-[82vh] max-w-full rounded-xl object-contain" />
+        <a href={image.url} download={image.name} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#5A0012] hover:bg-[#F5EFE6]"><Download className="size-4" /> Save / Download</a>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function formatFileSize(size: number): string {
+  if (!Number.isFinite(size) || size <= 0) return "0 KB";
+  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(size / 1024))} KB`;
+}
+
 export function ChatMessageItem({
   message,
   own,
@@ -52,6 +77,7 @@ export function ChatMessageItem({
   large = false,
   onEdit,
   onDelete,
+  onImageLoad,
 }: ChatMessageItemProps) {
   const styles = themeStyles[theme];
   const [menuOpen, setMenuOpen] = useState(false);
@@ -61,6 +87,7 @@ export function ChatMessageItem({
   const [busy, setBusy] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
+  const [lightbox, setLightbox] = useState<{ url: string; name: string } | null>(null);
   const dotsRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -140,6 +167,8 @@ export function ChatMessageItem({
   };
 
   const hasHistory = message.isEdited && !message.isDeleted && message.editHistory.length > 0;
+  const images = message.attachments.filter((attachment) => attachment.type === "image");
+  const documents = message.attachments.filter((attachment) => attachment.type === "file");
 
   return (
     <div className={`flex items-end gap-1.5 ${own ? "justify-end" : "justify-start"}`}>
@@ -242,7 +271,29 @@ export function ChatMessageItem({
                     {message.senderName}
                   </p>
                 )}
-                <p className="whitespace-pre-wrap break-words">{message.message}</p>
+                {message.message && <p className="whitespace-pre-wrap break-words">{message.message}</p>}
+                {images.length > 0 && (
+                  <div className={`mt-2 grid gap-1.5 ${images.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+                    {images.map((image, index) => (
+                      <button key={`${image.url}-${index}`} type="button" onClick={() => setLightbox({ url: image.url, name: image.name })} className="block overflow-hidden rounded-xl border border-black/5 bg-black/5">
+                        <img src={image.url} alt={image.name} className="max-h-56 w-full object-cover transition hover:opacity-90" onLoad={onImageLoad} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {documents.length > 0 && (
+                  <div className="mt-2 space-y-1.5">
+                    {documents.map((document, index) => (
+                      <a key={`${document.url}-${index}`} href={document.url} download={document.name} className="flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 text-[11px] hover:border-brand">
+                        <FileText className="size-4 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate font-semibold">{document.name}</span>
+                        <span className="shrink-0 opacity-70">{formatFileSize(document.size)}</span>
+                        <Download className="size-3.5 shrink-0" />
+                        <span className="sr-only">Download</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
               </>
             )}
             <p className={`mt-1 text-right text-[9px] ${own ? styles.timeOwn : styles.timeOther}`}>
@@ -252,6 +303,8 @@ export function ChatMessageItem({
         )}
         {error && <p className="mt-1 text-[9px] text-red-600">{error}</p>}
       </div>
+
+      {lightbox && <Lightbox image={lightbox} onClose={() => setLightbox(null)} />}
 
       {menuOpen &&
         menuPosition &&

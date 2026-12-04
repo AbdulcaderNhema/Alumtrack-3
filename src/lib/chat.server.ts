@@ -10,6 +10,7 @@ import type {
   AdminChatInboxResult,
   AlumniChatResult,
   ChatActionResult,
+  ChatAttachment,
   ChatEditVersion,
   ChatMessage,
   ChatMutationResult,
@@ -22,8 +23,8 @@ const BOT_NAME = "OARCC Virtual Assistant";
 const INITIAL_GREETING = "Thank you for getting in touch with OARCC. How may I help you today?";
 const HANDOFF_NOTICE =
   "Connecting you to an OARCC Admin agent... Please send a message to get started.";
-const ADMIN_REPLY_FOLLOW_UP = "Our OARCC agent has responded above. How else can I help you today?";
 const MAX_MESSAGE_LENGTH = 4000;
+const MAX_MESSAGE_ATTACHMENTS = 5;
 let tablesPromise: Promise<void> | null = null;
 
 /** Create chat tables lazily on API use; same code works against local or Aiven MySQL. */
@@ -35,7 +36,7 @@ export function ensureChatTables(): Promise<void> {
         CREATE TABLE IF NOT EXISTS chat_sessions (
           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
           alumni_user_id BIGINT UNSIGNED NOT NULL,
-          mode ENUM('bot', 'agent') NOT NULL DEFAULT 'bot',
+          mode ENUM('bot', 'agent', 'agent_active') NOT NULL DEFAULT 'bot',
           status ENUM('open', 'resolved') NOT NULL DEFAULT 'open',
           unread_admin_count INT UNSIGNED NOT NULL DEFAULT 0,
           unread_alumni_count INT UNSIGNED NOT NULL DEFAULT 0,
@@ -60,6 +61,7 @@ export function ensureChatTables(): Promise<void> {
           is_deleted TINYINT(1) NOT NULL DEFAULT 0,
           is_edited TINYINT(1) NOT NULL DEFAULT 0,
           edit_history JSON NULL,
+          attachments_json JSON NULL,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (id),
           KEY idx_chat_messages_session (session_id, id),
@@ -68,18 +70,23 @@ export function ensureChatTables(): Promise<void> {
             REFERENCES chat_sessions (id) ON DELETE CASCADE
         ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
       `);
+      await pool.query(
+        `ALTER TABLE chat_sessions
+           MODIFY COLUMN mode ENUM('bot', 'agent', 'agent_active') NOT NULL DEFAULT 'bot'`,
+      );
       const [columns] = await pool.query<Array<RowDataPacket & { COLUMN_NAME: string }>>(
         `SELECT COLUMN_NAME
            FROM INFORMATION_SCHEMA.COLUMNS
           WHERE TABLE_SCHEMA = DATABASE()
             AND TABLE_NAME = 'chat_messages'
-            AND COLUMN_NAME IN ('is_deleted', 'is_edited', 'edit_history')`,
+            AND COLUMN_NAME IN ('is_deleted', 'is_edited', 'edit_history', 'attachments_json')`,
       );
       const existingColumns = new Set(columns.map((column) => column.COLUMN_NAME));
       const editColumns = [
         ["is_deleted", "TINYINT(1) NOT NULL DEFAULT 0"],
         ["is_edited", "TINYINT(1) NOT NULL DEFAULT 0"],
         ["edit_history", "JSON NULL"],
+        ["attachments_json", "JSON NULL"],
       ] as const;
       for (const [name, definition] of editColumns) {
         if (existingColumns.has(name)) continue;
@@ -117,6 +124,7 @@ type MessageRow = RowDataPacket & {
   is_deleted: number | boolean;
   is_edited: number | boolean;
   edit_history: string | ChatEditVersion[] | null;
+  attachments_json: string | ChatAttachment[] | null;
   created_at: Date | string;
 };
 
@@ -169,6 +177,73 @@ function parseEditHistory(value: MessageRow["edit_history"]): ChatEditVersion[] 
   });
 }
 
+function parseAttachments(value: MessageRow["attachments_json"]): ChatAttachment[] {
+  if (!value) return [];
+  let parsed: unknown = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value) as unknown;
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((entry): ChatAttachment[] => {
+    if (!entry || typeof entry !== "object") return [];
+    const attachment = entry as Record<string, unknown>;
+    if (
+      typeof attachment.url !== "string" ||
+      typeof attachment.name !== "string" ||
+      (attachment.type !== "image" && attachment.type !== "file") ||
+      typeof attachment.mimeType !== "string" ||
+      typeof attachment.size !== "number"
+    )
+      return [];
+    return [
+      {
+        url: attachment.url,
+        name: attachment.name,
+        type: attachment.type,
+        mimeType: attachment.mimeType,
+        size: attachment.size,
+      },
+    ];
+  });
+}
+
+function sanitizeAttachments(input: ChatAttachment[] | undefined): ChatAttachment[] {
+  const valid = (input ?? []).filter(
+    (attachment) =>
+      attachment &&
+      typeof attachment.url === "string" &&
+      attachment.url.length > 0 &&
+      typeof attachment.name === "string" &&
+      (attachment.type === "image" || attachment.type === "file") &&
+      typeof attachment.mimeType === "string" &&
+      Number.isFinite(attachment.size) &&
+      attachment.size >= 0,
+  );
+  // Strict limit of 5 images per send; documents are counted separately (max 10MB each).
+  const result: ChatAttachment[] = [];
+  let imageCount = 0;
+  for (const attachment of valid) {
+    if (attachment.type === "image") {
+      if (imageCount >= MAX_MESSAGE_ATTACHMENTS) continue;
+      imageCount += 1;
+    }
+    result.push(attachment);
+  }
+  return result;
+}
+
+function messagePreview(message: string, attachments: ChatAttachment[]): string {
+  const text = message.trim();
+  if (text) return text.slice(0, 255);
+  if (attachments.length > 0)
+    return `Sent ${attachments.length} attachment${attachments.length === 1 ? "" : "s"}`;
+  return "";
+}
+
 function toMessage(row: MessageRow): ChatMessage {
   const date = asDate(row.created_at);
   return {
@@ -180,6 +255,7 @@ function toMessage(row: MessageRow): ChatMessage {
     isEdited: row.is_edited === 1 || row.is_edited === true,
     isDeleted: row.is_deleted === 1 || row.is_deleted === true,
     editHistory: parseEditHistory(row.edit_history),
+    attachments: parseAttachments(row.attachments_json),
     createdAt: Number.isNaN(date.getTime()) ? "" : date.toISOString(),
     timeLabel: relativeTime(date),
   };
@@ -208,7 +284,7 @@ function conversationFromRow(row: InboxRow): AdminChatConversation {
 async function listMessages(sessionId: number): Promise<ChatMessage[]> {
   const [rows] = await getPool().execute<MessageRow[]>(
     `SELECT id, sender_type, sender_name, message, is_read,
-            is_deleted, is_edited, edit_history, created_at
+            is_deleted, is_edited, edit_history, attachments_json, created_at
        FROM chat_messages
       WHERE session_id = ?
       ORDER BY id ASC
@@ -250,6 +326,29 @@ async function getOrCreateOpenSession(alumniUserId: number): Promise<SessionRow>
   );
   if (!created[0]) throw new Error("Could not create a support chat session.");
   return created[0];
+}
+
+/** Unread admin replies for the logged-in alumnus; used by the floating chat badge. */
+export async function getAlumniChatUnreadCount(): Promise<number> {
+  const user = await getSessionUser();
+  if (!user || user.role !== "alumni") return 0;
+  try {
+    await ensureChatTables();
+    const [[row]] = await getPool().query<Array<RowDataPacket & { total: number }>>(
+      `SELECT COUNT(*) AS total
+         FROM chat_messages m
+         JOIN chat_sessions s ON s.id = m.session_id
+        WHERE s.alumni_user_id = ?
+          AND m.sender_type = 'admin'
+          AND m.is_read = 0
+          AND m.is_deleted = 0`,
+      [user.id],
+    );
+    return Number(row?.total ?? 0);
+  } catch (error) {
+    console.error("[chat] Alumni unread count failed:", error);
+    return 0;
+  }
 }
 
 /** Initial thread fetch also marks admin replies as read by the alumnus. */
@@ -326,29 +425,41 @@ function botAnswer(message: string): string {
   return "I can help with job postings and career opportunities, alumni organizations and chapters, Alumni ID or certificates, and OARCC office information. Choose a quick question or chat with an OARCC agent for more help.";
 }
 
-export async function sendAlumniChatMessage(messageInput: string): Promise<AlumniChatResult> {
+export async function sendAlumniChatMessage(
+  messageInput: string,
+  attachmentsInput: ChatAttachment[] = [],
+): Promise<AlumniChatResult> {
   const user = await getSessionUser();
   if (!user || user.role !== "alumni")
     return { ok: false, message: "Sign in with an alumni account to use OARCC chat." };
   const message = (messageInput ?? "").trim().slice(0, MAX_MESSAGE_LENGTH);
-  if (!message) return { ok: false, message: "Type a message first." };
+  const attachments = sanitizeAttachments(attachmentsInput);
+  if (!message && attachments.length === 0)
+    return { ok: false, message: "Type a message or attach a file first." };
 
   try {
     await ensureChatTables();
     const session = await getOrCreateOpenSession(user.id);
     const pool = getPool();
     await pool.execute(
-      `INSERT INTO chat_messages (session_id, sender_type, sender_name, message, is_read)
-       VALUES (?, 'alumni', ?, ?, 0)`,
-      [session.id, user.fullName ?? user.email, message],
+      `INSERT INTO chat_messages
+         (session_id, sender_type, sender_name, message, is_read, attachments_json)
+       VALUES (?, 'alumni', ?, ?, 0, ?)`,
+      [
+        session.id,
+        user.fullName ?? user.email,
+        message,
+        attachments.length > 0 ? JSON.stringify(attachments) : null,
+      ],
     );
-    if (session.mode === "agent") {
+    const preview = messagePreview(message, attachments);
+    if (session.mode !== "bot") {
       await pool.execute(
         `UPDATE chat_sessions
             SET unread_admin_count = unread_admin_count + 1,
                 last_message_preview = ?
           WHERE id = ?`,
-        [message.slice(0, 255), session.id],
+        [preview, session.id],
       );
     } else {
       const answer = botAnswer(message);
@@ -391,7 +502,7 @@ export async function handoffAlumniChatToAgent(): Promise<AlumniChatResult> {
         await connection.rollback();
         return { ok: false, message: "That conversation could not be found." };
       }
-      if (currentSession.mode !== "agent") {
+      if (currentSession.mode === "bot") {
         await connection.execute(
           `UPDATE chat_sessions
               SET mode = 'agent', status = 'open', last_message_preview = ?
@@ -441,7 +552,7 @@ export async function getAdminChatInbox(): Promise<AdminChatInboxResult> {
         FROM chat_sessions s
         JOIN users u ON u.id = s.alumni_user_id AND COALESCE(u.is_deleted, 0) = 0
         LEFT JOIN alumni_profiles p ON p.user_id = s.alumni_user_id
-       WHERE s.mode = 'agent'
+       WHERE s.mode IN ('agent', 'agent_active')
           OR EXISTS (
                SELECT 1 FROM chat_messages m
                 WHERE m.session_id = s.id AND m.sender_type = 'alumni'
@@ -469,7 +580,7 @@ export async function getAdminChatUnreadCount(): Promise<number> {
     const [[row]] = await getPool().query<Array<RowDataPacket & { total: number }>>(
       `SELECT COALESCE(SUM(unread_admin_count), 0) AS total
          FROM chat_sessions
-        WHERE mode = 'agent' OR EXISTS (
+        WHERE mode IN ('agent', 'agent_active') OR EXISTS (
           SELECT 1 FROM chat_messages m
            WHERE m.session_id = chat_sessions.id AND m.sender_type = 'alumni'
         )`,
@@ -494,7 +605,7 @@ export async function getAdminChatThread(sessionId: number): Promise<AlumniChatR
               last_message_preview, updated_at
          FROM chat_sessions s
         WHERE id = ?
-          AND (mode = 'agent' OR EXISTS (
+          AND (mode IN ('agent', 'agent_active') OR EXISTS (
             SELECT 1 FROM chat_messages m
              WHERE m.session_id = s.id AND m.sender_type = 'alumni'
           ))
@@ -527,12 +638,14 @@ export async function getAdminChatThread(sessionId: number): Promise<AlumniChatR
 export async function sendAdminChatMessage(
   sessionId: number,
   messageInput: string,
+  attachmentsInput: ChatAttachment[] = [],
 ): Promise<ChatActionResult> {
   const access = await requireAdmin("standard");
   if (!access.ok) return { ok: false, message: access.message };
   const message = (messageInput ?? "").trim().slice(0, MAX_MESSAGE_LENGTH);
-  if (!Number.isInteger(sessionId) || sessionId <= 0 || !message)
-    return { ok: false, message: "Choose a conversation and enter a message." };
+  const attachments = sanitizeAttachments(attachmentsInput);
+  if (!Number.isInteger(sessionId) || sessionId <= 0 || (!message && attachments.length === 0))
+    return { ok: false, message: "Choose a conversation and enter a message or attachment." };
   try {
     await ensureChatTables();
     const pool = getPool();
@@ -551,26 +664,24 @@ export async function sendAdminChatMessage(
       }
 
       await connection.execute(
-        `INSERT INTO chat_messages (session_id, sender_type, sender_name, message, is_read)
-         VALUES (?, 'admin', ?, ?, 0)`,
-        [sessionId, access.admin.fullName ?? access.admin.email, message],
+        `INSERT INTO chat_messages
+           (session_id, sender_type, sender_name, message, is_read, attachments_json)
+         VALUES (?, 'admin', ?, ?, 0, ?)`,
+        [
+          sessionId,
+          access.admin.fullName ?? access.admin.email,
+          message,
+          attachments.length > 0 ? JSON.stringify(attachments) : null,
+        ],
       );
+      // Human admin is active: keep Chatbot AI silent until explicitly handed back.
       await connection.execute(
         `UPDATE chat_sessions
-            SET mode = 'bot', status = 'open', unread_alumni_count = unread_alumni_count + 1,
+            SET mode = 'agent_active', status = 'open', unread_alumni_count = unread_alumni_count + 1,
                 last_message_preview = ?
           WHERE id = ?`,
-        [message.slice(0, 255), sessionId],
+        [messagePreview(message, attachments), sessionId],
       );
-      await connection.execute(
-        `INSERT INTO chat_messages (session_id, sender_type, sender_name, message, is_read)
-         VALUES (?, 'bot', ?, ?, 1)`,
-        [sessionId, BOT_NAME, ADMIN_REPLY_FOLLOW_UP],
-      );
-      await connection.execute(`UPDATE chat_sessions SET last_message_preview = ? WHERE id = ?`, [
-        ADMIN_REPLY_FOLLOW_UP.slice(0, 255),
-        sessionId,
-      ]);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -582,6 +693,36 @@ export async function sendAdminChatMessage(
   } catch (error) {
     console.error("[chat] Admin reply failed:", error);
     return { ok: false, message: "Your reply could not be sent. Please try again." };
+  }
+}
+
+export async function returnAdminChatToBot(sessionId: number): Promise<ChatActionResult> {
+  const access = await requireAdmin("standard");
+  if (!access.ok) return { ok: false, message: access.message };
+  if (!Number.isInteger(sessionId) || sessionId <= 0)
+    return { ok: false, message: "Invalid support conversation." };
+  const notice =
+    "Returned to OARCC Virtual Assistant. The chatbot will resume automated replies for the next message.";
+  try {
+    await ensureChatTables();
+    const pool = getPool();
+    const [sessionRows] = await pool.execute<SessionRow[]>(
+      `SELECT id FROM chat_sessions WHERE id = ? LIMIT 1`,
+      [sessionId],
+    );
+    if (!sessionRows[0]) return { ok: false, message: "That conversation could not be found." };
+    await pool.execute(`INSERT INTO chat_messages (session_id, sender_type, sender_name, message, is_read)
+       VALUES (?, 'bot', ?, ?, 1)`, [sessionId, BOT_NAME, notice]);
+    await pool.execute(
+      `UPDATE chat_sessions
+          SET mode = 'bot', status = 'open', last_message_preview = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?`,
+      [notice.slice(0, 255), sessionId],
+    );
+    return { ok: true, message: "Returned to Chatbot AI." };
+  } catch (error) {
+    console.error("[chat] Return to bot failed:", error);
+    return { ok: false, message: "Could not return this conversation to Chatbot AI." };
   }
 }
 

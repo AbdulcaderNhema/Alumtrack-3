@@ -1,17 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, Loader2, MessageCircle, Send } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, Bot, Loader2, MessageCircle, Send } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
+import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
 import { ChatMessageItem } from "@/components/chat-message-item";
 import { deleteMessage, editMessage } from "@/lib/chat-message-client";
 import { AvatarImage } from "@/components/profile-avatar";
 import {
   getAdminChatConversations,
   getAdminChatMessages,
+  returnAdminToChatbot,
   sendAdminChat,
 } from "@/lib/chat.functions";
-import type { AdminChatConversation, ChatMessage } from "@/lib/chat.types";
+import type { AdminChatConversation, ChatMessage, ChatMode } from "@/lib/chat.types";
 
 export const Route = createFileRoute("/admin/messages")({
   head: () => ({
@@ -32,6 +34,17 @@ function initials(name: string) {
   return `${parts[0]?.[0] ?? "A"}${parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : ""}`.toUpperCase();
 }
 
+function modeLabel(mode: ChatMode): string {
+  if (mode === "agent") return "Agent Requested";
+  if (mode === "agent_active") return "Admin Handling";
+  return "Bot Active / Replied";
+}
+
+function modeBadgeClass(mode: ChatMode): string {
+  if (mode === "agent" || mode === "agent_active") return "bg-amber-100 text-amber-800";
+  return "bg-emerald-100 text-emerald-800";
+}
+
 function AdminMessagesPage() {
   const initialData = Route.useLoaderData();
   const [conversations, setConversations] = useState<AdminChatConversation[]>(
@@ -44,9 +57,21 @@ function AdminMessagesPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [loadingThread, setLoadingThread] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(initialData.ok ? "" : initialData.message);
+  const threadRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = useCallback(() => {
+    const apply = () => {
+      const el = threadRef.current;
+      if (!el) return;
+      el.scrollTop = el.scrollHeight;
+    };
+    apply();
+    if (typeof window !== "undefined") window.requestAnimationFrame(apply);
+  }, []);
 
   const activeConversation = useMemo(
     () => conversations.find((item) => item.id === activeId) ?? null,
@@ -116,25 +141,52 @@ function AdminMessagesPage() {
     return () => window.clearInterval(timer);
   }, [activeId, refreshInbox, refreshThread]);
 
+  // Auto-scroll to latest message after render, on conversation select, and when images load.
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, activeId, loadingThread, scrollToBottom]);
+
   const submitReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const message = draft.trim();
-    if (!activeId || !message || sending) return;
+    const attachments = pending.map((item) => item.attachment);
+    if (!activeId || (!message && attachments.length === 0) || sending) return;
     setSending(true);
     setError("");
     setDraft("");
+    setPending([]);
     try {
-      const result = await sendAdminChat({ data: { sessionId: activeId, message } });
+      const result = await sendAdminChat({ data: { sessionId: activeId, message, attachments } });
       if (!result.ok) {
         setDraft(message);
+        setPending(pending);
         setError(result.message);
       } else {
         await Promise.all([refreshThread(activeId), refreshInbox()]);
+        scrollToBottom();
       }
     } catch (sendError) {
       console.error("[admin-chat] Reply failed:", sendError);
       setDraft(message);
+      setPending(pending);
       setError("Your reply could not be sent. Please try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const returnToChatbot = async () => {
+    if (!activeId || sending) return;
+    setSending(true);
+    setError("");
+    try {
+      const result = await returnAdminToChatbot({ data: { sessionId: activeId } });
+      if (!result.ok) setError(result.message);
+      await Promise.all([refreshThread(activeId), refreshInbox()]);
+      scrollToBottom();
+    } catch (handoffError) {
+      console.error("[admin-chat] Return to chatbot failed:", handoffError);
+      setError("Could not return this conversation to Chatbot AI.");
     } finally {
       setSending(false);
     }
@@ -210,15 +262,9 @@ function AdminMessagesPage() {
                             {conversation.course} · Batch {conversation.batch}
                           </span>
                           <span
-                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-semibold leading-none ${
-                              conversation.mode === "agent"
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-emerald-100 text-emerald-800"
-                            }`}
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-semibold leading-none ${modeBadgeClass(conversation.mode)}`}
                           >
-                            {conversation.mode === "agent"
-                              ? "Agent Requested"
-                              : "Bot Active / Replied"}
+                            {modeLabel(conversation.mode)}
                           </span>
                         </span>
                         <span
@@ -273,19 +319,25 @@ function AdminMessagesPage() {
                     </span>
                   </span>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-semibold ${
-                      activeConversation.mode === "agent"
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-emerald-100 text-emerald-800"
-                    }`}
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-semibold ${modeBadgeClass(activeConversation.mode)}`}
                   >
-                    {activeConversation.mode === "agent"
-                      ? "Agent Requested"
-                      : "Bot Active / Replied"}
+                    {modeLabel(activeConversation.mode)}
                   </span>
+                  {activeConversation.mode !== "bot" && (
+                    <button
+                      type="button"
+                      onClick={() => void returnToChatbot()}
+                      disabled={sending}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-brand bg-brand px-3 py-1.5 text-[11px] font-bold text-brand-foreground transition-colors hover:bg-brand-dark disabled:opacity-50"
+                      aria-label="Return to Chatbot AI"
+                      title="Return to Chatbot AI"
+                    >
+                      <Bot className="size-3.5" /> Return to Chatbot AI
+                    </button>
+                  )}
                 </header>
 
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
+                <div ref={threadRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
                   {loadingThread && messages.length === 0 && (
                     <div className="flex justify-center py-8 text-xs text-muted-foreground">
                       <Loader2 className="mr-2 size-4 animate-spin" /> Loading conversation…
@@ -298,6 +350,7 @@ function AdminMessagesPage() {
                       own={item.senderType === "admin"}
                       theme="admin"
                       large
+                      onImageLoad={scrollToBottom}
                       onEdit={async (id, text) => {
                         const ok = await editMessage(id, text);
                         if (ok && activeId !== null) await refreshThread(activeId);
@@ -322,28 +375,35 @@ function AdminMessagesPage() {
                 )}
                 <form
                   onSubmit={submitReply}
-                  className="flex shrink-0 items-center gap-3 border-t border-border bg-card p-4 sm:p-5"
+                  className="shrink-0 border-t border-border bg-card p-4 sm:p-5"
                 >
-                  <input
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    maxLength={4000}
-                    aria-label="Reply to alumni"
-                    placeholder="Write a reply…"
-                    className="min-w-0 flex-1 rounded-full border border-border bg-background px-4 py-3 text-sm text-foreground outline-none focus:border-brand"
+                  <ChatAttachmentComposer
+                    pending={pending}
+                    onChange={setPending}
+                    disabled={sending}
                   />
-                  <button
-                    type="submit"
-                    disabled={!draft.trim() || sending}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground hover:bg-brand-dark disabled:opacity-40"
-                    aria-label="Send reply"
-                  >
-                    {sending ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Send className="size-4" />
-                    )}
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <input
+                      value={draft}
+                      onChange={(event) => setDraft(event.target.value)}
+                      maxLength={4000}
+                      aria-label="Reply to alumni"
+                      placeholder="Write a reply…"
+                      className="min-w-0 flex-1 rounded-full border border-border bg-background px-4 py-3 text-sm text-foreground outline-none focus:border-brand"
+                    />
+                    <button
+                      type="submit"
+                      disabled={(!draft.trim() && pending.length === 0) || sending}
+                      className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground hover:bg-brand-dark disabled:opacity-40"
+                      aria-label="Send reply"
+                    >
+                      {sending ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <Send className="size-4" />
+                      )}
+                    </button>
+                  </div>
                 </form>
               </>
             ) : (

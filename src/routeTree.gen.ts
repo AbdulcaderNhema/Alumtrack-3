@@ -36,6 +36,7 @@ import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminSystemUsageRouteImport } from './routes/admin.system-usage'
 import { Route as AdminUsageRouteImport } from './routes/admin.usage'
 import { Route as ApiAlumniAvatarRouteImport } from './routes/api.alumni.avatar'
+import { Route as ApiMessagesUploadRouteImport } from './routes/api.messages.upload'
 import { Route as ApiChatMessagesIdRouteImport } from './routes/api.chat.messages.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -173,6 +174,11 @@ const ApiAlumniAvatarRoute = ApiAlumniAvatarRouteImport.update({
   path: '/api/alumni/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMessagesUploadRoute = ApiMessagesUploadRouteImport.update({
+  id: '/api/messages/upload',
+  path: '/api/messages/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiChatMessagesIdRoute = ApiChatMessagesIdRouteImport.update({
   id: '/api/chat/messages/$id',
   path: '/api/chat/messages/$id',
@@ -207,6 +213,7 @@ export interface FileRoutesByFullPath {
   '/admin/usage': typeof AdminUsageRoute
   '/admin/': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
+  '/api/messages/upload': typeof ApiMessagesUploadRoute
   '/api/chat/messages/$id': typeof ApiChatMessagesIdRoute
 }
 export interface FileRoutesByTo {
@@ -237,6 +244,7 @@ export interface FileRoutesByTo {
   '/admin/usage': typeof AdminUsageRoute
   '/admin': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
+  '/api/messages/upload': typeof ApiMessagesUploadRoute
   '/api/chat/messages/$id': typeof ApiChatMessagesIdRoute
 }
 export interface FileRoutesById {
@@ -268,6 +276,7 @@ export interface FileRoutesById {
   '/admin/usage': typeof AdminUsageRoute
   '/admin/': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
+  '/api/messages/upload': typeof ApiMessagesUploadRoute
   '/api/chat/messages/$id': typeof ApiChatMessagesIdRoute
 }
 export interface FileRouteTypes {
@@ -300,6 +309,7 @@ export interface FileRouteTypes {
     | '/admin/usage'
     | '/admin/'
     | '/api/alumni/avatar'
+    | '/api/messages/upload'
     | '/api/chat/messages/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -330,6 +340,7 @@ export interface FileRouteTypes {
     | '/admin/usage'
     | '/admin'
     | '/api/alumni/avatar'
+    | '/api/messages/upload'
     | '/api/chat/messages/$id'
   id:
     | '__root__'
@@ -360,6 +371,7 @@ export interface FileRouteTypes {
     | '/admin/usage'
     | '/admin/'
     | '/api/alumni/avatar'
+    | '/api/messages/upload'
     | '/api/chat/messages/$id'
   fileRoutesById: FileRoutesById
 }
@@ -391,6 +403,7 @@ export interface RootRouteChildren {
   AdminUsageRoute: typeof AdminUsageRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ApiAlumniAvatarRoute: typeof ApiAlumniAvatarRoute
+  ApiMessagesUploadRoute: typeof ApiMessagesUploadRoute
   ApiChatMessagesIdRoute: typeof ApiChatMessagesIdRoute
 }
 
@@ -585,6 +598,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAlumniAvatarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/messages/upload': {
+      id: '/api/messages/upload'
+      path: '/api/messages/upload'
+      fullPath: '/api/messages/upload'
+      preLoaderRoute: typeof ApiMessagesUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/chat/messages/$id': {
       id: '/api/chat/messages/$id'
       path: '/api/chat/messages/$id'
@@ -623,6 +643,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminUsageRoute: AdminUsageRoute,
   AdminIndexRoute: AdminIndexRoute,
   ApiAlumniAvatarRoute: ApiAlumniAvatarRoute,
+  ApiMessagesUploadRoute: ApiMessagesUploadRoute,
   ApiChatMessagesIdRoute: ApiChatMessagesIdRoute,
 }
 export const routeTree = rootRouteImport

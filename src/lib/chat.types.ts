@@ -1,4 +1,11 @@
-export type ChatMode = "bot" | "agent";
+export type ChatMode = "bot" | "agent" | "agent_active";
+export type ChatAttachment = {
+  url: string;
+  name: string;
+  type: "image" | "file";
+  mimeType: string;
+  size: number;
+};
 export type ChatStatus = "open" | "resolved";
 export type ChatSender = "alumni" | "bot" | "admin";
 
@@ -16,6 +23,7 @@ export type ChatMessage = {
   isEdited: boolean;
   isDeleted: boolean;
   editHistory: ChatEditVersion[];
+  attachments: ChatAttachment[];
   createdAt: string;
   timeLabel: string;
 };
