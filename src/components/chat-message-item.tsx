@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, FileText, MoreVertical, Pencil, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText, MoreVertical, Pencil, Trash2, X } from "lucide-react";
 
 import type { ChatMessage } from "@/lib/chat.types";
 
@@ -49,18 +49,108 @@ const themeStyles = {
   },
 } as const;
 
-function Lightbox({ image, onClose }: { image: { url: string; name: string }; onClose: () => void }) {
+type LightboxImage = { url: string; name: string };
+
+function Lightbox({
+  images,
+  initialIndex,
+  onClose,
+}: {
+  images: LightboxImage[];
+  initialIndex: number;
+  onClose: () => void;
+}) {
+  const [activeIndex, setActiveIndex] = useState(initialIndex);
+  const imagesLength = images.length;
+
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    setActiveIndex(initialIndex);
+  }, [initialIndex, images]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      } else if (event.key === "ArrowLeft" && imagesLength > 1) {
+        event.preventDefault();
+        setActiveIndex((index) => (index - 1 + imagesLength) % imagesLength);
+      } else if (event.key === "ArrowRight" && imagesLength > 1) {
+        event.preventDefault();
+        setActiveIndex((index) => (index + 1) % imagesLength);
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, imagesLength]);
+
+  const current = images[activeIndex];
+  if (!current) return null;
+
+  const goPrevious = () => setActiveIndex((index) => (index - 1 + imagesLength) % imagesLength);
+  const goNext = () => setActiveIndex((index) => (index + 1) % imagesLength);
+
   return createPortal(
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/85 p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="Image lightbox">
-      <button type="button" aria-label="Close image" onClick={onClose} className="absolute right-4 top-4 flex size-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"><X className="size-5" /></button>
+    <div
+      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/85 p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Image lightbox"
+    >
+      <button
+        type="button"
+        aria-label="Close image"
+        onClick={onClose}
+        className="absolute right-4 top-4 flex size-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+      >
+        <X className="size-5" />
+      </button>
+
+      {imagesLength > 1 && (
+        <>
+          <button
+            type="button"
+            aria-label="Previous image"
+            onClick={(event) => {
+              event.stopPropagation();
+              goPrevious();
+            }}
+            className="absolute left-3 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white shadow-lg backdrop-blur-sm transition hover:bg-white/30 sm:left-5"
+          >
+            <ChevronLeft className="size-6" />
+            <span className="sr-only">&lt;</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Next image"
+            onClick={(event) => {
+              event.stopPropagation();
+              goNext();
+            }}
+            className="absolute right-3 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white shadow-lg backdrop-blur-sm transition hover:bg-white/30 sm:right-5"
+          >
+            <ChevronRight className="size-6" />
+            <span className="sr-only">&gt;</span>
+          </button>
+        </>
+      )}
+
       <div className="max-h-[90vh] max-w-[95vw]" onClick={(event) => event.stopPropagation()}>
-        <img src={image.url} alt={image.name} className="max-h-[82vh] max-w-full rounded-xl object-contain" />
-        <a href={image.url} download={image.name} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#5A0012] hover:bg-[#F5EFE6]"><Download className="size-4" /> Save</a>
+        <img src={current.url} alt={current.name} className="max-h-[82vh] max-w-full rounded-xl object-contain" />
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <a
+            href={current.url}
+            download={current.name}
+            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#5A0012] hover:bg-[#F5EFE6]"
+          >
+            <Download className="size-4" /> Save
+          </a>
+          {imagesLength > 1 && (
+            <span className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-white">
+              {activeIndex + 1} / {imagesLength}
+            </span>
+          )}
+        </div>
       </div>
     </div>,
     document.body,
@@ -88,7 +178,7 @@ export function ChatMessageItem({
   const [busy, setBusy] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
-  const [lightbox, setLightbox] = useState<{ url: string; name: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{ images: LightboxImage[]; index: number } | null>(null);
   const dotsRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -225,7 +315,7 @@ export function ChatMessageItem({
               {images.length > 0 && (
                 <div className={`mt-2 grid gap-1.5 ${images.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
                   {images.map((image, index) => (
-                    <button key={`${image.url}-${index}`} type="button" onClick={() => setLightbox({ url: image.url, name: image.name })} className="block overflow-hidden rounded-xl border border-[#7a1c24]/15 bg-white/65 backdrop-blur-sm">
+                    <button key={`${image.url}-${index}`} type="button" onClick={() => setLightbox({ images: images.map((entry) => ({ url: entry.url, name: entry.name })), index })} className="block overflow-hidden rounded-xl border border-[#7a1c24]/15 bg-white/65 backdrop-blur-sm">
                       <img src={image.url} alt={image.name} className="max-h-56 w-full object-cover transition hover:opacity-90" onLoad={onImageLoad} />
                     </button>
                   ))}
@@ -253,7 +343,7 @@ export function ChatMessageItem({
         {error && <p className="mt-1 text-[9px] text-red-600">{error}</p>}
       </div>
 
-      {lightbox && <Lightbox image={lightbox} onClose={() => setLightbox(null)} />}
+      {lightbox && <Lightbox images={lightbox.images} initialIndex={lightbox.index} onClose={() => setLightbox(null)} />}
 
       {menuOpen &&
         menuPosition &&

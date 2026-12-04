@@ -35,10 +35,12 @@ export function AlumniChatWidget() {
   const [unread, setUnread] = useState(0);
   const [editing, setEditing] = useState<{ id: number; original: string } | null>(null);
   const [editingBackup, setEditingBackup] = useState("");
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
+  const isAtBottomRef = useRef(true);
+  const initialScrollDoneRef = useRef(false);
 
   const refreshThread = useCallback(async () => {
     try {
@@ -103,11 +105,24 @@ export function AlumniChatWidget() {
       const el = threadRef.current;
       if (!el) return;
       el.scrollTop = el.scrollHeight;
+      isAtBottomRef.current = true;
+      setIsScrolledUp(false);
     };
     apply();
-    messagesEndRef.current?.scrollIntoView({ block: "end" });
     if (typeof window !== "undefined") window.requestAnimationFrame(apply);
   }, []);
+
+  const handleScroll = useCallback(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    isAtBottomRef.current = atBottom;
+    setIsScrolledUp(!atBottom);
+  }, []);
+
+  const handleImageLoad = useCallback(() => {
+    if (!initialScrollDoneRef.current || isAtBottomRef.current) scrollToBottom();
+  }, [scrollToBottom]);
 
   const cancelEditing = useCallback(() => {
     setEditing(null);
@@ -154,11 +169,23 @@ export function AlumniChatWidget() {
     };
   }, [editing, cancelEditing]);
 
-  // Auto-scroll to latest message on open, on new messages, and after images render.
+  // Reset initial-scroll tracking when the drawer opens.
   useEffect(() => {
     if (!open) return;
-    scrollToBottom();
-  }, [open, thread?.messages.length, scrollToBottom]);
+    initialScrollDoneRef.current = false;
+    isAtBottomRef.current = true;
+    setIsScrolledUp(false);
+  }, [open]);
+
+  // Smart scroll: jump to latest ONCE on open + initial render. Never force-scroll on
+  // background polling or re-renders; user scroll freedom preserved.
+  useEffect(() => {
+    if (!open || loading) return;
+    if (!initialScrollDoneRef.current) {
+      scrollToBottom();
+      initialScrollDoneRef.current = true;
+    }
+  }, [open, loading, thread, scrollToBottom]);
 
   // Background unread polling for admin replies, even before opening the chat.
   const refreshUnread = useCallback(async () => {
@@ -189,8 +216,11 @@ export function AlumniChatWidget() {
     setDraft("");
     try {
       const result = await sendAlumniChat({ data: { message, attachments } });
-      if (result.ok) setThread(result.session);
-      else {
+      if (result.ok) {
+        setThread(result.session);
+        // Auto-scroll back to bottom only for the user's own new message.
+        scrollToBottom();
+      } else {
         setDraft(message);
         setError(result.message);
       }
@@ -200,7 +230,6 @@ export function AlumniChatWidget() {
       setError("Your message could not be sent. Please try again.");
     } finally {
       setSending(false);
-      scrollToBottom();
     }
   };
 
@@ -252,7 +281,6 @@ export function AlumniChatWidget() {
       setEditingBackup("");
       setDraft("");
       await refreshThread();
-      scrollToBottom();
     } catch (editError) {
       console.error("[alumni-chat] Edit failed:", editError);
       setError("Could not save this edit. Try again.");
@@ -296,44 +324,58 @@ export function AlumniChatWidget() {
             </button>
           </header>
 
-          <div ref={threadRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 sm:px-4">
-            {loading && !thread && (
-              <p className="text-center text-xs text-[#6B625B]">Loading OARCC chat…</p>
+          <div className="relative min-h-0 flex-1">
+            <div
+              ref={threadRef}
+              onScroll={handleScroll}
+              className="h-full space-y-3 overflow-y-auto px-3 py-4 sm:px-4"
+            >
+              {loading && !thread && (
+                <p className="text-center text-xs text-[#6B625B]">Loading OARCC chat…</p>
+              )}
+              {thread?.messages.map((item) => (
+                <ChatMessageItem
+                  key={item.id}
+                  message={item}
+                  own={item.senderType === "alumni"}
+                  theme="alumni"
+                  onImageLoad={handleImageLoad}
+                  onStartEdit={startEdit}
+                  onDelete={async (id) => {
+                    const ok = await deleteMessage(id);
+                    if (ok) await refreshThread();
+                    return ok;
+                  }}
+                />
+              ))}
+              {thread?.mode === "bot" && (
+                <div className="space-y-2 rounded-xl border border-[#E6DFD5] bg-white/70 p-3">
+                  <p className="text-[11px] font-semibold text-[#766C64]">
+                    How can I help you today?
+                  </p>
+                  {FAQS.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => void submitMessage(question)}
+                      className="block w-full rounded-xl border border-[#7A1315]/20 bg-white px-3 py-2 text-left text-[11px] leading-snug text-[#7A1315] transition-colors hover:bg-[#7A1315]/5 disabled:opacity-50"
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {isScrolledUp && (
+              <button
+                type="button"
+                onClick={scrollToBottom}
+                className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-[#E6DFD5] bg-white px-3 py-1.5 text-[11px] font-bold text-[#7A1315] shadow-md hover:bg-[#FAF6F0]"
+              >
+                ↓ Jump to latest
+              </button>
             )}
-            {thread?.messages.map((item) => (
-              <ChatMessageItem
-                key={item.id}
-                message={item}
-                own={item.senderType === "alumni"}
-                theme="alumni"
-                onImageLoad={scrollToBottom}
-                onStartEdit={startEdit}
-                onDelete={async (id) => {
-                  const ok = await deleteMessage(id);
-                  if (ok) await refreshThread();
-                  return ok;
-                }}
-              />
-            ))}
-            {thread?.mode === "bot" && (
-              <div className="space-y-2 rounded-xl border border-[#E6DFD5] bg-white/70 p-3">
-                <p className="text-[11px] font-semibold text-[#766C64]">
-                  How can I help you today?
-                </p>
-                {FAQS.map((question) => (
-                  <button
-                    key={question}
-                    type="button"
-                    disabled={sending}
-                    onClick={() => void submitMessage(question)}
-                    className="block w-full rounded-xl border border-[#7A1315]/20 bg-white px-3 py-2 text-left text-[11px] leading-snug text-[#7A1315] transition-colors hover:bg-[#7A1315]/5 disabled:opacity-50"
-                  >
-                    {question}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div ref={messagesEndRef} />
           </div>
 
           {error && (

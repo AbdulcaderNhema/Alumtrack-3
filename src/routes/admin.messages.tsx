@@ -63,19 +63,37 @@ function AdminMessagesPage() {
   const [error, setError] = useState(initialData.ok ? "" : initialData.message);
   const [editing, setEditing] = useState<{ id: number; original: string } | null>(null);
   const [editingBackup, setEditingBackup] = useState("");
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
+  const isAtBottomRef = useRef(true);
+  const initialScrollDoneRef = useRef(false);
 
   const scrollToBottom = useCallback(() => {
     const apply = () => {
       const el = threadRef.current;
       if (!el) return;
       el.scrollTop = el.scrollHeight;
+      isAtBottomRef.current = true;
+      setIsScrolledUp(false);
     };
     apply();
     if (typeof window !== "undefined") window.requestAnimationFrame(apply);
   }, []);
+
+  const handleScroll = useCallback(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    isAtBottomRef.current = atBottom;
+    setIsScrolledUp(!atBottom);
+  }, []);
+
+  // Only scroll for the user's own initial rendering or images loading while at bottom.
+  const handleImageLoad = useCallback(() => {
+    if (!initialScrollDoneRef.current || isAtBottomRef.current) scrollToBottom();
+  }, [scrollToBottom]);
 
   const cancelEditing = useCallback(() => {
     setEditing(null);
@@ -190,10 +208,23 @@ function AdminMessagesPage() {
     return () => window.clearInterval(timer);
   }, [activeId, refreshInbox, refreshThread]);
 
-  // Auto-scroll to latest message after render, on conversation select, and when images load.
+  // Reset initial-scroll tracking whenever the selected conversation changes.
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, activeId, loadingThread, scrollToBottom]);
+    if (activeId === null) return;
+    initialScrollDoneRef.current = false;
+    isAtBottomRef.current = true;
+    setIsScrolledUp(false);
+  }, [activeId]);
+
+  // Smart scroll: jump to latest ONCE on open/conversation switch + initial render.
+  // Never force-scroll on background polling or re-renders; user scroll freedom preserved.
+  useEffect(() => {
+    if (activeId === null || loadingThread) return;
+    if (!initialScrollDoneRef.current) {
+      scrollToBottom();
+      initialScrollDoneRef.current = true;
+    }
+  }, [activeId, loadingThread, messages, scrollToBottom]);
 
   const submitReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -215,7 +246,6 @@ function AdminMessagesPage() {
         setEditingBackup("");
         setDraft("");
         await refreshThread(activeId);
-        scrollToBottom();
       } catch (editError) {
         console.error("[admin-chat] Edit failed:", editError);
         setError("Could not save this edit. Try again.");
@@ -260,7 +290,6 @@ function AdminMessagesPage() {
       const result = await returnAdminToChatbot({ data: { sessionId: activeId } });
       if (!result.ok) setError(result.message);
       await Promise.all([refreshThread(activeId), refreshInbox()]);
-      scrollToBottom();
     } catch (handoffError) {
       console.error("[admin-chat] Return to chatbot failed:", handoffError);
       setError("Could not return this conversation to Chatbot AI.");
@@ -414,28 +443,43 @@ function AdminMessagesPage() {
                   )}
                 </header>
 
-                <div ref={threadRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
-                  {loadingThread && messages.length === 0 && (
-                    <div className="flex justify-center py-8 text-xs text-muted-foreground">
-                      <Loader2 className="mr-2 size-4 animate-spin" /> Loading conversation…
-                    </div>
+                <div className="relative min-h-0 flex-1">
+                  <div
+                    ref={threadRef}
+                    onScroll={handleScroll}
+                    className="h-full space-y-4 overflow-y-auto px-4 py-5 sm:px-6"
+                  >
+                    {loadingThread && messages.length === 0 && (
+                      <div className="flex justify-center py-8 text-xs text-muted-foreground">
+                        <Loader2 className="mr-2 size-4 animate-spin" /> Loading conversation…
+                      </div>
+                    )}
+                    {messages.map((item) => (
+                      <ChatMessageItem
+                        key={item.id}
+                        message={item}
+                        own={item.senderType === "admin"}
+                        theme="admin"
+                        large
+                        onImageLoad={handleImageLoad}
+                        onStartEdit={startEdit}
+                        onDelete={async (id) => {
+                          const ok = await deleteMessage(id);
+                          if (ok && activeId !== null) await refreshThread(activeId);
+                          return ok;
+                        }}
+                      />
+                    ))}
+                  </div>
+                  {isScrolledUp && (
+                    <button
+                      type="button"
+                      onClick={scrollToBottom}
+                      className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-[11px] font-bold text-brand shadow-md hover:bg-muted"
+                    >
+                      ↓ Jump to latest
+                    </button>
                   )}
-                  {messages.map((item) => (
-                    <ChatMessageItem
-                      key={item.id}
-                      message={item}
-                      own={item.senderType === "admin"}
-                      theme="admin"
-                      large
-                      onImageLoad={scrollToBottom}
-                      onStartEdit={startEdit}
-                      onDelete={async (id) => {
-                        const ok = await deleteMessage(id);
-                        if (ok && activeId !== null) await refreshThread(activeId);
-                        return ok;
-                      }}
-                    />
-                  ))}
                 </div>
 
                 {error && (
