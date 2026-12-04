@@ -34,7 +34,7 @@ const alumniMessageSchema = z.object({
 const broadcastFiltersSchema = z.object({
   colleges: z.array(z.string()).optional().default([]),
   courses: z.array(z.string()).optional().default([]),
-  majors: z.array(z.string()).optional().default([]),
+
   batchYears: z.array(z.string()).optional().default([]),
   educationLevels: z.array(z.string()).optional().default([]),
 });
@@ -44,7 +44,6 @@ const sendBroadcastSchema = z.object({
   filters: broadcastFiltersSchema.optional().default({
     colleges: [],
     courses: [],
-    majors: [],
     batchYears: [],
     educationLevels: [],
   }),
@@ -98,7 +97,6 @@ export const returnAdminToChatbot = createServerFn({ method: "POST" })
 const emptyBroadcastFilters = {
   colleges: [],
   courses: [],
-  majors: [],
   batchYears: [],
   educationLevels: [],
 };

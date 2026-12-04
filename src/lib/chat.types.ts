@@ -17,7 +17,6 @@ export type ChatEditVersion = {
 export type BroadcastFilters = {
   colleges: string[];
   courses: string[];
-  majors: string[];
   batchYears: string[];
   educationLevels: string[];
 };
@@ -43,7 +42,6 @@ export type ChatMessage = {
 export type BroadcastAudienceOptions = {
   colleges: string[];
   courses: string[];
-  majors: string[];
   batchYears: string[];
   educationLevels: string[];
   totalVerifiedAlumni: number;

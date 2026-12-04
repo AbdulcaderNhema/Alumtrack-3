@@ -16,7 +16,6 @@ import type { BroadcastFilters, BroadcastHistoryItem } from "@/lib/chat.types";
 const EMPTY_FILTERS: BroadcastFilters = {
   colleges: [],
   courses: [],
-  majors: [],
   batchYears: [],
   educationLevels: [],
 };
@@ -43,7 +42,7 @@ export function OarccBroadcastComposer({
   const [filters, setFilters] = useState<BroadcastFilters>(EMPTY_FILTERS);
   const [count, setCount] = useState(0);
   const [totalVerified, setTotalVerified] = useState(0);
-  const [majors, setMajors] = useState<string[]>([]);
+
   const [batchYears, setBatchYears] = useState<string[]>([]);
   const [serverCourses, setServerCourses] = useState<string[]>([...COURSE_OPTIONS]);
   const [serverColleges, setServerColleges] = useState<string[]>([...COLLEGE_OPTIONS]);
@@ -83,7 +82,7 @@ export function OarccBroadcastComposer({
     void getBroadcastAudienceOptions({ data: filters })
       .then((result) => {
         if (!active) return;
-        setMajors(result.majors);
+
         setBatchYears(result.batchYears);
         setServerCourses(result.courses);
         setServerColleges(result.colleges);
@@ -106,10 +105,6 @@ export function OarccBroadcastComposer({
 
   const onCoursesChange = (next: string[]) => {
     setFilters((prev) => ({ ...prev, courses: next }));
-  };
-
-  const onMajorsChange = (next: string[]) => {
-    setFilters((prev) => ({ ...prev, majors: next }));
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -186,8 +181,8 @@ export function OarccBroadcastComposer({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
         <div className="rounded-xl border border-border bg-card p-2">
           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">AUDIENCE FILTERS</p>
-          {/* Single-row (1-line) compact filter bar: 5 multi-select dropdowns. */}
-          <div className="grid grid-cols-5 gap-2">
+          {/* Single-row (1-line) compact filter bar: 4 multi-select dropdowns. */}
+          <div className="grid grid-cols-4 gap-2">
             <MultiFilterSelect
               placeholder="All Batches"
               allLabel="All Batches"
@@ -219,16 +214,6 @@ export function OarccBroadcastComposer({
               hideSelectedChips
             />
             <MultiFilterSelect
-              placeholder="All Majors"
-              allLabel="All Majors"
-              options={majors}
-              value={filters.majors}
-              onChange={onMajorsChange}
-              compact
-              controlClassName={COMPACT_CONTROL}
-              hideSelectedChips
-            />
-            <MultiFilterSelect
               placeholder="All Education"
               allLabel="All Education"
               options={educationLevels}
@@ -240,7 +225,7 @@ export function OarccBroadcastComposer({
             />
           </div>
           {/* Single compact status line below the 1-line filter row. */}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-2 flex items-center justify-between gap-2">
             <p className="text-[11px] font-semibold text-foreground">
               All Verified Alumni ({totalVerified.toLocaleString()})
             </p>

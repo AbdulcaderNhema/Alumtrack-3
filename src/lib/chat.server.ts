@@ -249,7 +249,6 @@ function parseBroadcastFilters(value: MessageRow["broadcast_filters_json"]): Bro
   return {
     colleges: asStringArray(filters.colleges),
     courses: asStringArray(filters.courses),
-    majors: asStringArray(filters.majors),
     batchYears: asStringArray(filters.batchYears),
     educationLevels: asStringArray(filters.educationLevels),
   };
@@ -904,7 +903,6 @@ export function deleteChatMessage(messageId: number): Promise<ChatMutationResult
 export const emptyBroadcastFilters = (): BroadcastFilters => ({
   colleges: [],
   courses: [],
-  majors: [],
   batchYears: [],
   educationLevels: [],
 });
@@ -916,7 +914,6 @@ function sanitizeBroadcastFilters(input: BroadcastFilters | undefined): Broadcas
   return {
     colleges: clean(filters.colleges),
     courses: clean(filters.courses),
-    majors: clean(filters.majors),
     batchYears: clean(filters.batchYears),
     educationLevels: clean(filters.educationLevels),
   };
@@ -926,7 +923,6 @@ function buildFilterSummary(filters: BroadcastFilters, count: number): { filterS
   const parts: string[] = [];
   if (filters.colleges.length > 0) parts.push(`Colleges: ${filters.colleges.join(", ")}`);
   if (filters.courses.length > 0) parts.push(`Courses: ${filters.courses.join(", ")}`);
-  if (filters.majors.length > 0) parts.push(`Majors: ${filters.majors.join(", ")}`);
   if (filters.batchYears.length > 0) parts.push(`Batches: ${filters.batchYears.join(", ")}`);
   if (filters.educationLevels.length > 0) parts.push(`Education: ${filters.educationLevels.join(", ")}`);
   if (parts.length === 0) {
@@ -943,7 +939,6 @@ type BroadcastEducationRow = RowDataPacket & {
   user_id: number;
   level: string | null;
   degree: string | null;
-  major: string | null;
   college: string | null;
   school: string | null;
   graduated_on: Date | string | null;
@@ -969,13 +964,11 @@ function yearOf(value: Date | string | null): string | null {
 function educationMatches(row: BroadcastEducationRow, filters: BroadcastFilters, batchYears: string[]): boolean {
   const college = row.college ?? row.school ?? "";
   const course = row.degree ?? "";
-  const major = row.major ?? "";
   const level = row.level ?? "";
   const rowBatches = [yearOf(row.graduated_on), ...batchYears].filter((value): value is string => Boolean(value));
   return (
     matchesAnyCollege(college, filters.colleges) &&
     matchesAnyCourse(course, filters.courses) &&
-    matchesAny(major, filters.majors) &&
     matchesAny(level, filters.educationLevels) &&
     matchesAnyBatch(rowBatches, filters.batchYears)
   );
@@ -1015,7 +1008,7 @@ async function loadVerifiedAlumniDataset(pool: ReturnType<typeof getPool>): Prom
   const ids = users.map((user) => Number(user.id));
   const placeholders = ids.map(() => "?").join(",");
   const [education] = await pool.query<BroadcastEducationRow[]>(
-    `SELECT user_id, level, degree, major, college, school, graduated_on
+    `SELECT user_id, level, degree, college, school, graduated_on
        FROM alumni_education
       WHERE user_id IN (${placeholders})`,
     ids,
@@ -1045,7 +1038,6 @@ function matchesBroadcastFilters(
   const hasEducationFilters =
     filters.colleges.length > 0 ||
     filters.courses.length > 0 ||
-    filters.majors.length > 0 ||
     filters.educationLevels.length > 0;
 
   // Profile-only fallback for users without a separate alumni_education row.
@@ -1054,7 +1046,6 @@ function matchesBroadcastFilters(
     user_id: Number(user.id),
     level: null,
     degree: user.course ?? null,
-    major: null,
     college: user.college ?? null,
     school: null,
     graduated_on: null,
@@ -1100,7 +1091,6 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
   const empty: BroadcastAudienceOptions = {
     colleges: [...COLLEGE_OPTIONS],
     courses: [...COURSE_OPTIONS],
-    majors: [],
     batchYears: [],
     educationLevels: [...EDUCATION_LEVELS],
     totalVerifiedAlumni: 0,
@@ -1118,7 +1108,6 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
     // Real, distinct values across the whole verified alumni database.
     const collegeSet = new Set<string>(COLLEGE_OPTIONS);
     const courseAll = new Set<string>();
-    const majorAll = new Set<string>();
     const batchAll = new Set<string>();
     const levelAll = new Set<string>(EDUCATION_LEVELS);
 
@@ -1138,7 +1127,6 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
         const year = yearOf(row.graduated_on);
         if (year) batchAll.add(year);
         if (row.level?.trim()) levelAll.add(row.level.trim());
-        if (row.major?.trim()) majorAll.add(row.major.trim());
       }
     }
 
@@ -1161,26 +1149,12 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
     for (const selected of filters.courses) if (!courses.includes(selected)) courses.push(selected);
     courses.sort((a, b) => a.localeCompare(b));
 
-    // Majors: scope = batches + colleges + courses; NOT narrowed by majors.
-    const majorScope: BroadcastFilters = {
-      ...e,
-      batchYears: filters.batchYears,
-      colleges: filters.colleges,
-      courses: filters.courses,
-    };
-    const majors = sorted(majorAll).filter(
-      (major) => matchingFromDataset(dataset, { ...majorScope, majors: [major] }).length > 0,
-    );
-    for (const selected of filters.majors) if (!majors.includes(selected)) majors.push(selected);
-    majors.sort((a, b) => a.localeCompare(b));
-
-    // Education: scope = batches + colleges + courses + majors; NOT narrowed by itself.
+    // Education: scope = batches + colleges + courses; NOT narrowed by itself.
     const educationScope: BroadcastFilters = {
       ...e,
       batchYears: filters.batchYears,
       colleges: filters.colleges,
       courses: filters.courses,
-      majors: filters.majors,
     };
     const educationLevels = sorted(levelAll).filter(
       (level) => matchingFromDataset(dataset, { ...educationScope, educationLevels: [level] }).length > 0,
@@ -1194,7 +1168,6 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
     return {
       colleges: sorted(collegeSet),
       courses,
-      majors,
       batchYears,
       educationLevels,
       totalVerifiedAlumni,
