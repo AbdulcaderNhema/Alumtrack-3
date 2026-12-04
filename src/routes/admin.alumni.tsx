@@ -1988,18 +1988,16 @@ function AdminAlumni() {
 
                 {affiliated === "yes" && (
                   <div className="mt-4 rounded-md border border-border p-4">
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                       <LabeledInput
-                        label="Group / organization name"
+                        label="GROUP / ORGANIZATION NAME"
                         value={wizardOrgName}
                         onChange={(value) => {
                           setWizardOrgName(value);
                           if (isReligiousOrganizationName(value)) setWizardOrgType("Non-secular");
                         }}
                       />
-                      <div className="sm:col-span-2">
-                        <OrganizationTypeSelect value={wizardOrgType} onChange={setWizardOrgType} />
-                      </div>
+                      <OrganizationTypeSelect value={wizardOrgType} onChange={setWizardOrgType} />
                       <LabeledInput
                         label="Group / organization address"
                         value={wizardOrgAddress}

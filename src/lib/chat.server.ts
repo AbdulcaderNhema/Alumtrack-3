@@ -7,7 +7,7 @@ import { getPool } from "./db.server";
 import { relativeTime } from "./profile-format";
 import { avatarUrlForUser, ensureAvatarSchema } from "./avatar.server";
 import { matchesAny, matchesAnyCollege, matchesAnyCourse } from "./multi-filter";
-import { COLLEGE_OPTIONS, COURSE_OPTIONS } from "./msu-colleges";
+import { COLLEGE_OPTIONS, COURSE_OPTIONS, canonicalCollege, canonicalCourse } from "./msu-colleges";
 import { EDUCATION_LEVELS } from "./registration.types";
 import type {
   AdminChatConversation,
@@ -913,10 +913,12 @@ export const emptyBroadcastFilters = (): BroadcastFilters => ({
 function sanitizeBroadcastFilters(input: BroadcastFilters | undefined): BroadcastFilters {
   const filters = input ?? emptyBroadcastFilters();
   const clean = (values: string[] | undefined): string[] =>
-    (values ?? []).filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+    (values ?? [])
+      .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      .map((item) => item.trim());
   return {
-    colleges: clean(filters.colleges),
-    courses: clean(filters.courses),
+    colleges: clean(filters.colleges).map(canonicalCollege).filter((item) => COLLEGE_OPTIONS.includes(item)),
+    courses: clean(filters.courses).map(canonicalCourse).filter((item) => COURSE_OPTIONS.includes(item)),
     batchYears: clean(filters.batchYears),
     educationLevels: clean(filters.educationLevels),
   };
@@ -965,13 +967,16 @@ function yearOf(value: Date | string | null): string | null {
 }
 
 function educationMatches(row: BroadcastEducationRow, filters: BroadcastFilters, batchYears: string[]): boolean {
-  const college = row.college ?? row.school ?? "";
-  const course = row.degree ?? "";
+  const collegeCandidates = [row.college, row.school].filter((value): value is string => Boolean(value?.trim()));
   const level = row.level ?? "";
   const rowBatches = [yearOf(row.graduated_on), ...batchYears].filter((value): value is string => Boolean(value));
+  const collegeOk =
+    filters.colleges.length === 0 ||
+    collegeCandidates.some((college) => matchesAnyCollege(college, filters.colleges));
+  const courseOk = matchesAnyCourse(row.degree ?? "", filters.courses);
   return (
-    matchesAnyCollege(college, filters.colleges) &&
-    matchesAnyCourse(course, filters.courses) &&
+    collegeOk &&
+    courseOk &&
     matchesAny(level, filters.educationLevels) &&
     matchesAnyBatch(rowBatches, filters.batchYears)
   );
@@ -1053,7 +1058,7 @@ function matchesBroadcastFilters(
     school: null,
     graduated_on: null,
   };
-  const candidateRows = rows.length > 0 ? rows : [synthetic];
+  const candidateRows = [synthetic, ...rows];
   return batchOk && (!hasEducationFilters || candidateRows.some((row) => educationMatches(row, filters, profileBatches)));
 }
 
@@ -1108,25 +1113,14 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
     const totalVerifiedAlumni = dataset.users.length;
     const e = emptyBroadcastFilters();
 
-    // Real, distinct values across the whole verified alumni database.
-    const collegeSet = new Set<string>(COLLEGE_OPTIONS);
-    const courseAll = new Set<string>();
+    // Strict official taxonomy only; raw/legacy DB values never become options.
     const batchAll = new Set<string>();
     const levelAll = new Set<string>(EDUCATION_LEVELS);
 
     for (const user of dataset.users) {
-      if (user.course?.trim()) courseAll.add(user.course.trim());
-      if (user.college?.trim()) collegeSet.add(user.college.trim());
       for (const year of profileBatchesOf(user)) batchAll.add(year);
       const rows = dataset.eduByUser.get(Number(user.id)) ?? [];
-      if (rows.length === 0) {
-        // Profile-only fallback mirrors matching logic.
-        // (course already added above; college already added above)
-      }
       for (const row of rows) {
-        const college = (row.college ?? row.school)?.trim();
-        if (college) collegeSet.add(college);
-        if (row.degree?.trim()) courseAll.add(row.degree.trim());
         const year = yearOf(row.graduated_on);
         if (year) batchAll.add(year);
         if (row.level?.trim()) levelAll.add(row.level.trim());
@@ -1146,11 +1140,9 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
       batchYears: filters.batchYears,
       colleges: filters.colleges,
     };
-    const courses = sorted(courseAll).filter(
+    const courses = COURSE_OPTIONS.filter(
       (course) => matchingFromDataset(dataset, { ...courseScope, courses: [course] }).length > 0,
     );
-    for (const selected of filters.courses) if (!courses.includes(selected)) courses.push(selected);
-    courses.sort((a, b) => a.localeCompare(b));
 
     // Education: scope = batches + colleges + courses; NOT narrowed by itself.
     const educationScope: BroadcastFilters = {
@@ -1169,7 +1161,7 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
     for (const selected of filters.batchYears) if (!batchYears.includes(selected)) batchYears.push(selected);
 
     return {
-      colleges: sorted(collegeSet),
+      colleges: [...COLLEGE_OPTIONS],
       courses,
       batchYears,
       educationLevels,

@@ -955,9 +955,9 @@ function RegisterPage() {
 
             {form.affiliated === "yes" && (
               <div className="mt-6 rounded-lg border border-border p-5">
-                <Grid>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                   <Field
-                    label="Group / Organization Name"
+                    label="GROUP / ORGANIZATION NAME"
                     value={form.organization.name}
                     onChange={(value) => {
                       updateOrganization("name", value);
@@ -967,12 +967,10 @@ function RegisterPage() {
                     }}
                     required
                   />
-                  <div className="sm:col-span-2">
-                    <OrganizationTypeSelect
-                      value={form.organization.organizationType}
-                      onChange={(value) => updateOrganization("organizationType", value)}
-                    />
-                  </div>
+                  <OrganizationTypeSelect
+                    value={form.organization.organizationType}
+                    onChange={(value) => updateOrganization("organizationType", value)}
+                  />
                   <Field
                     label="Group / Organization Address"
                     value={form.organization.address}
@@ -1000,7 +998,7 @@ function RegisterPage() {
                     value={form.organization.memberSince}
                     onChange={(value) => updateOrganization("memberSince", value)}
                   />
-                </Grid>
+                </div>
               </div>
             )}
           </Section>

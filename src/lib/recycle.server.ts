@@ -4,7 +4,11 @@ import { requireAdmin } from "./admin.server";
 import { getPool } from "./db.server";
 import { manilaClock, manilaDate } from "./manila-time";
 import { fullName } from "./profile-format";
-import { ensureSoftDeleteColumns, purgeExpiredRecycleBin } from "./soft-delete.server";
+import {
+  SOFT_DELETE_TTL_DAYS,
+  ensureSoftDeleteColumns,
+  purgeExpiredRecycleBin,
+} from "./soft-delete.server";
 import type {
   RecycleActionResult,
   RecycleBinResult,
@@ -42,10 +46,12 @@ type AdminDeletedRow = RowDataPacket & {
 function stampOf(value: Date | string | null) {
   const date = value instanceof Date ? value : value ? new Date(value) : null;
   const valid = date && !Number.isNaN(date.getTime());
+  const elapsedDays = valid && date ? Math.max(0, (Date.now() - date.getTime()) / 86_400_000) : 0;
   return {
     deletedAt: valid && date ? manilaDate(date) : "-",
     stamp: valid && date ? date.toISOString() : "",
     clock: valid && date ? manilaClock(date) : "",
+    remainingDays: valid ? Math.max(0, SOFT_DELETE_TTL_DAYS - Math.floor(elapsedDays)) : 0,
   };
 }
 
@@ -96,6 +102,7 @@ export async function listRecycleBin(): Promise<RecycleBinResult> {
           detail: `${row.course?.trim() || "Course not provided"}${row.batch_year ? ` · Batch ${row.batch_year}` : ""}`,
           deletedAt: s.deletedAt,
           stamp: s.stamp,
+          remainingDays: s.remainingDays,
         };
       }),
       ...postRows.map((row) => {
@@ -114,6 +121,7 @@ export async function listRecycleBin(): Promise<RecycleBinResult> {
           detail: `${label}${row.company?.trim() ? ` · ${row.company.trim()}` : ""}`,
           deletedAt: s.deletedAt,
           stamp: s.stamp,
+          remainingDays: s.remainingDays,
         };
       }),
       ...adminRows.map((row) => {
@@ -132,6 +140,7 @@ export async function listRecycleBin(): Promise<RecycleBinResult> {
           detail: `${role} · ${row.email}`,
           deletedAt: s.deletedAt,
           stamp: s.stamp,
+          remainingDays: s.remainingDays,
         };
       }),
     ].sort((a, b) => b.stamp.localeCompare(a.stamp));

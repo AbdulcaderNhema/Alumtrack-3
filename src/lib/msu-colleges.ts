@@ -96,15 +96,29 @@ export const COURSE_OPTIONS: string[] = Array.from(
   new Set(MSU_COLLEGES.flatMap((item) => item.courses)),
 );
 
+/** Legacy shorthand / misspellings found in older alumni records. */
+const COLLEGE_ALIASES: Record<string, string> = {
+  "college of information computing science": "cics",
+  "college of information computing sciences": "cics",
+  "college of information and computing science": "cics",
+  "college of information and computing sciences": "cics",
+  "college of information technology": "cics",
+  kfass: "kfciaas",
+  kfcias: "kfciaas",
+  kfciaas: "kfciaas",
+  "king faisal center for islamic arabic and asian studies": "kfciaas",
+};
+
 export function resolveCollege(value: string): MSUCollege | undefined {
   const target = normalizeText(value);
   if (!target) return undefined;
+  const canonicalTarget = normalizeText(COLLEGE_ALIASES[target] ?? target);
   return MSU_COLLEGES.find(
     (item) =>
-      normalizeText(item.name) === target ||
-      normalizeText(item.label) === target ||
-      item.code.toLowerCase() === target ||
-      normalizeText(item.code) === target,
+      normalizeText(item.name) === canonicalTarget ||
+      normalizeText(item.label) === canonicalTarget ||
+      item.code.toLowerCase() === canonicalTarget ||
+      normalizeText(item.code) === canonicalTarget,
   );
 }
 
@@ -118,29 +132,52 @@ export function coursesForCollege(value: string): string[] {
 }
 
 export function collegeForCourse(value: string): string | undefined {
-  const target = normalizeText(value);
+  const target = canonicalCourse(value);
   if (!target) return undefined;
   return MSU_COLLEGES.find((item) =>
-    item.courses.some((course) => normalizeText(course) === target),
+    item.courses.some((course) => sameCourse(course, target)),
   )?.label;
 }
+
+/** Legacy course shorthand / misspellings mapped to official course labels. */
+const COURSE_ALIASES: Record<string, string> = {
+  bsit: "BS Information Technology",
+  "bs information tech": "BS Information Technology",
+  "bs information technology": "BS Information Technology",
+  bsis: "BS Information Systems",
+  "bs information system": "BS Information Systems",
+  "bs information systems": "BS Information Systems",
+  bscs: "BS Computer Science",
+  "bs computer science": "BS Computer Science",
+  bsba: "BS Business Administration (BSBA)",
+  "bs business administration": "BS Business Administration (BSBA)",
+  bsed: "Bachelor of Secondary Education (BSEd)",
+  "bachelor of secondary education": "Bachelor of Secondary Education (BSEd)",
+  beed: "Bachelor of Elementary Education (BEEd)",
+  "bachelor of elementary education": "Bachelor of Elementary Education (BEEd)",
+  beced: "Bachelor of Early Childhood Education (BECEd)",
+  "bachelor of early childhood education": "Bachelor of Early Childhood Education (BECEd)",
+  btled: "Bachelor of Technology and Livelihood Education (BTLEd)",
+  btvted: "Bachelor of Technical-Vocational Teacher Education (BTVTEd)",
+};
 
 /** Canonical course label, or the trimmed legacy value if unmatched. */
 export function canonicalCourse(value: string): string {
   const target = normalizeText(value);
   if (!target) return "";
-  const match = COURSE_OPTIONS.find((course) => normalizeText(course) === target);
+  const aliased = COURSE_ALIASES[target] ?? target;
+  const match = COURSE_OPTIONS.find((course) => normalizeText(course) === normalizeText(aliased));
   return match ?? value.trim();
 }
 
 export function sameCollege(a: string, b: string): boolean {
   if (!a || !b) return false;
-  const left = resolveCollege(a)?.name ?? a;
-  const right = resolveCollege(b)?.name ?? b;
+  const left = resolveCollege(a)?.label ?? canonicalCollege(a);
+  const right = resolveCollege(b)?.label ?? canonicalCollege(b);
   return normalizeText(left) === normalizeText(right);
 }
 
 export function sameCourse(a: string, b: string): boolean {
   if (!a || !b) return false;
-  return normalizeText(a) === normalizeText(b);
+  return normalizeText(canonicalCourse(a)) === normalizeText(canonicalCourse(b));
 }

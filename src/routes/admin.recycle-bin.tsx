@@ -80,9 +80,24 @@ function RecycleBinPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-foreground">{item.title}</p>
                   <p className="truncate text-xs text-muted-foreground">{item.detail}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {item.kind} · deleted {item.deletedAt}
-                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                    <p className="text-[11px] text-muted-foreground">
+                      {item.kind} · deleted {item.deletedAt}
+                    </p>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                        item.remainingDays <= 2
+                          ? item.remainingDays === 0
+                            ? "border-red-200 bg-red-50 text-red-700"
+                            : "border-amber-200 bg-amber-50 text-amber-800"
+                          : "border-border bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {item.remainingDays === 0
+                        ? "Expires today"
+                        : `${item.remainingDays} day${item.remainingDays === 1 ? "" : "s"} left before permanent deletion`}
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"

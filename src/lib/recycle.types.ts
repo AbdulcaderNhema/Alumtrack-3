@@ -9,6 +9,8 @@ export type RecycleItem = {
   detail: string;
   deletedAt: string;
   stamp: string;
+  /** Days remaining before automatic permanent deletion (7-day retention). */
+  remainingDays: number;
 };
 
 export type RecycleBinData = {

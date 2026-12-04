@@ -1,7 +1,15 @@
 import { useMemo } from "react";
 
 import { MultiFilterSelect } from "@/components/multi-filter-select";
-import { COLLEGE_OPTIONS, COURSE_OPTIONS, coursesForCollege } from "@/lib/msu-colleges";
+import {
+  COLLEGE_OPTIONS,
+  COURSE_OPTIONS,
+  canonicalCollege,
+  canonicalCourse,
+  coursesForCollege,
+  resolveCollege,
+  sameCourse,
+} from "@/lib/msu-colleges";
 
 /** Bidirectional cascading multi-select for colleges and courses. */
 export function MultiCollegeCourseSelect({
@@ -29,24 +37,24 @@ export function MultiCollegeCourseSelect({
     for (const college of colleges) {
       for (const course of coursesForCollege(college)) allowed.add(course);
     }
-    // Keep any already-selected value reachable even if it came from a legacy
-    // college label that is not in the canonical dataset.
-    for (const course of courses) allowed.add(course);
-    return [...allowed];
-  }, [colleges, courses]);
+    return COURSE_OPTIONS.filter((course) => allowed.has(course) || [...allowed].some((item) => sameCourse(item, course)));
+  }, [colleges]);
 
   const handleColleges = (next: string[]) => {
-    onCollegesChange(next);
+    const canonicalNext = next.map(canonicalCollege);
+    onCollegesChange(canonicalNext);
     const allowed = new Set<string>();
-    if (next.length === 0) {
+    if (canonicalNext.length === 0) {
       COURSE_OPTIONS.forEach((course) => allowed.add(course));
     } else {
-      next.forEach((college) =>
+      canonicalNext.forEach((college) =>
         coursesForCollege(college).forEach((course) => allowed.add(course)),
       );
     }
-    const stillValid = courses.filter((course) => allowed.has(course));
-    if (stillValid.length !== courses.length) onCoursesChange(stillValid);
+    const stillValid = courses.filter((course) =>
+      [...allowed].some((allowedCourse) => sameCourse(allowedCourse, course)),
+    );
+    if (stillValid.length !== courses.length) onCoursesChange(stillValid.map(canonicalCourse));
   };
 
   const controls = (
@@ -54,7 +62,7 @@ export function MultiCollegeCourseSelect({
       <MultiFilterSelect
         placeholder="All colleges"
         options={[...COLLEGE_OPTIONS]}
-        value={colleges}
+        value={colleges.map((college) => resolveCollege(college)?.label ?? "").filter(Boolean)}
         onChange={handleColleges}
         allLabel="All colleges"
         compact={compact}
@@ -62,8 +70,8 @@ export function MultiCollegeCourseSelect({
       <MultiFilterSelect
         placeholder="All courses"
         options={courseOptions}
-        value={courses}
-        onChange={onCoursesChange}
+        value={courses.map(canonicalCourse).filter((course) => COURSE_OPTIONS.includes(course))}
+        onChange={(next) => onCoursesChange(next.map(canonicalCourse))}
         allLabel="All courses"
         compact={compact}
       />

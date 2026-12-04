@@ -86,22 +86,22 @@ function OrganizationFormModal({
 
   return (
     <Modal title={form.id ? "Edit organization" : "Add organization"} onClose={onClose}>
-      <form className="space-y-4" onSubmit={handleSubmit}>
-        <LabeledInput
-          label="Group / Organization Name"
-          value={form.name}
-          onChange={(value) => {
-            setForm((current) => ({
-              ...current,
-              name: value,
-              organizationType: isReligiousOrganizationName(value)
-                ? "Non-secular"
-                : current.organizationType,
-            }));
-          }}
-          required
-        />
-        <div className="md:col-span-2">
+      <form className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start" onSubmit={handleSubmit}>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start md:col-span-2">
+          <LabeledInput
+            label="GROUP / ORGANIZATION NAME"
+            value={form.name}
+            onChange={(value) => {
+              setForm((current) => ({
+                ...current,
+                name: value,
+                organizationType: isReligiousOrganizationName(value)
+                  ? "Non-secular"
+                  : current.organizationType,
+              }));
+            }}
+            required
+          />
           <OrganizationTypeSelect
             value={form.organizationType}
             onChange={(value) => set("organizationType", value)}
@@ -134,9 +134,11 @@ function OrganizationFormModal({
           value={form.memberSince}
           onChange={(value) => set("memberSince", value)}
         />
-        <PrimaryButton type="submit" disabled={saving}>
-          {saving ? "Saving…" : form.id ? "Save changes" : "Add organization"}
-        </PrimaryButton>
+        <div className="md:col-span-2">
+          <PrimaryButton type="submit" disabled={saving}>
+            {saving ? "Saving…" : form.id ? "Save changes" : "Add organization"}
+          </PrimaryButton>
+        </div>
       </form>
     </Modal>
   );

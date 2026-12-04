@@ -256,7 +256,7 @@ export function OarccBroadcastComposer({
             <MultiFilterSelect
               placeholder="All Colleges"
               allLabel="All Colleges"
-              options={[...COLLEGE_OPTIONS, ...serverColleges]}
+              options={[...COLLEGE_OPTIONS]}
               value={filters.colleges}
               onChange={onCollegesChange}
               compact

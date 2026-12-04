@@ -3,7 +3,7 @@ export type OrganizationType = (typeof ORGANIZATION_TYPES)[number];
 
 export const ORGANIZATION_TYPE_OPTIONS = [
   { value: "Secular", label: "Secular (Civic, Academic, Professional)" },
-  { value: "Non-secular", label: "Non-secular (Faith-based / Religious)" },
+  { value: "Non-secular", label: "Non-secular (Faith-based, Religious)" },
 ] as const;
 
 export const ORGANIZATION_TYPE_HELP =

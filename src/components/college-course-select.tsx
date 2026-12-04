@@ -5,10 +5,13 @@ import { Check, ChevronDown, Search } from "lucide-react";
 import {
   COLLEGE_OPTIONS,
   COURSE_OPTIONS,
+  canonicalCollege,
+  canonicalCourse,
   collegeForCourse,
   coursesForCollege,
   normalizeText,
   resolveCollege,
+  sameCourse,
 } from "@/lib/msu-colleges";
 
 type SelectOption = { value: string; label: string; searchText: string };
@@ -304,7 +307,7 @@ export function CollegeOnlySelect({
     <SearchableSelect
       label={label}
       options={collegeOptions}
-      value={value}
+      value={resolveCollege(value)?.label ?? ""}
       onChange={onChange}
       placeholder={placeholder}
       allowEmpty={false}
@@ -366,11 +369,12 @@ export function CollegeCourseSelect({
   }, [college]);
 
   const handleCollege = (nextCollege: string) => {
-    const courses = nextCollege ? coursesForCollege(nextCollege) : COURSE_OPTIONS;
-    const courseStillValid = courses.some((item) => normalizeText(item) === normalizeText(course));
+    const canonicalNextCollege = canonicalCollege(nextCollege);
+    const courses = canonicalNextCollege ? coursesForCollege(canonicalNextCollege) : COURSE_OPTIONS;
+    const courseStillValid = courses.some((item) => sameCourse(item, course));
     onChange({
-      college: nextCollege,
-      course: courseStillValid ? course : allowEmpty ? "" : (courses[0] ?? ""),
+      college: canonicalNextCollege,
+      course: courseStillValid ? canonicalCourse(course) : allowEmpty ? "" : (courses[0] ?? ""),
     });
   };
 
@@ -379,7 +383,8 @@ export function CollegeCourseSelect({
       onChange({ college, course: "" });
       return;
     }
-    onChange({ college: collegeForCourse(nextCourse) ?? college, course: nextCourse });
+    const canonicalNextCourse = canonicalCourse(nextCourse);
+    onChange({ college: collegeForCourse(canonicalNextCourse) ?? college, course: canonicalNextCourse });
   };
 
   return (
@@ -393,7 +398,7 @@ export function CollegeCourseSelect({
       <SearchableSelect
         label={collegeLabel}
         options={collegeOptions}
-        value={college}
+        value={resolveCollege(college)?.label ?? ""}
         onChange={handleCollege}
         placeholder={allowEmpty ? "All colleges" : (collegePlaceholder ?? "Search college…")}
         allowEmpty={allowEmpty}
@@ -405,7 +410,7 @@ export function CollegeCourseSelect({
       <SearchableSelect
         label={courseLabel}
         options={courseOptions}
-        value={course}
+        value={COURSE_OPTIONS.includes(canonicalCourse(course)) ? canonicalCourse(course) : ""}
         onChange={handleCourse}
         placeholder={allowEmpty ? "All courses" : (coursePlaceholder ?? "Search degree / course…")}
         allowEmpty={allowEmpty}
