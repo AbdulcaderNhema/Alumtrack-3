@@ -18,6 +18,8 @@ type ChatMessageItemProps = {
   onImageLoad?: () => void;
   /** Request editing this message in the parent's bottom composer bar. */
   onStartEdit?: (message: ChatMessage) => void;
+  /** Open the clickable recipient list for a sent broadcast. */
+  onOpenRecipients?: (message: ChatMessage) => void;
 };
 
 const themeStyles = {
@@ -171,6 +173,7 @@ export function ChatMessageItem({
   onDelete,
   onImageLoad,
   onStartEdit,
+  onOpenRecipients,
 }: ChatMessageItemProps) {
   const styles = themeStyles[theme];
   const [menuOpen, setMenuOpen] = useState(false);
@@ -244,6 +247,7 @@ export function ChatMessageItem({
 
   const hasEdits = message.isEdited && !message.isDeleted;
   const hasHistory = hasEdits && message.editHistory.length > 0;
+  const recipientCount = (message as ChatMessage & { recipientCount?: number }).recipientCount ?? null;
   const images = message.attachments.filter((attachment) => attachment.type === "image");
   const documents = message.attachments.filter((attachment) => attachment.type === "file");
 
@@ -328,6 +332,15 @@ export function ChatMessageItem({
                     </button>
                   ))}
                 </div>
+              )}
+              {message.isAnnouncement && recipientCount !== null && (
+                <button
+                  type="button"
+                  onClick={() => onOpenRecipients?.(message)}
+                  className="mt-2 inline-flex h-8 items-center rounded-xl border border-[#7a1c24]/15 bg-white/65 px-2.5 text-[10px] font-semibold text-[#5A0012] backdrop-blur-sm hover:border-brand"
+                >
+                  {recipientCount.toLocaleString()} recipient{recipientCount === 1 ? "" : "s"}
+                </button>
               )}
               {documents.length > 0 && (
                 <div className="mt-2 space-y-1.5">

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Loader2, Megaphone, Send, X } from "lucide-react";
 
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
+import { ChatMessageItem } from "@/components/chat-message-item";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { COLLEGE_OPTIONS, COURSE_OPTIONS } from "@/lib/msu-colleges";
 import { EDUCATION_LEVELS } from "@/lib/registration.types";
@@ -31,11 +32,19 @@ export function OarccBroadcastComposer({
   onSent,
   editingBroadcast,
   onCancelEdit,
+  items,
+  onDelete,
+  onStartEdit,
+  onOpenRecipients,
 }: {
   onClose: () => void;
   onSent: () => void | Promise<void>;
   editingBroadcast: BroadcastHistoryItem | null;
   onCancelEdit: () => void;
+  items: BroadcastHistoryItem[];
+  onDelete: (messageId: number) => Promise<boolean>;
+  onStartEdit: (message: BroadcastHistoryItem) => void;
+  onOpenRecipients: (message: BroadcastHistoryItem) => void | Promise<void>;
 }) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<PendingAttachment[]>([]);
@@ -167,7 +176,7 @@ export function OarccBroadcastComposer({
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-foreground">
-                {isEditing ? "Edit Broadcast" : "New Broadcast / Announcement"}
+                {isEditing ? "Edit Broadcast" : "OARCC Announcements"}
               </p>
               <p className="text-[11px] text-muted-foreground">Send a Messenger-style announcement to matching alumni.</p>
             </div>
@@ -178,7 +187,7 @@ export function OarccBroadcastComposer({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
+      <div className="shrink-0 border-b border-border bg-card px-4 py-3 sm:px-6">
         <div className="rounded-xl border border-border bg-card p-2">
           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">AUDIENCE FILTERS</p>
           {/* Single-row (1-line) compact filter bar: 4 multi-select dropdowns. */}
@@ -234,6 +243,30 @@ export function OarccBroadcastComposer({
             </p>
           </div>
         </div>
+      </div>
+
+      {/* Scrollable Broadcast History feed. */}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
+        {items.length === 0 ? (
+          <p className="py-10 text-center text-xs text-muted-foreground">No broadcasts sent yet.</p>
+        ) : (
+          items.map((item) => (
+            <div key={item.broadcastId ?? item.id} className="space-y-1">
+              <ChatMessageItem
+                message={item}
+                own
+                theme="admin"
+                large
+                onStartEdit={(message) => onStartEdit(message as BroadcastHistoryItem)}
+                onDelete={onDelete}
+                onOpenRecipients={(message) => void onOpenRecipients(message as BroadcastHistoryItem)}
+              />
+              <p className="px-2 text-[10px] text-muted-foreground">
+                {item.broadcastFilterSummary ? item.broadcastFilterSummary : null}
+              </p>
+            </div>
+          ))
+        )}
       </div>
 
       {error && (

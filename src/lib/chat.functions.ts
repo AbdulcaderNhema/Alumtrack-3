@@ -8,6 +8,9 @@ import {
   getAdminChatThread,
   getAdminChatUnreadCount,
   getAlumniChatThread,
+  getBroadcastRecipients,
+  openAdminAlumniChat,
+  searchVerifiedAlumni,
   getAlumniChatUnreadCount,
   getBroadcastAudience,
   getBroadcastAudienceOptions as getBroadcastAudienceOptionsServer,
@@ -130,3 +133,15 @@ export const editOarccBroadcastAnnouncement = createServerFn({ method: "POST" })
 export const deleteOarccBroadcastAnnouncement = createServerFn({ method: "POST" })
   .validator(z.object({ broadcastId: z.string().min(1) }))
   .handler(async ({ data }) => deleteOarccBroadcast(data.broadcastId));
+
+export const getOarccBroadcastRecipients = createServerFn({ method: "POST" })
+  .validator(z.object({ broadcastId: z.string().min(1) }))
+  .handler(async ({ data }) => getBroadcastRecipients(data.broadcastId));
+
+export const searchVerifiedAlumniConversations = createServerFn({ method: "POST" })
+  .validator(z.object({ query: z.string().max(200).optional().default("") }))
+  .handler(async ({ data }) => searchVerifiedAlumni(data.query));
+
+export const openAdminAlumniConversation = createServerFn({ method: "POST" })
+  .validator(z.object({ alumniUserId: z.number().int().positive() }))
+  .handler(async ({ data }) => openAdminAlumniChat(data.alumniUserId));

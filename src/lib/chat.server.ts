@@ -17,6 +17,7 @@ import type {
   BroadcastAudienceOptions,
   BroadcastFilters,
   BroadcastHistoryItem,
+  BroadcastRecipient,
   ChatActionResult,
   ChatAttachment,
   ChatEditVersion,
@@ -25,6 +26,9 @@ import type {
   ChatMode,
   ChatSender,
   ChatStatus,
+  OpenAdminAlumniChatResult,
+  VerifiedAlumniSearch,
+  VerifiedAlumniSearchResult,
 } from "./chat.types";
 
 const BOT_NAME = "OARCC Virtual Assistant";
@@ -1325,5 +1329,209 @@ export async function deleteOarccBroadcast(broadcastId: string): Promise<ChatAct
   } catch (error) {
     console.error("[chat] Broadcast delete failed:", error);
     return { ok: false, message: "The announcement could not be deleted." };
+  }
+}
+
+function batchLabel(value: number | string | Date | null): string {
+  if (value === null || value === undefined || value === "") return "-";
+  if (value instanceof Date) {
+    const year = value.getUTCFullYear();
+    return Number.isNaN(year) ? "-" : String(year);
+  }
+  const trimmed = String(value).trim();
+  if (/^\d{4}$/.test(trimmed)) return trimmed;
+  const parsed = Number(trimmed);
+  if (Number.isFinite(parsed) && parsed > 0) return String(Math.round(parsed));
+  const year = new Date(trimmed).getUTCFullYear();
+  return Number.isNaN(year) ? trimmed || "-" : String(year);
+}
+
+type AlumniSearchRow = RowDataPacket & {
+  id: number;
+  full_name: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  email: string;
+  contact_email: string | null;
+  course: string | null;
+  batch_year: number | string | null;
+  college: string | null;
+  has_avatar: number | boolean;
+  avatar_updated_at: Date | string | null;
+  batch_grad_year: number | string | null;
+  edu_degree: string | null;
+};
+
+export async function searchVerifiedAlumni(queryInput: string): Promise<VerifiedAlumniSearch> {
+  const access = await requireAdmin("standard");
+  if (!access.ok) return { alumni: [], totalVerifiedAlumni: 0 };
+  const query = (queryInput ?? "").trim();
+  try {
+    await ensureChatTables();
+    await ensureAvatarSchema();
+    const pool = getPool();
+    const [[totalRow]] = await pool.query<Array<RowDataPacket & { total: number }>>(
+      `SELECT COUNT(*) AS total
+         FROM users u
+         JOIN alumni_profiles p ON p.user_id = u.id
+        WHERE u.role = 'alumni'
+          AND COALESCE(u.is_active, 1) = 1
+          AND COALESCE(u.is_deleted, 0) = 0
+          AND COALESCE(p.is_deleted, 0) = 0
+          AND p.verification_status = 'verified'`,
+    );
+    const totalVerifiedAlumni = Number(totalRow?.total ?? 0);
+
+    if (query.length === 0) {
+      return { alumni: [], totalVerifiedAlumni };
+    }
+
+    const like = `%${query.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+    const [rows] = await pool.query<AlumniSearchRow[]>(
+      `SELECT u.id, u.full_name, u.email,
+              p.first_name, p.last_name, p.contact_email,
+              p.course, p.batch_year, p.college,
+              (p.avatar_data IS NOT NULL) AS has_avatar, p.avatar_updated_at,
+              (SELECT YEAR(e.graduated_on)
+                 FROM alumni_education e
+                WHERE e.user_id = u.id AND e.level = 'Baccalaureate Degree' AND e.graduated_on IS NOT NULL
+                ORDER BY e.graduated_on DESC LIMIT 1) AS batch_grad_year,
+              (SELECT e.degree FROM alumni_education e WHERE e.user_id = u.id ORDER BY e.id DESC LIMIT 1) AS edu_degree
+         FROM users u
+         JOIN alumni_profiles p ON p.user_id = u.id
+        WHERE u.role = 'alumni'
+          AND COALESCE(u.is_active, 1) = 1
+          AND COALESCE(u.is_deleted, 0) = 0
+          AND COALESCE(p.is_deleted, 0) = 0
+          AND p.verification_status = 'verified'
+          AND (
+                u.full_name LIKE ?
+             OR p.first_name LIKE ?
+             OR p.last_name LIKE ?
+             OR CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name) LIKE ?
+             OR u.email LIKE ?
+             OR p.contact_email LIKE ?
+             OR p.course LIKE ?
+             OR p.college LIKE ?
+             OR CAST(p.batch_year AS CHAR) LIKE ?
+             OR EXISTS (
+                  SELECT 1 FROM alumni_education e
+                   WHERE e.user_id = u.id
+                     AND (
+                          e.school_id_no LIKE ?
+                       OR e.degree LIKE ?
+                       OR e.major LIKE ?
+                       OR e.college LIKE ?
+                       OR e.school LIKE ?
+                       OR e.level LIKE ?
+                       OR CAST(YEAR(e.graduated_on) AS CHAR) LIKE ?
+                     )
+                )
+          )
+        ORDER BY COALESCE(u.full_name, p.last_name, p.first_name) ASC
+        LIMIT 50`,
+      [like, like, like, like, like, like, like, like, like, like, like, like, like, like, like],
+    );
+
+    const alumni: VerifiedAlumniSearchResult[] = rows.map((row) => {
+      const name =
+        row.full_name?.trim() ||
+        [row.first_name, row.last_name].filter(Boolean).join(" ").trim() ||
+        row.email;
+      return {
+        alumniUserId: Number(row.id),
+        name,
+        avatarUrl: avatarUrlForUser(Number(row.id), row.has_avatar, row.avatar_updated_at),
+        course: row.course?.trim() || row.edu_degree?.trim() || "Course not provided",
+        batch: batchLabel(row.batch_year ?? row.batch_grad_year),
+        email: row.email,
+      };
+    });
+    return { alumni, totalVerifiedAlumni };
+  } catch (error) {
+    console.error("[chat] Verified alumni search failed:", error);
+    return { alumni: [], totalVerifiedAlumni: 0 };
+  }
+}
+
+export async function openAdminAlumniChat(alumniUserId: number): Promise<OpenAdminAlumniChatResult> {
+  const access = await requireAdmin("standard");
+  if (!access.ok) return { ok: false, message: access.message };
+  if (!Number.isInteger(alumniUserId) || alumniUserId <= 0) return { ok: false, message: "Invalid alumnus." };
+  try {
+    await ensureChatTables();
+    const pool = getPool();
+    const [users] = await pool.query<Array<RowDataPacket & { id: number }>>(
+      `SELECT u.id
+         FROM users u
+         JOIN alumni_profiles p ON p.user_id = u.id
+        WHERE u.id = ?
+          AND u.role = 'alumni'
+          AND COALESCE(u.is_active, 1) = 1
+          AND COALESCE(u.is_deleted, 0) = 0
+          AND COALESCE(p.is_deleted, 0) = 0
+          AND p.verification_status = 'verified'
+        LIMIT 1`,
+      [alumniUserId],
+    );
+    if (!users[0]) return { ok: false, message: "That alumnus is not a verified active account." };
+    const session = await getOrCreateOpenSession(alumniUserId);
+    await pool.execute(
+      `UPDATE chat_sessions SET mode = 'agent', status = 'open', updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [session.id],
+    );
+    return { ok: true, message: "Conversation opened.", sessionId: Number(session.id) };
+  } catch (error) {
+    console.error("[chat] Open alumni chat failed:", error);
+    return { ok: false, message: "Could not open that conversation." };
+  }
+}
+
+export async function getBroadcastRecipients(broadcastId: string): Promise<BroadcastRecipient[]> {
+  const access = await requireAdmin("standard");
+  if (!access.ok || !broadcastId) return [];
+  try {
+    await ensureChatTables();
+    await ensureAvatarSchema();
+    const [rows] = await getPool().query<Array<RowDataPacket & {
+      alumni_user_id: number;
+      name: string | null;
+      first_name: string | null;
+      last_name: string | null;
+      email: string;
+      course: string | null;
+      batch_year: number | string | null;
+      has_avatar: number | boolean;
+      avatar_updated_at: Date | string | null;
+      batch_grad_year: number | string | null;
+      edu_degree: string | null;
+    }>>(
+      `SELECT DISTINCT s.alumni_user_id, u.full_name AS name, u.email,
+              p.first_name, p.last_name, p.course, p.batch_year,
+              (p.avatar_data IS NOT NULL) AS has_avatar, p.avatar_updated_at,
+              (SELECT YEAR(e.graduated_on)
+                 FROM alumni_education e
+                WHERE e.user_id = s.alumni_user_id AND e.level = 'Baccalaureate Degree' AND e.graduated_on IS NOT NULL
+                ORDER BY e.graduated_on DESC LIMIT 1) AS batch_grad_year,
+              (SELECT e.degree FROM alumni_education e WHERE e.user_id = s.alumni_user_id ORDER BY e.id DESC LIMIT 1) AS edu_degree
+         FROM chat_messages m
+         JOIN chat_sessions s ON s.id = m.session_id
+         JOIN users u ON u.id = s.alumni_user_id
+         LEFT JOIN alumni_profiles p ON p.user_id = s.alumni_user_id
+        WHERE m.broadcast_id = ? AND m.is_announcement = 1 AND m.is_deleted = 0
+        ORDER BY name ASC, s.alumni_user_id ASC`,
+      [broadcastId],
+    );
+    return rows.map((row) => ({
+      alumniUserId: Number(row.alumni_user_id),
+      name: row.name?.trim() || [row.first_name, row.last_name].filter(Boolean).join(" ").trim() || row.email,
+      avatarUrl: avatarUrlForUser(Number(row.alumni_user_id), row.has_avatar, row.avatar_updated_at),
+      course: row.course?.trim() || row.edu_degree?.trim() || "Course not provided",
+      batch: batchLabel(row.batch_year ?? row.batch_grad_year),
+      email: row.email,
+    }));
+  } catch (error) {
+    console.error("[chat] Broadcast recipients failed:", error);
+    return [];
   }
 }

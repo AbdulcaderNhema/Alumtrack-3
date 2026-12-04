@@ -57,6 +57,32 @@ export type BroadcastAudience = {
 
 export type BroadcastHistoryItem = ChatMessage & { recipientCount: number };
 
+export type BroadcastRecipient = {
+  alumniUserId: number;
+  name: string;
+  avatarUrl: string | null;
+  course: string;
+  batch: string;
+  email: string;
+};
+
+export type VerifiedAlumniSearchResult = {
+  alumniUserId: number;
+  name: string;
+  avatarUrl: string | null;
+  course: string;
+  batch: string;
+  email: string;
+};
+
+export type VerifiedAlumniSearch = {
+  alumni: VerifiedAlumniSearchResult[];
+  totalVerifiedAlumni: number;
+};
+
+export type OpenAdminAlumniChatResult =
+  { ok: true; message: string; sessionId: number } | { ok: false; message: string };
+
 export type AlumniChatSession = {
   id: number;
   mode: ChatMode;

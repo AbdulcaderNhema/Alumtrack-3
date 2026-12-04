@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Bot, Loader2, Megaphone, MessageCircle, Send, X } from "lucide-react";
+import { ArrowLeft, Bot, Loader2, Megaphone, MessageCircle, Search, Send, X } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
@@ -13,14 +13,19 @@ import {
   getAdminChatConversations,
   getAdminChatMessages,
   getOarccBroadcastHistory,
+  getOarccBroadcastRecipients,
+  openAdminAlumniConversation,
   returnAdminToChatbot,
+  searchVerifiedAlumniConversations,
   sendAdminChat,
 } from "@/lib/chat.functions";
 import type {
   AdminChatConversation,
   BroadcastHistoryItem,
+  BroadcastRecipient,
   ChatMessage,
   ChatMode,
+  VerifiedAlumniSearchResult,
 } from "@/lib/chat.types";
 
 export const Route = createFileRoute("/admin/messages")({
@@ -127,6 +132,14 @@ function AdminMessagesPage() {
   const [broadcastHistoryOpen, setBroadcastHistoryOpen] = useState(false);
   const [broadcasts, setBroadcasts] = useState<BroadcastHistoryItem[]>([]);
   const [editingBroadcast, setEditingBroadcast] = useState<BroadcastHistoryItem | null>(null);
+  const [recipientBroadcast, setRecipientBroadcast] = useState<BroadcastHistoryItem | null>(null);
+  const [recipients, setRecipients] = useState<BroadcastRecipient[]>([]);
+  const [recipientSearch, setRecipientSearch] = useState("");
+  const [recipientLoading, setRecipientLoading] = useState(false);
+  const [alumniSearch, setAlumniSearch] = useState("");
+  const [alumniResults, setAlumniResults] = useState<VerifiedAlumniSearchResult[]>([]);
+  const [totalVerified, setTotalVerified] = useState(0);
+  const [alumniSearchLoading, setAlumniSearchLoading] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
@@ -207,6 +220,53 @@ function AdminMessagesPage() {
     () => conversations.find((item) => item.id === activeId) ?? null,
     [conversations, activeId],
   );
+
+  // Global verified alumni search across users + profiles + education.
+  useEffect(() => {
+    const query = alumniSearch.trim();
+    let active = true;
+    if (query.length === 0) {
+      setAlumniResults([]);
+      return;
+    }
+    setAlumniSearchLoading(true);
+    void searchVerifiedAlumniConversations({ data: { query } })
+      .then((result) => {
+        if (!active) return;
+        setAlumniResults(result.alumni);
+        setTotalVerified(result.totalVerifiedAlumni);
+      })
+      .catch(() => {
+        if (active) setAlumniResults([]);
+      })
+      .finally(() => {
+        if (active) setAlumniSearchLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [alumniSearch]);
+
+  // Fetch total verified count for search placeholder even before typing.
+  useEffect(() => {
+    let active = true;
+    void searchVerifiedAlumniConversations({ data: { query: "" } })
+      .then((result) => {
+        if (active) setTotalVerified(result.totalVerifiedAlumni);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const recipientFiltered = useMemo(() => {
+    const term = recipientSearch.trim().toLowerCase();
+    if (!term) return recipients;
+    return recipients.filter((recipient) =>
+      `${recipient.name} ${recipient.course} ${recipient.batch} ${recipient.email}`.toLowerCase().includes(term),
+    );
+  }, [recipients, recipientSearch]);
 
   const refreshInbox = useCallback(async () => {
     try {
@@ -360,14 +420,14 @@ function AdminMessagesPage() {
 
   const startBroadcast = () => {
     setBroadcastOpen(true);
-    setBroadcastHistoryOpen(false);
+    setBroadcastHistoryOpen(true);
     setMobileThreadOpen(true);
     setEditingBroadcast(null);
   };
 
   const openBroadcastHistory = () => {
     setBroadcastHistoryOpen(true);
-    setBroadcastOpen(false);
+    setBroadcastOpen(true);
     setMobileThreadOpen(true);
   };
 
@@ -376,6 +436,45 @@ function AdminMessagesPage() {
     setBroadcastOpen(true);
     setBroadcastHistoryOpen(true);
     setMobileThreadOpen(true);
+  };
+
+  const openAlumniConversation = async (alumniUserId: number) => {
+    setRecipientBroadcast(null);
+    setRecipientSearch("");
+    try {
+      const result = await openAdminAlumniConversation({ data: { alumniUserId } });
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      setActiveId(result.sessionId);
+      setBroadcastOpen(false);
+      setBroadcastHistoryOpen(false);
+      setMobileThreadOpen(true);
+      setAlumniSearch("");
+      setAlumniResults([]);
+      await refreshInbox();
+      setActiveId(result.sessionId);
+    } catch {
+      setError("Could not open that conversation.");
+    }
+  };
+
+  const openRecipients = async (message: BroadcastHistoryItem) => {
+    const broadcastId = message.broadcastId;
+    if (!broadcastId) return;
+    setRecipientBroadcast(message);
+    setRecipientSearch("");
+    setRecipients([]);
+    setRecipientLoading(true);
+    try {
+      const items = await getOarccBroadcastRecipients({ data: { broadcastId } });
+      setRecipients(items);
+    } catch {
+      setRecipients([]);
+    } finally {
+      setRecipientLoading(false);
+    }
   };
 
   const deleteBroadcast = async (messageId: number): Promise<boolean> => {
@@ -437,6 +536,68 @@ function AdminMessagesPage() {
               </p>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto pb-16">
+              {/* Global verified alumni search across users + profiles + education. */}
+              <div className="relative border-b border-border px-3 py-2">
+                <div className="flex h-8 items-center gap-2 rounded-xl border border-border bg-background px-2.5">
+                  <Search className="size-3.5 shrink-0 text-muted-foreground" />
+                  <input
+                    value={alumniSearch}
+                    onChange={(event) => setAlumniSearch(event.target.value)}
+                    placeholder={`Search verified alumni (${totalVerified.toLocaleString()})...`}
+                    aria-label="Search verified alumni"
+                    className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+                  />
+                  {alumniSearch && (
+                    <button
+                      type="button"
+                      aria-label="Clear alumni search"
+                      onClick={() => {
+                        setAlumniSearch("");
+                        setAlumniResults([]);
+                      }}
+                      className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+                {alumniSearch.trim().length > 0 && (
+                  <div className="absolute left-3 right-3 top-11 z-20 max-h-64 overflow-y-auto rounded-xl border border-border bg-card shadow-lg">
+                    {alumniSearchLoading ? (
+                      <p className="px-3 py-3 text-center text-xs text-muted-foreground">Searching…</p>
+                    ) : alumniResults.length === 0 ? (
+                      <p className="px-3 py-3 text-center text-xs text-muted-foreground">No verified alumni found.</p>
+                    ) : (
+                      alumniResults.map((result) => (
+                        <button
+                          key={result.alumniUserId}
+                          type="button"
+                          onClick={() => void openAlumniConversation(result.alumniUserId)}
+                          className="flex w-full min-w-0 items-center gap-2 border-b border-border px-3 py-2 text-left last:border-b-0 hover:bg-muted/60"
+                        >
+                          <AvatarImage
+                            userId={result.alumniUserId}
+                            name={result.name}
+                            initials={initials(result.name)}
+                            avatarUrl={result.avatarUrl}
+                            sizeClassName="size-8 ring-1 ring-highlight/60"
+                            textClassName="text-[10px]"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-semibold text-foreground">{result.name}</span>
+                            <span className="block truncate text-[10px] text-muted-foreground">
+                              {result.course} · Batch {result.batch}
+                            </span>
+                          </span>
+                          <span className="shrink-0 rounded-full bg-brand/5 px-2 py-0.5 text-[9px] font-bold text-brand">
+                            Open chat
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={openBroadcastHistory}
@@ -537,25 +698,20 @@ function AdminMessagesPage() {
                 : "hidden lg:flex"
             } min-h-0 min-w-0 flex-col bg-[#FAF6F0]/50`}
           >
-            {broadcastOpen ? (
+            {broadcastOpen || broadcastHistoryOpen ? (
               <OarccBroadcastComposer
                 onClose={() => {
                   setBroadcastOpen(false);
+                  setBroadcastHistoryOpen(false);
                   setEditingBroadcast(null);
                 }}
                 onSent={refreshBroadcasts}
                 editingBroadcast={editingBroadcast}
                 onCancelEdit={() => setEditingBroadcast(null)}
-              />
-            ) : broadcastHistoryOpen ? (
-              <BroadcastHistory
                 items={broadcasts}
-                onClose={() => {
-                  setBroadcastHistoryOpen(false);
-                  setEditingBroadcast(null);
-                }}
-                onStartEdit={startBroadcastEdit}
                 onDelete={deleteBroadcast}
+                onStartEdit={startBroadcastEdit}
+                onOpenRecipients={(message) => void openRecipients(message)}
               />
             ) : activeConversation ? (
               <>
@@ -706,6 +862,96 @@ function AdminMessagesPage() {
               </div>
             )}
           </section>
+        </div>
+      )}
+
+      {recipientBroadcast && (
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setRecipientBroadcast(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Broadcast recipients"
+        >
+          <div
+            className="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-foreground">
+                  {recipientBroadcast.recipientCount.toLocaleString()} recipients
+                </p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {recipientBroadcast.broadcastFilterSummary ?? "OARCC Announcement"}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close recipients"
+                onClick={() => setRecipientBroadcast(null)}
+                className="flex size-8 items-center justify-center rounded-full hover:bg-muted"
+              >
+                <X className="size-4" />
+              </button>
+            </header>
+            <div className="shrink-0 border-b border-border px-4 py-2">
+              <div className="flex h-8 items-center gap-2 rounded-xl border border-border bg-background px-2.5">
+                <Search className="size-3.5 shrink-0 text-muted-foreground" />
+                <input
+                  value={recipientSearch}
+                  onChange={(event) => setRecipientSearch(event.target.value)}
+                  placeholder="Filter recipients..."
+                  aria-label="Filter recipients"
+                  className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+                />
+                {recipientSearch && (
+                  <button
+                    type="button"
+                    aria-label="Clear recipient filter"
+                    onClick={() => setRecipientSearch("")}
+                    className="flex size-5 items-center justify-center rounded-full hover:bg-muted"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {recipientLoading ? (
+                <p className="px-4 py-8 text-center text-xs text-muted-foreground">Loading recipients…</p>
+              ) : recipientFiltered.length === 0 ? (
+                <p className="px-4 py-8 text-center text-xs text-muted-foreground">No matching recipients.</p>
+              ) : (
+                recipientFiltered.map((recipient) => (
+                  <button
+                    key={recipient.alumniUserId}
+                    type="button"
+                    onClick={() => void openAlumniConversation(recipient.alumniUserId)}
+                    className="flex w-full min-w-0 items-center gap-3 border-b border-border px-4 py-2.5 text-left last:border-b-0 hover:bg-muted/60"
+                  >
+                    <AvatarImage
+                      userId={recipient.alumniUserId}
+                      name={recipient.name}
+                      initials={initials(recipient.name)}
+                      avatarUrl={recipient.avatarUrl}
+                      sizeClassName="size-9 ring-1 ring-highlight/60"
+                      textClassName="text-[10px]"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold text-foreground">{recipient.name}</span>
+                      <span className="block truncate text-[10px] text-muted-foreground">
+                        {recipient.course} · Batch {recipient.batch}
+                      </span>
+                    </span>
+                    <span className="shrink-0 rounded-full bg-brand/5 px-2 py-0.5 text-[9px] font-bold text-brand">
+                      Open chat
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
         </div>
       )}
     </AdminShell>
