@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   LayoutGrid,
@@ -50,6 +50,7 @@ type Filters = {
 };
 
 const empty: Filters = { course: [], college: [], batch: [] };
+const SEARCH_PAGE_SIZE = 25;
 
 function SearchPage() {
   const data = Route.useLoaderData();
@@ -57,6 +58,8 @@ function SearchPage() {
   const [filters, setFilters] = useState<Filters>(empty);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [selected, setSelected] = useState<PublicAlumnus | null>(null);
+  const [page, setPage] = useState(1);
+  const searchListRef = useRef<HTMLDivElement>(null);
 
   const alumni = useMemo(() => (data.ok ? data.alumni : []), [data]);
   const signedIn = data.ok && data.signedIn;
@@ -71,7 +74,10 @@ function SearchPage() {
     [alumni],
   );
 
-  const set = (key: keyof Filters, value: string[]) => setFilters((f) => ({ ...f, [key]: value }));
+  const set = (key: keyof Filters, value: string[]) => {
+    setFilters((f) => ({ ...f, [key]: value }));
+    setPage(1);
+  };
 
   const results = useMemo(() => {
     // Text search matches the alumni NAME only: every typed word must appear
@@ -100,6 +106,25 @@ function SearchPage() {
       return true;
     });
   }, [alumni, query, filters]);
+
+  const pageCount = Math.max(1, Math.ceil(results.length / SEARCH_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pagedResults = results.slice(
+    (currentPage - 1) * SEARCH_PAGE_SIZE,
+    currentPage * SEARCH_PAGE_SIZE,
+  );
+  const pageStart = results.length === 0 ? 0 : (currentPage - 1) * SEARCH_PAGE_SIZE + 1;
+  const pageEnd = Math.min(currentPage * SEARCH_PAGE_SIZE, results.length);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, filters.college, filters.course, filters.batch]);
+
+  const changePage = (nextPage: number) => {
+    const boundedPage = Math.min(pageCount, Math.max(1, nextPage));
+    setPage(boundedPage);
+    searchListRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const activeCount = Object.values(filters).reduce((count, values) => count + values.length, 0);
 
@@ -138,12 +163,21 @@ function SearchPage() {
         <Search className="size-4 text-muted-foreground" />
         <input
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(1);
+          }}
           placeholder="Search by name..."
           className="w-full bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
         />
         {query && (
-          <button onClick={() => setQuery("")} aria-label="Clear search">
+          <button
+            onClick={() => {
+              setQuery("");
+              setPage(1);
+            }}
+            aria-label="Clear search"
+          >
             <X className="size-4 text-muted-foreground hover:text-brand" />
           </button>
         )}
@@ -157,7 +191,10 @@ function SearchPage() {
             </p>
             {activeCount > 0 && (
               <button
-                onClick={() => setFilters(empty)}
+                onClick={() => {
+                  setFilters(empty);
+                  setPage(1);
+                }}
                 className="text-xs font-medium text-brand hover:underline"
               >
                 Clear all ({activeCount})
@@ -215,22 +252,66 @@ function SearchPage() {
                 : "No alumni match your search. Try adjusting the filters."}
             </p>
           ) : (
-            <div
-              className={
-                view === "grid"
-                  ? "mt-6 grid max-h-[650px] gap-4 overflow-y-auto pr-2 scroll-smooth sm:grid-cols-2 xl:grid-cols-3"
-                  : "mt-6 max-h-[650px] space-y-3 overflow-y-auto pr-2 scroll-smooth"
-              }
-            >
-              {results.map((a) => (
-                <AlumniCard
-                  key={a.id}
-                  alumnus={a}
-                  signedIn={signedIn}
-                  onOpen={() => setSelected(a)}
-                />
-              ))}
-            </div>
+            <>
+              {/* Mobile: bounded inner scroll + 25-per-page pagination. */}
+              <div className="mt-6 rounded-2xl border border-[#7A1C1C]/12 bg-white/60 p-2.5 md:hidden">
+                <div ref={searchListRef} className="max-h-[65vh] space-y-3 overflow-y-auto overscroll-contain pr-1.5 custom-scrollbar">
+                  {pagedResults.map((a) => (
+                    <AlumniCard
+                      key={`mobile-${a.id}`}
+                      alumnus={a}
+                      signedIn={signedIn}
+                      onOpen={() => setSelected(a)}
+                    />
+                  ))}
+                </div>
+                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#7A1C1C]/12 pt-2.5">
+                  <p className="text-[11px] text-muted-foreground">
+                    Showing {pageStart}–{pageEnd} of {results.length.toLocaleString()}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" onClick={() => changePage(currentPage - 1)} disabled={currentPage <= 1} className="rounded-xl border border-border px-2.5 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
+                      Prev
+                    </button>
+                    <button type="button" onClick={() => changePage(currentPage + 1)} disabled={currentPage >= pageCount} className="rounded-xl border border-border px-2.5 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
+                      Next
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Desktop keeps existing grid/list presentation with 25-per-page. */}
+              <div
+                className={
+                  view === "grid"
+                    ? "mt-6 hidden max-h-[650px] gap-4 overflow-y-auto pr-2 scroll-smooth md:grid md:grid-cols-2 xl:grid-cols-3"
+                    : "mt-6 hidden max-h-[650px] space-y-3 overflow-y-auto pr-2 scroll-smooth md:block"
+                }
+              >
+                {pagedResults.map((a) => (
+                  <AlumniCard
+                    key={`desktop-${a.id}`}
+                    alumnus={a}
+                    signedIn={signedIn}
+                    onOpen={() => setSelected(a)}
+                  />
+                ))}
+              </div>
+              <div className="mt-3 hidden items-center justify-between gap-2 md:flex">
+                <p className="text-xs text-muted-foreground">
+                  Showing {pageStart}–{pageEnd} of {results.length.toLocaleString()}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => changePage(currentPage - 1)} disabled={currentPage <= 1} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50">
+                    Prev
+                  </button>
+                  <span className="text-xs text-muted-foreground">Page {currentPage} of {pageCount}</span>
+                  <button type="button" onClick={() => changePage(currentPage + 1)} disabled={currentPage >= pageCount} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50">
+                    Next
+                  </button>
+                </div>
+              </div>
+            </>
           )}
         </section>
       </div>

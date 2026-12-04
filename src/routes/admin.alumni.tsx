@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
   Search,
@@ -83,6 +83,7 @@ export const Route = createFileRoute("/admin/alumni")({
 });
 
 const idNumber = (a: Alumnus) => `${a.batch}-${30000 + a.id * 137}`;
+const ALUMNI_PAGE_SIZE = 25;
 
 function emptyAddress(): AddressInput {
   return {
@@ -211,6 +212,8 @@ function AdminAlumni() {
   const [batch, setBatch] = useState<string[]>([]);
   const [education, setEducation] = useState<string[]>([]);
   const [employmentStatus, setEmploymentStatus] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const alumniListRef = useRef<HTMLDivElement>(null);
   const [viewing, setViewing] = useState<Alumnus | null>(null);
   const [verificationTarget, setVerificationTarget] = useState<Alumnus | null>(null);
   const [verificationOverrides, setVerificationOverrides] = useState<
@@ -833,6 +836,25 @@ function AdminAlumni() {
     );
   });
 
+  const pageCount = Math.max(1, Math.ceil(rows.length / ALUMNI_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pagedRows = rows.slice(
+    (currentPage - 1) * ALUMNI_PAGE_SIZE,
+    currentPage * ALUMNI_PAGE_SIZE,
+  );
+  const pageStart = rows.length === 0 ? 0 : (currentPage - 1) * ALUMNI_PAGE_SIZE + 1;
+  const pageEnd = Math.min(currentPage * ALUMNI_PAGE_SIZE, rows.length);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, directoryTab, college, course, batch, education, employmentStatus]);
+
+  const changePage = (nextPage: number) => {
+    const boundedPage = Math.min(pageCount, Math.max(1, nextPage));
+    setPage(boundedPage);
+    alumniListRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   // Cascading export filters - independent of the directory search filters above.
   // College/course matching is normalized so legacy values with or without
   // trailing acronyms (e.g. "(CICS)") still match the standardized MSU labels.
@@ -1041,7 +1063,7 @@ function AdminAlumni() {
                 </td>
               </tr>
             )}
-            {rows.map((a) => {
+            {pagedRows.map((a) => {
               const verified = a.verified;
               return (
                 <tr key={a.id} className="align-top">
@@ -1135,14 +1157,29 @@ function AdminAlumni() {
           </tbody>
         </table>
       </div>
+      <div className="mt-3 hidden items-center justify-between gap-2 md:flex">
+        <p className="text-xs text-muted-foreground">
+          Showing {pageStart}–{pageEnd} of {rows.length.toLocaleString()}
+        </p>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => changePage(currentPage - 1)} disabled={currentPage <= 1} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50">
+            Prev
+          </button>
+          <span className="text-xs text-muted-foreground">Page {currentPage} of {pageCount}</span>
+          <button type="button" onClick={() => changePage(currentPage + 1)} disabled={currentPage >= pageCount} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50">
+            Next
+          </button>
+        </div>
+      </div>
 
-      <div className="mt-3 space-y-3 md:hidden">
+      <div className="mt-3 rounded-2xl border border-[#7A1C1C]/12 bg-white/60 p-2.5 md:hidden">
+        <div ref={alumniListRef} className="max-h-[65vh] space-y-3 overflow-y-auto overscroll-contain pr-1.5 custom-scrollbar">
         {rows.length === 0 && (
           <p className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
             No alumni records match your filters yet.
           </p>
         )}
-        {rows.map((a) => {
+        {pagedRows.map((a) => {
           const verified = a.verified;
           return (
             <div key={a.id} className="rounded-lg border border-border bg-card p-4">
@@ -1230,6 +1267,20 @@ function AdminAlumni() {
             </div>
           );
         })}
+        </div>
+        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#7A1C1C]/12 pt-2.5">
+          <p className="text-[11px] text-muted-foreground">
+            Showing {pageStart}–{pageEnd} of {rows.length.toLocaleString()}
+          </p>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => changePage(currentPage - 1)} disabled={currentPage <= 1} className="rounded-xl border border-border px-2.5 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
+              Prev
+            </button>
+            <button type="button" onClick={() => changePage(currentPage + 1)} disabled={currentPage >= pageCount} className="rounded-xl border border-border px-2.5 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
+              Next
+            </button>
+          </div>
+        </div>
       </div>
 
       {exporting && (
