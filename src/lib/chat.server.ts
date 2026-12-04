@@ -954,6 +954,9 @@ type BroadcastUserRow = RowDataPacket & {
   full_name: string | null;
   email: string;
   batch_year: number | string | null;
+  course: string | null;
+  college: string | null;
+  verification_status: string | null;
 };
 
 function yearOf(value: Date | string | null): string | null {
@@ -985,13 +988,17 @@ function matchesAnyBatch(values: string[], selected: string[]): boolean {
 
 async function matchingBroadcastRecipients(filters: BroadcastFilters): Promise<BroadcastUserRow[]> {
   const pool = getPool();
+  // Verified active alumni: users.is_active + not deleted + alumni_profiles.verification_status.
   const [users] = await pool.query<BroadcastUserRow[]>(
-    `SELECT u.id, u.full_name, u.email, p.batch_year
+    `SELECT u.id, u.full_name, u.email, u.is_active,
+            p.batch_year, p.course, p.college, p.verification_status
        FROM users u
-       LEFT JOIN alumni_profiles p ON p.user_id = u.id
+       JOIN alumni_profiles p ON p.user_id = u.id
       WHERE u.role = 'alumni'
+        AND COALESCE(u.is_active, 1) = 1
         AND COALESCE(u.is_deleted, 0) = 0
-        AND u.verification_status = 'verified'`,
+        AND COALESCE(p.is_deleted, 0) = 0
+        AND p.verification_status = 'verified'`,
   );
   if (users.length === 0) return [];
   const ids = users.map((user) => Number(user.id));
@@ -1015,27 +1022,25 @@ async function matchingBroadcastRecipients(filters: BroadcastFilters): Promise<B
     const rows = eduByUser.get(Number(user.id)) ?? [];
     const rowBatches = rows.flatMap((row) => yearOf(row.graduated_on) ? [yearOf(row.graduated_on)!] : []);
     const batchYears = [...profileBatches, ...rowBatches];
+    const batchOk = matchesAnyBatch(batchYears, filters.batchYears);
     const hasEducationFilters =
       filters.colleges.length > 0 ||
       filters.courses.length > 0 ||
       filters.majors.length > 0 ||
       filters.educationLevels.length > 0;
-    const batchOk = matchesAnyBatch(batchYears, filters.batchYears);
-    if (!hasEducationFilters) return batchOk;
-    if (rows.length === 0) return false;
-    // Synthesize a profile-only row so batch/profile checks still work.
+
+    // Profile-only fallback for users without a separate alumni_education row.
     const synthetic: BroadcastEducationRow = {
       user_id: Number(user.id),
       level: null,
-      degree: null,
+      degree: user.course ?? null,
       major: null,
-      college: null,
+      college: user.college ?? null,
       school: null,
       graduated_on: null,
     };
-    return rows.some((row) => educationMatches(row, filters, profileBatches)) ||
-      (rows.length === 0 && educationMatches(synthetic, filters, profileBatches)) ||
-      (filters.batchYears.length > 0 && batchOk && !hasEducationFilters);
+    const candidateRows = rows.length > 0 ? rows : [synthetic];
+    return batchOk && (!hasEducationFilters || candidateRows.some((row) => educationMatches(row, filters, profileBatches)));
   });
 }
 
@@ -1065,12 +1070,11 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
   if (!access.ok) return empty;
   await ensureChatTables();
   const pool = getPool();
-  const [users] = await pool.query<BroadcastUserRow[]>(
-    `SELECT u.id, u.full_name, u.email, p.batch_year
-       FROM users u
-       LEFT JOIN alumni_profiles p ON p.user_id = u.id
-      WHERE u.role = 'alumni' AND COALESCE(u.is_deleted, 0) = 0 AND u.verification_status = 'verified'`,
-  );
+
+  // Total verified active alumni (unfiltered baseline).
+  const totalVerifiedAlumni = (await matchingBroadcastRecipients(emptyBroadcastFilters())).length;
+  // Real matching records for cascading options.
+  const users = await matchingBroadcastRecipients(filters);
   const ids = users.map((user) => Number(user.id));
   const [education] = ids.length > 0
     ? await pool.query<BroadcastEducationRow[]>(
@@ -1087,6 +1091,8 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
   const levelSet = new Set<string>(EDUCATION_LEVELS);
 
   for (const user of users) {
+    if (user.course) courseSet.add(user.course);
+    if (user.college) collegeSet.add(user.college);
     if (user.batch_year) batchSet.add(String(Number(user.batch_year)));
   }
   for (const row of education) {
@@ -1096,18 +1102,17 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
     const year = yearOf(row.graduated_on);
     if (year) batchSet.add(year);
     if (row.level) levelSet.add(row.level);
-    // Cascading: majors strictly by selected college(s) + course(s).
-    const collegeOk = matchesAnyCollege(college ?? "", filters.colleges);
-    const courseOk = matchesAnyCourse(row.degree ?? "", filters.courses);
-    if (row.major && collegeOk && courseOk) majorSet.add(row.major);
+    if (row.major) majorSet.add(row.major);
   }
 
-  // Course options strictly by selected college(s).
+  // Course options strictly by selected college(s) + other cascading filters.
   const courseOptions = filters.colleges.length === 0
     ? [...courseSet]
     : [...new Set(filters.colleges.flatMap((college) => coursesForCollege(college)))];
   // Keep already-selected values reachable.
   for (const course of filters.courses) courseOptions.push(course);
+  // Keep already-selected values reachable.
+  for (const year of filters.batchYears) batchSet.add(year);
 
   return {
     colleges: [...collegeSet].sort(),
@@ -1115,7 +1120,7 @@ export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilter
     majors: [...majorSet].sort(),
     batchYears: [...batchSet].sort((a, b) => Number(b) - Number(a)),
     educationLevels: [...levelSet],
-    totalVerifiedAlumni: users.length,
+    totalVerifiedAlumni,
   };
 }
 

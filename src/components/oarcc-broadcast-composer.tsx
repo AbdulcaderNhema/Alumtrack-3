@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Loader2, Megaphone, Send, X } from "lucide-react";
 
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
@@ -21,16 +21,11 @@ const EMPTY_FILTERS: BroadcastFilters = {
   educationLevels: [],
 };
 
-function targetingLabel(count: number, filters: BroadcastFilters): string {
-  const anyFilter =
-    filters.colleges.length > 0 ||
-    filters.courses.length > 0 ||
-    filters.majors.length > 0 ||
-    filters.batchYears.length > 0 ||
-    filters.educationLevels.length > 0;
-  if (!anyFilter) return `All Verified Alumni (${count.toLocaleString()})`;
-  return `${count.toLocaleString()} matching alumni`;
+function targetingLabel(count: number): string {
+  return `${count.toLocaleString()} alumni`;
 }
+
+const COMPACT_CONTROL = "h-9 text-xs rounded-xl px-3";
 
 export function OarccBroadcastComposer({
   onClose,
@@ -50,6 +45,8 @@ export function OarccBroadcastComposer({
   const [filterSummary, setFilterSummary] = useState("All Verified Alumni (0)");
   const [majors, setMajors] = useState<string[]>([]);
   const [batchYears, setBatchYears] = useState<string[]>([]);
+  const [serverCourses, setServerCourses] = useState<string[]>([...COURSE_OPTIONS]);
+  const [educationLevels, setEducationLevels] = useState<string[]>([...EDUCATION_LEVELS]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
@@ -87,6 +84,8 @@ export function OarccBroadcastComposer({
         if (!active) return;
         setMajors(result.majors);
         setBatchYears(result.batchYears);
+        setServerCourses(result.courses);
+        setEducationLevels(result.educationLevels);
       })
       .catch(() => undefined);
     return () => {
@@ -94,14 +93,7 @@ export function OarccBroadcastComposer({
     };
   }, [filters]);
 
-  const courseOptions = useMemo(() => {
-    const base =
-      filters.colleges.length === 0
-        ? [...COURSE_OPTIONS]
-        : [...new Set(filters.colleges.flatMap((college) => coursesForCollege(college)))];
-    for (const course of filters.courses) base.push(course);
-    return [...new Set(base)].sort();
-  }, [filters.colleges, filters.courses]);
+  const courseOptions = serverCourses;
 
   const onCollegesChange = (next: string[]) => {
     setFilters((prev) => {
@@ -194,15 +186,27 @@ export function OarccBroadcastComposer({
       </header>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
-        <div className="rounded-2xl border border-border bg-card p-3">
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Audience filters</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-2">
+          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Audience filters</p>
+          {/* Compact 2-row bar. Row 1: Batches, Colleges, Courses. */}
+          <div className="grid grid-cols-3 gap-2">
+            <MultiFilterSelect
+              placeholder="All Batches"
+              allLabel="All Batches"
+              options={batchYears}
+              value={filters.batchYears}
+              onChange={(next) => setFilters((prev) => ({ ...prev, batchYears: next }))}
+              compact
+              controlClassName={COMPACT_CONTROL}
+            />
             <MultiFilterSelect
               placeholder="All Colleges"
               allLabel="All Colleges"
               options={[...COLLEGE_OPTIONS]}
               value={filters.colleges}
               onChange={onCollegesChange}
+              compact
+              controlClassName={COMPACT_CONTROL}
             />
             <MultiFilterSelect
               placeholder="All Courses"
@@ -210,33 +214,35 @@ export function OarccBroadcastComposer({
               options={courseOptions}
               value={filters.courses}
               onChange={onCoursesChange}
+              compact
+              controlClassName={COMPACT_CONTROL}
             />
+          </div>
+          {/* Row 2: Majors, Education, compact live target pill. */}
+          <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
             <MultiFilterSelect
               placeholder="All Majors"
               allLabel="All Majors"
               options={majors}
               value={filters.majors}
               onChange={onMajorsChange}
-            />
-            <MultiFilterSelect
-              placeholder="All Batches"
-              allLabel="All Batches"
-              options={batchYears}
-              value={filters.batchYears}
-              onChange={(next) => setFilters((prev) => ({ ...prev, batchYears: next }))}
+              compact
+              controlClassName={COMPACT_CONTROL}
             />
             <MultiFilterSelect
               placeholder="All Education"
               allLabel="All Education"
-              options={[...EDUCATION_LEVELS]}
+              options={educationLevels}
               value={filters.educationLevels}
               onChange={(next) => setFilters((prev) => ({ ...prev, educationLevels: next }))}
+              compact
+              controlClassName={COMPACT_CONTROL}
             />
+            <p className="h-9 shrink-0 rounded-xl bg-[#7A1315]/5 px-3 text-[10px] font-semibold leading-9 text-[#7A1315]">
+              Targeting: {targetingLabel(count)}
+            </p>
           </div>
-          <p className="mt-3 rounded-xl bg-[#7A1315]/5 px-3 py-2 text-[11px] font-semibold text-[#7A1315]">
-            Targeting: {targetingLabel(count, filters)}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">{filterSummary}</p>
+          {filterSummary && <p className="mt-1 truncate text-[10px] text-muted-foreground">{filterSummary}</p>}
         </div>
       </div>
 
