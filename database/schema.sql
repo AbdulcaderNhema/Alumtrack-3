@@ -201,7 +201,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
 CREATE TABLE IF NOT EXISTS chat_sessions (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   alumni_user_id BIGINT UNSIGNED NOT NULL,
-  mode ENUM('bot', 'agent') NOT NULL DEFAULT 'bot',
+  mode ENUM('bot', 'agent', 'agent_active') NOT NULL DEFAULT 'bot',
   status ENUM('open', 'resolved') NOT NULL DEFAULT 'open',
   unread_admin_count INT UNSIGNED NOT NULL DEFAULT 0,
   unread_alumni_count INT UNSIGNED NOT NULL DEFAULT 0,
@@ -225,10 +225,16 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   is_deleted TINYINT(1) NOT NULL DEFAULT 0,
   is_edited TINYINT(1) NOT NULL DEFAULT 0,
   edit_history JSON NULL,
+  attachments_json JSON NULL,
+  is_announcement TINYINT(1) NOT NULL DEFAULT 0,
+  broadcast_id VARCHAR(64) NULL,
+  broadcast_filter_summary VARCHAR(500) NULL,
+  broadcast_filters_json JSON NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_chat_messages_session (session_id, id),
   KEY idx_chat_messages_unread (session_id, sender_type, is_read),
+  KEY idx_chat_messages_broadcast (broadcast_id),
   CONSTRAINT fk_chat_messages_session FOREIGN KEY (session_id)
     REFERENCES chat_sessions (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

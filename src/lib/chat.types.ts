@@ -51,6 +51,8 @@ export type BroadcastAudienceOptions = {
 
 export type BroadcastAudience = {
   count: number;
+  /** Total verified active alumni in the database, unfiltered. */
+  totalVerifiedAlumni: number;
   filterSummary: string;
   label: string;
 };

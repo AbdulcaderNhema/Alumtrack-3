@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 
 import { normalizeText } from "@/lib/msu-colleges";
+import { cn } from "@/lib/utils";
 
 /**
  * Searchable multi-select filter. Users can type to narrow the list and toggle
@@ -18,6 +19,7 @@ export function MultiFilterSelect({
   allLabel,
   compact = false,
   controlClassName,
+  hideSelectedChips = false,
 }: {
   options: string[];
   value: string[];
@@ -28,6 +30,8 @@ export function MultiFilterSelect({
   compact?: boolean;
   /** Overrides trigger height, padding, and text size when a surface needs an exact pill size. */
   controlClassName?: string;
+  /** Hide the removable chip row under the trigger (keeps compact single-line bars). */
+  hideSelectedChips?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -126,9 +130,11 @@ export function MultiFilterSelect({
       aria-expanded={open}
       aria-label={placeholder}
       onClick={toggleOpen}
-      className={`flex w-full items-center justify-between gap-2 rounded-full border border-[#E5DDD3] bg-white/75 shadow-sm backdrop-blur-md transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315] ${
-        controlClassName ?? (compact ? "h-9 px-3 text-xs" : "h-11 px-4 text-sm")
-      } ${value.length > 0 ? "text-[#3D2E2E]" : "text-[#6B5B5B]"}`}
+      className={cn(
+        "flex w-full items-center justify-between gap-2 rounded-full border border-[#E5DDD3] bg-white/75 shadow-sm backdrop-blur-md transition-all hover:border-[#7A1315]/50 focus:border-[#7A1315]",
+        controlClassName ?? (compact ? "h-9 px-3 text-xs" : "h-11 px-4 text-sm"),
+        value.length > 0 ? "text-[#3D2E2E]" : "text-[#6B5B5B]",
+      )}
     >
       <span className="min-w-0 flex-1 truncate text-left">{triggerLabel}</span>
       <span className="flex shrink-0 items-center gap-1">
@@ -161,7 +167,7 @@ export function MultiFilterSelect({
   return (
     <div className="min-w-0 w-full">
       {trigger}
-      {value.length > 1 && (
+      {!hideSelectedChips && value.length > 1 && (
         <div className="mt-1 flex flex-wrap gap-1">
           {value.map((item) => (
             <button

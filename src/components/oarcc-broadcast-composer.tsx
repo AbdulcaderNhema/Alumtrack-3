@@ -3,7 +3,7 @@ import { Loader2, Megaphone, Send, X } from "lucide-react";
 
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
-import { COLLEGE_OPTIONS, COURSE_OPTIONS, coursesForCollege } from "@/lib/msu-colleges";
+import { COLLEGE_OPTIONS, COURSE_OPTIONS } from "@/lib/msu-colleges";
 import { EDUCATION_LEVELS } from "@/lib/registration.types";
 import {
   editOarccBroadcastAnnouncement,
@@ -25,7 +25,7 @@ function targetingLabel(count: number): string {
   return `${count.toLocaleString()} alumni`;
 }
 
-const COMPACT_CONTROL = "h-9 text-xs rounded-xl px-3";
+const COMPACT_CONTROL = "h-8 text-xs px-2.5 rounded-xl";
 
 export function OarccBroadcastComposer({
   onClose,
@@ -42,10 +42,11 @@ export function OarccBroadcastComposer({
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [filters, setFilters] = useState<BroadcastFilters>(EMPTY_FILTERS);
   const [count, setCount] = useState(0);
-  const [filterSummary, setFilterSummary] = useState("All Verified Alumni (0)");
+  const [totalVerified, setTotalVerified] = useState(0);
   const [majors, setMajors] = useState<string[]>([]);
   const [batchYears, setBatchYears] = useState<string[]>([]);
   const [serverCourses, setServerCourses] = useState<string[]>([...COURSE_OPTIONS]);
+  const [serverColleges, setServerColleges] = useState<string[]>([...COLLEGE_OPTIONS]);
   const [educationLevels, setEducationLevels] = useState<string[]>([...EDUCATION_LEVELS]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -59,14 +60,14 @@ export function OarccBroadcastComposer({
     }
   }, [editingBroadcast]);
 
-  // Live matching recipient counter.
+  // Live matching recipient counter + total verified alumni database size.
   useEffect(() => {
     let active = true;
     void getBroadcastAudienceCount({ data: filters })
       .then((result) => {
         if (!active) return;
         setCount(result.count);
-        setFilterSummary(result.filterSummary);
+        if (typeof result.totalVerifiedAlumni === "number") setTotalVerified(result.totalVerifiedAlumni);
       })
       .catch(() => {
         if (active) setCount(0);
@@ -85,7 +86,9 @@ export function OarccBroadcastComposer({
         setMajors(result.majors);
         setBatchYears(result.batchYears);
         setServerCourses(result.courses);
+        setServerColleges(result.colleges);
         setEducationLevels(result.educationLevels);
+        if (typeof result.totalVerifiedAlumni === "number") setTotalVerified(result.totalVerifiedAlumni);
       })
       .catch(() => undefined);
     return () => {
@@ -95,15 +98,10 @@ export function OarccBroadcastComposer({
 
   const courseOptions = serverCourses;
 
+  // Selecting colleges narrows downstream options but never removes sibling
+  // options or prunes other selections; backend cascades real records.
   const onCollegesChange = (next: string[]) => {
-    setFilters((prev) => {
-      const allowed = new Set(next.flatMap((college) => coursesForCollege(college)));
-      return {
-        ...prev,
-        colleges: next,
-        courses: next.length === 0 ? prev.courses : prev.courses.filter((course) => allowed.has(course)),
-      };
-    });
+    setFilters((prev) => ({ ...prev, colleges: next }));
   };
 
   const onCoursesChange = (next: string[]) => {
@@ -187,9 +185,9 @@ export function OarccBroadcastComposer({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
         <div className="rounded-xl border border-border bg-card p-2">
-          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Audience filters</p>
-          {/* Compact 2-row bar. Row 1: Batches, Colleges, Courses. */}
-          <div className="grid grid-cols-3 gap-2">
+          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">AUDIENCE FILTERS</p>
+          {/* Single-row (1-line) compact filter bar: 5 multi-select dropdowns. */}
+          <div className="grid grid-cols-5 gap-2">
             <MultiFilterSelect
               placeholder="All Batches"
               allLabel="All Batches"
@@ -198,15 +196,17 @@ export function OarccBroadcastComposer({
               onChange={(next) => setFilters((prev) => ({ ...prev, batchYears: next }))}
               compact
               controlClassName={COMPACT_CONTROL}
+              hideSelectedChips
             />
             <MultiFilterSelect
               placeholder="All Colleges"
               allLabel="All Colleges"
-              options={[...COLLEGE_OPTIONS]}
+              options={[...COLLEGE_OPTIONS, ...serverColleges]}
               value={filters.colleges}
               onChange={onCollegesChange}
               compact
               controlClassName={COMPACT_CONTROL}
+              hideSelectedChips
             />
             <MultiFilterSelect
               placeholder="All Courses"
@@ -216,10 +216,8 @@ export function OarccBroadcastComposer({
               onChange={onCoursesChange}
               compact
               controlClassName={COMPACT_CONTROL}
+              hideSelectedChips
             />
-          </div>
-          {/* Row 2: Majors, Education, compact live target pill. */}
-          <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
             <MultiFilterSelect
               placeholder="All Majors"
               allLabel="All Majors"
@@ -228,6 +226,7 @@ export function OarccBroadcastComposer({
               onChange={onMajorsChange}
               compact
               controlClassName={COMPACT_CONTROL}
+              hideSelectedChips
             />
             <MultiFilterSelect
               placeholder="All Education"
@@ -237,12 +236,18 @@ export function OarccBroadcastComposer({
               onChange={(next) => setFilters((prev) => ({ ...prev, educationLevels: next }))}
               compact
               controlClassName={COMPACT_CONTROL}
+              hideSelectedChips
             />
-            <p className="h-9 shrink-0 rounded-xl bg-[#7A1315]/5 px-3 text-[10px] font-semibold leading-9 text-[#7A1315]">
+          </div>
+          {/* Single compact status line below the 1-line filter row. */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold text-foreground">
+              All Verified Alumni ({totalVerified.toLocaleString()})
+            </p>
+            <p className="inline-flex h-8 items-center rounded-xl bg-[#7A1315]/5 px-2.5 text-[10px] font-semibold leading-none text-[#7A1315]">
               Targeting: {targetingLabel(count)}
             </p>
           </div>
-          {filterSummary && <p className="mt-1 truncate text-[10px] text-muted-foreground">{filterSummary}</p>}
         </div>
       </div>
 
