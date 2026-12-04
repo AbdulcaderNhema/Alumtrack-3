@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Bot, MessageCircle, Send, X } from "lucide-react";
+import { ArrowDown, Bot, MessageCircle, Send, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
 import { ChatMessageItem } from "@/components/chat-message-item";
@@ -294,7 +294,7 @@ export function AlumniChatWidget() {
       {open && (
         <section
           aria-label="OARCC support chat"
-          className="flex h-[min(72vh,620px)] max-h-[82vh] w-[92vw] flex-col overflow-hidden rounded-2xl border border-[#E6DFD5] bg-[#FAF6F0] shadow-2xl sm:w-[460px] md:w-[500px]"
+          className="flex h-[min(600px,calc(100vh-115px))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#E6DFD5] bg-[#FAF6F0] shadow-2xl sm:w-[430px]"
         >
           <header className="flex shrink-0 items-center gap-3 bg-[#7A1315] px-4 py-3 text-white transition-colors duration-300">
             {isHumanAgent(thread?.mode) ? (
@@ -324,11 +324,11 @@ export function AlumniChatWidget() {
             </button>
           </header>
 
-          <div className="relative min-h-0 flex-1">
+          <div className="relative flex min-h-0 flex-1 flex-col">
             <div
               ref={threadRef}
               onScroll={handleScroll}
-              className="h-full space-y-3 overflow-y-auto px-3 py-4 sm:px-4"
+              className="flex-1 min-h-0 space-y-3 overflow-y-auto px-3 py-4 sm:px-4"
             >
               {loading && !thread && (
                 <p className="text-center text-xs text-[#6B625B]">Loading OARCC chat…</p>
@@ -371,9 +371,11 @@ export function AlumniChatWidget() {
               <button
                 type="button"
                 onClick={scrollToBottom}
-                className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-[#E6DFD5] bg-white px-3 py-1.5 text-[11px] font-bold text-[#7A1315] shadow-md hover:bg-[#FAF6F0]"
+                aria-label="Scroll to latest"
+                title="Scroll to latest"
+                className="absolute bottom-3 right-3 z-10 flex w-9 h-9 items-center justify-center rounded-full border border-[#7A1C1C]/20 bg-white/75 shadow-[0_4px_14px_rgba(0,0,0,0.10)] backdrop-blur-md transition-all hover:scale-105 hover:bg-white/90 active:scale-95"
               >
-                ↓ Jump to latest
+                <ArrowDown className="w-4 h-4 text-[#7A1C1C]" strokeWidth={2.5} />
               </button>
             )}
           </div>

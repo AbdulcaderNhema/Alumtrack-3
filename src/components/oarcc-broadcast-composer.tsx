@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronUp, Loader2, Megaphone, Send, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ChevronDown, ChevronUp, Loader2, Megaphone, Send, SlidersHorizontal, X } from "lucide-react";
 import type { UIEvent } from "react";
 
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
@@ -60,6 +60,7 @@ export function OarccBroadcastComposer({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(true);
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
 
   const isEditing = editingBroadcast !== null;
   const feedRef = useRef<HTMLDivElement>(null);
@@ -72,6 +73,7 @@ export function OarccBroadcastComposer({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
     isAtBottomRef.current = true;
+    setIsScrolledUp(false);
   };
 
   const scrollToBottomIfAtBottom = () => {
@@ -80,7 +82,9 @@ export function OarccBroadcastComposer({
 
   const handleFeedScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget;
-    isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    isAtBottomRef.current = atBottom;
+    setIsScrolledUp(!atBottom);
   };
 
   useEffect(() => {
@@ -298,11 +302,12 @@ export function OarccBroadcastComposer({
       )}
 
       {/* Scrollable Broadcast History feed. */}
-      <div
-        ref={feedRef}
-        onScroll={handleFeedScroll}
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6"
-      >
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={feedRef}
+          onScroll={handleFeedScroll}
+          className="flex-1 min-h-0 space-y-3 overflow-y-auto px-4 py-4 sm:px-6"
+        >
         {items.length === 0 ? (
           <p className="py-10 text-center text-xs text-muted-foreground">No broadcasts sent yet.</p>
         ) : (
@@ -323,6 +328,18 @@ export function OarccBroadcastComposer({
               </p>
             </div>
           ))
+        )}
+        </div>
+        {isScrolledUp && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="Scroll to latest"
+            title="Scroll to latest"
+            className="absolute bottom-3 right-3 z-10 flex w-9 h-9 items-center justify-center rounded-full border border-[#7A1C1C]/20 bg-white/75 shadow-[0_4px_14px_rgba(0,0,0,0.10)] backdrop-blur-md transition-all hover:scale-105 hover:bg-white/90 active:scale-95"
+          >
+            <ArrowDown className="w-4 h-4 text-[#7A1C1C]" strokeWidth={2.5} />
+          </button>
         )}
       </div>
 

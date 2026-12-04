@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Bot, Loader2, Megaphone, MessageCircle, Search, Send, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, Loader2, Megaphone, MessageCircle, Search, Send, X } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
@@ -803,9 +803,11 @@ function AdminMessagesPage() {
                     <button
                       type="button"
                       onClick={scrollToBottom}
-                      className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-[11px] font-bold text-brand shadow-md hover:bg-muted"
+                      aria-label="Scroll to latest"
+                      title="Scroll to latest"
+                      className="absolute bottom-3 right-3 z-10 flex w-9 h-9 items-center justify-center rounded-full border border-[#7A1C1C]/20 bg-white/75 shadow-[0_4px_14px_rgba(0,0,0,0.10)] backdrop-blur-md transition-all hover:scale-105 hover:bg-white/90 active:scale-95"
                     >
-                      ↓ Jump to latest
+                      <ArrowDown className="w-4 h-4 text-[#7A1C1C]" strokeWidth={2.5} />
                     </button>
                   )}
                 </div>
