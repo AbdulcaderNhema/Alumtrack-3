@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Loader2, Megaphone, Send, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, ChevronUp, Loader2, Megaphone, Send, SlidersHorizontal, X } from "lucide-react";
+import type { UIEvent } from "react";
 
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
 import { ChatMessageItem } from "@/components/chat-message-item";
@@ -58,8 +59,42 @@ export function OarccBroadcastComposer({
   const [educationLevels, setEducationLevels] = useState<string[]>([...EDUCATION_LEVELS]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(true);
 
   const isEditing = editingBroadcast !== null;
+  const feedRef = useRef<HTMLDivElement>(null);
+  const initialScrollDoneRef = useRef(false);
+  const isAtBottomRef = useRef(true);
+  const lastBroadcastKeyRef = useRef<string | null>(null);
+
+  const scrollToBottom = () => {
+    const el = feedRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    isAtBottomRef.current = true;
+  };
+
+  const scrollToBottomIfAtBottom = () => {
+    if (isAtBottomRef.current) scrollToBottom();
+  };
+
+  const handleFeedScroll = (event: UIEvent<HTMLDivElement>) => {
+    const el = event.currentTarget;
+    isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, []);
+
+  useEffect(() => {
+    const lastBroadcast = items.at(-1);
+    const lastKey = lastBroadcast ? String(lastBroadcast.broadcastId ?? lastBroadcast.id) : null;
+    const isNewBroadcast = lastKey !== null && lastKey !== lastBroadcastKeyRef.current;
+    if (!initialScrollDoneRef.current || isAtBottomRef.current || isNewBroadcast) scrollToBottom();
+    lastBroadcastKeyRef.current = lastKey;
+    initialScrollDoneRef.current = true;
+  }, [items]);
 
   useEffect(() => {
     if (editingBroadcast) {
@@ -159,6 +194,7 @@ export function OarccBroadcastComposer({
       setDraft("");
       setPending([]);
       await onSent();
+      scrollToBottom();
     } catch {
       setError("The announcement could not be sent. Please try again.");
     } finally {
@@ -181,12 +217,27 @@ export function OarccBroadcastComposer({
               <p className="text-[11px] text-muted-foreground">Send a Messenger-style announcement to matching alumni.</p>
             </div>
           </div>
-          <button type="button" aria-label="Close broadcast" onClick={onClose} className="flex size-8 items-center justify-center rounded-full hover:bg-muted">
-            <X className="size-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label={filtersOpen ? "Hide Filters" : "Show Filters"}
+              aria-pressed={filtersOpen}
+              title={filtersOpen ? "Hide Filters" : "Show Filters"}
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              className="inline-flex h-8 items-center gap-1 rounded-xl border border-border px-2.5 text-[10px] font-bold text-foreground hover:bg-muted"
+            >
+              <SlidersHorizontal className="size-3.5" />
+              {filtersOpen ? "Hide Filters" : "Show Filters"}
+              {filtersOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+            </button>
+            <button type="button" aria-label="Close broadcast" onClick={onClose} className="flex size-8 items-center justify-center rounded-full hover:bg-muted">
+              <X className="size-4" />
+            </button>
+          </div>
         </div>
       </header>
 
+      {filtersOpen && (
       <div className="shrink-0 border-b border-border bg-card px-4 py-3 sm:px-6">
         <div className="rounded-xl border border-border bg-card p-2">
           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">AUDIENCE FILTERS</p>
@@ -244,9 +295,14 @@ export function OarccBroadcastComposer({
           </div>
         </div>
       </div>
+      )}
 
       {/* Scrollable Broadcast History feed. */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
+      <div
+        ref={feedRef}
+        onScroll={handleFeedScroll}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6"
+      >
         {items.length === 0 ? (
           <p className="py-10 text-center text-xs text-muted-foreground">No broadcasts sent yet.</p>
         ) : (
@@ -260,6 +316,7 @@ export function OarccBroadcastComposer({
                 onStartEdit={(message) => onStartEdit(message as BroadcastHistoryItem)}
                 onDelete={onDelete}
                 onOpenRecipients={(message) => void onOpenRecipients(message as BroadcastHistoryItem)}
+                onImageLoad={scrollToBottomIfAtBottom}
               />
               <p className="px-2 text-[10px] text-muted-foreground">
                 {item.broadcastFilterSummary ? item.broadcastFilterSummary : null}

@@ -604,10 +604,9 @@ export async function getAdminChatInbox(): Promise<AdminChatInboxResult> {
         FROM chat_sessions s
         JOIN users u ON u.id = s.alumni_user_id AND COALESCE(u.is_deleted, 0) = 0
         LEFT JOIN alumni_profiles p ON p.user_id = s.alumni_user_id
-       WHERE s.mode IN ('agent', 'agent_active')
-          OR EXISTS (
+       WHERE EXISTS (
                SELECT 1 FROM chat_messages m
-                WHERE m.session_id = s.id AND m.sender_type = 'alumni'
+                WHERE m.session_id = s.id
              )
        ORDER BY s.updated_at DESC, s.id DESC
        LIMIT 500
@@ -1281,7 +1280,7 @@ export async function getBroadcastHistory(): Promise<BroadcastHistoryItem[]> {
          FROM chat_messages m
         WHERE m.is_announcement = 1 AND m.broadcast_id IS NOT NULL
         GROUP BY m.broadcast_id
-        ORDER BY created_at DESC`,
+        ORDER BY created_at ASC, id ASC`,
     );
     return rows.map((row) => ({
       ...toMessage({ ...row, session_id: 0 } as MessageRow),
@@ -1378,7 +1377,7 @@ export async function searchVerifiedAlumni(queryInput: string): Promise<Verified
           AND COALESCE(u.is_active, 1) = 1
           AND COALESCE(u.is_deleted, 0) = 0
           AND COALESCE(p.is_deleted, 0) = 0
-          AND p.verification_status = 'verified'`,
+          AND LOWER(p.verification_status) = 'verified'`,
     );
     const totalVerifiedAlumni = Number(totalRow?.total ?? 0);
 
@@ -1403,34 +1402,36 @@ export async function searchVerifiedAlumni(queryInput: string): Promise<Verified
           AND COALESCE(u.is_active, 1) = 1
           AND COALESCE(u.is_deleted, 0) = 0
           AND COALESCE(p.is_deleted, 0) = 0
-          AND p.verification_status = 'verified'
+          AND LOWER(p.verification_status) = 'verified'
           AND (
-                u.full_name LIKE ?
-             OR p.first_name LIKE ?
-             OR p.last_name LIKE ?
-             OR CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name) LIKE ?
-             OR u.email LIKE ?
-             OR p.contact_email LIKE ?
-             OR p.course LIKE ?
-             OR p.college LIKE ?
-             OR CAST(p.batch_year AS CHAR) LIKE ?
+                LOWER(COALESCE(u.full_name, '')) LIKE LOWER(?)
+             OR LOWER(COALESCE(p.first_name, '')) LIKE LOWER(?)
+             OR LOWER(COALESCE(p.last_name, '')) LIKE LOWER(?)
+             OR LOWER(COALESCE(p.middle_name, '')) LIKE LOWER(?)
+             OR LOWER(CONCAT_WS(' ', u.full_name, p.first_name, p.middle_name, p.last_name)) LIKE LOWER(?)
+             OR REPLACE(LOWER(CONCAT_WS(' ', u.full_name, p.first_name, p.middle_name, p.last_name)), ' ', '') LIKE LOWER(?)
+             OR LOWER(u.email) LIKE LOWER(?)
+             OR LOWER(COALESCE(p.contact_email, '')) LIKE LOWER(?)
+             OR LOWER(COALESCE(p.course, '')) LIKE LOWER(?)
+             OR LOWER(COALESCE(p.college, '')) LIKE LOWER(?)
+             OR LOWER(CAST(p.batch_year AS CHAR)) LIKE LOWER(?)
              OR EXISTS (
                   SELECT 1 FROM alumni_education e
                    WHERE e.user_id = u.id
                      AND (
-                          e.school_id_no LIKE ?
-                       OR e.degree LIKE ?
-                       OR e.major LIKE ?
-                       OR e.college LIKE ?
-                       OR e.school LIKE ?
-                       OR e.level LIKE ?
-                       OR CAST(YEAR(e.graduated_on) AS CHAR) LIKE ?
+                          LOWER(COALESCE(e.school_id_no, '')) LIKE LOWER(?)
+                       OR LOWER(COALESCE(e.degree, '')) LIKE LOWER(?)
+                       OR LOWER(COALESCE(e.major, '')) LIKE LOWER(?)
+                       OR LOWER(COALESCE(e.college, '')) LIKE LOWER(?)
+                       OR LOWER(COALESCE(e.school, '')) LIKE LOWER(?)
+                       OR LOWER(COALESCE(e.level, '')) LIKE LOWER(?)
+                       OR CAST(YEAR(e.graduated_on) AS CHAR) LIKE LOWER(?)
                      )
                 )
           )
         ORDER BY COALESCE(u.full_name, p.last_name, p.first_name) ASC
         LIMIT 50`,
-      [like, like, like, like, like, like, like, like, like, like, like, like, like, like, like],
+      Array.from({ length: 18 }, () => like),
     );
 
     const alumni: VerifiedAlumniSearchResult[] = rows.map((row) => {

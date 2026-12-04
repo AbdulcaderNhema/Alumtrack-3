@@ -494,14 +494,27 @@ function AdminMessagesPage() {
 
   const returnToChatbot = async () => {
     if (!activeId || sending) return;
+    const sessionId = activeId;
+    const previousConversations = conversations;
     setSending(true);
     setError("");
+    // Optimistically switch local state so the header/button update immediately.
+    setConversations((current) =>
+      current.map((item) =>
+        item.id === sessionId ? { ...item, mode: "bot", status: "open" } : item,
+      ),
+    );
     try {
-      const result = await returnAdminToChatbot({ data: { sessionId: activeId } });
-      if (!result.ok) setError(result.message);
-      await Promise.all([refreshThread(activeId), refreshInbox()]);
+      const result = await returnAdminToChatbot({ data: { sessionId } });
+      if (!result.ok) {
+        setConversations(previousConversations);
+        setError(result.message);
+        return;
+      }
+      await Promise.all([refreshThread(sessionId), refreshInbox()]);
     } catch (handoffError) {
       console.error("[admin-chat] Return to chatbot failed:", handoffError);
+      setConversations(previousConversations);
       setError("Could not return this conversation to Chatbot AI.");
     } finally {
       setSending(false);
@@ -543,7 +556,7 @@ function AdminMessagesPage() {
                   <input
                     value={alumniSearch}
                     onChange={(event) => setAlumniSearch(event.target.value)}
-                    placeholder={`Search verified alumni (${totalVerified.toLocaleString()})...`}
+                    placeholder="Search..."
                     aria-label="Search verified alumni"
                     className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
                   />
