@@ -14,6 +14,14 @@ export type ChatEditVersion = {
   editedAt: string;
 };
 
+export type BroadcastFilters = {
+  colleges: string[];
+  courses: string[];
+  majors: string[];
+  batchYears: string[];
+  educationLevels: string[];
+};
+
 export type ChatMessage = {
   id: number;
   senderType: ChatSender;
@@ -24,9 +32,30 @@ export type ChatMessage = {
   isDeleted: boolean;
   editHistory: ChatEditVersion[];
   attachments: ChatAttachment[];
+  isAnnouncement: boolean;
+  broadcastId: string | null;
+  broadcastFilterSummary: string | null;
+  broadcastFilters: BroadcastFilters | null;
   createdAt: string;
   timeLabel: string;
 };
+
+export type BroadcastAudienceOptions = {
+  colleges: string[];
+  courses: string[];
+  majors: string[];
+  batchYears: string[];
+  educationLevels: string[];
+  totalVerifiedAlumni: number;
+};
+
+export type BroadcastAudience = {
+  count: number;
+  filterSummary: string;
+  label: string;
+};
+
+export type BroadcastHistoryItem = ChatMessage & { recipientCount: number };
 
 export type AlumniChatSession = {
   id: number;

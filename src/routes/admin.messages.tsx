@@ -1,19 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Bot, Loader2, MessageCircle, Send, X } from "lucide-react";
+import { ArrowLeft, Bot, Loader2, Megaphone, MessageCircle, Send, X } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { ChatAttachmentComposer, type PendingAttachment } from "@/components/chat-attachment-composer";
 import { ChatMessageItem } from "@/components/chat-message-item";
+import { OarccBroadcastComposer } from "@/components/oarcc-broadcast-composer";
 import { deleteMessage, editMessage } from "@/lib/chat-message-client";
 import { AvatarImage } from "@/components/profile-avatar";
 import {
+  deleteOarccBroadcastAnnouncement,
   getAdminChatConversations,
   getAdminChatMessages,
+  getOarccBroadcastHistory,
   returnAdminToChatbot,
   sendAdminChat,
 } from "@/lib/chat.functions";
-import type { AdminChatConversation, ChatMessage, ChatMode } from "@/lib/chat.types";
+import type {
+  AdminChatConversation,
+  BroadcastHistoryItem,
+  ChatMessage,
+  ChatMode,
+} from "@/lib/chat.types";
 
 export const Route = createFileRoute("/admin/messages")({
   head: () => ({
@@ -45,6 +53,57 @@ function modeBadgeClass(mode: ChatMode): string {
   return "bg-emerald-100 text-emerald-800";
 }
 
+function BroadcastHistory({
+  items,
+  onClose,
+  onStartEdit,
+  onDelete,
+}: {
+  items: BroadcastHistoryItem[];
+  onClose: () => void;
+  onStartEdit: (message: BroadcastHistoryItem) => void;
+  onDelete: (messageId: number) => Promise<boolean>;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Megaphone className="size-4 text-brand" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-foreground">OARCC Announcements (Broadcast History)</p>
+            <p className="text-[11px] text-muted-foreground">Review, edit, or retract previously sent broadcasts.</p>
+          </div>
+        </div>
+        <button type="button" aria-label="Close broadcast history" onClick={onClose} className="flex size-8 items-center justify-center rounded-full hover:bg-muted">
+          <X className="size-4" />
+        </button>
+      </header>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-5 sm:px-6">
+        {items.length === 0 ? (
+          <p className="py-10 text-center text-xs text-muted-foreground">No broadcasts sent yet.</p>
+        ) : (
+          items.map((item) => (
+            <div key={item.broadcastId ?? item.id} className="space-y-1">
+              <ChatMessageItem
+                message={item}
+                own
+                theme="admin"
+                large
+                onStartEdit={(message) => onStartEdit(message as BroadcastHistoryItem)}
+                onDelete={onDelete}
+              />
+              <p className="px-2 text-[10px] text-muted-foreground">
+                {item.recipientCount} recipient{item.recipientCount === 1 ? "" : "s"}
+                {item.broadcastFilterSummary ? ` · ${item.broadcastFilterSummary}` : ""}
+              </p>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AdminMessagesPage() {
   const initialData = Route.useLoaderData();
   const [conversations, setConversations] = useState<AdminChatConversation[]>(
@@ -64,6 +123,10 @@ function AdminMessagesPage() {
   const [editing, setEditing] = useState<{ id: number; original: string } | null>(null);
   const [editingBackup, setEditingBackup] = useState("");
   const [isScrolledUp, setIsScrolledUp] = useState(false);
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [broadcastHistoryOpen, setBroadcastHistoryOpen] = useState(false);
+  const [broadcasts, setBroadcasts] = useState<BroadcastHistoryItem[]>([]);
+  const [editingBroadcast, setEditingBroadcast] = useState<BroadcastHistoryItem | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
@@ -164,6 +227,15 @@ function AdminMessagesPage() {
     }
   }, []);
 
+  const refreshBroadcasts = useCallback(async () => {
+    try {
+      const items = await getOarccBroadcastHistory();
+      setBroadcasts(items);
+    } catch (historyError) {
+      console.error("[admin-chat] Broadcast history failed:", historyError);
+    }
+  }, []);
+
   const refreshThread = useCallback(async (sessionId: number) => {
     try {
       const result = await getAdminChatMessages({ data: { sessionId } });
@@ -173,6 +245,10 @@ function AdminMessagesPage() {
       console.error("[admin-chat] Thread refresh failed:", threadError);
     }
   }, []);
+
+  useEffect(() => {
+    void refreshBroadcasts();
+  }, [refreshBroadcasts]);
 
   useEffect(() => {
     if (activeId === null) {
@@ -282,6 +358,41 @@ function AdminMessagesPage() {
     }
   };
 
+  const startBroadcast = () => {
+    setBroadcastOpen(true);
+    setBroadcastHistoryOpen(false);
+    setMobileThreadOpen(true);
+    setEditingBroadcast(null);
+  };
+
+  const openBroadcastHistory = () => {
+    setBroadcastHistoryOpen(true);
+    setBroadcastOpen(false);
+    setMobileThreadOpen(true);
+  };
+
+  const startBroadcastEdit = (message: BroadcastHistoryItem) => {
+    setEditingBroadcast(message);
+    setBroadcastOpen(true);
+    setBroadcastHistoryOpen(true);
+    setMobileThreadOpen(true);
+  };
+
+  const deleteBroadcast = async (messageId: number): Promise<boolean> => {
+    const item = broadcasts.find((broadcast) => broadcast.id === messageId);
+    const broadcastId = item?.broadcastId;
+    if (!broadcastId) return false;
+    try {
+      const result = await deleteOarccBroadcastAnnouncement({ data: { broadcastId } });
+      if (!result.ok) return false;
+      await refreshBroadcasts();
+      if (activeId !== null) await refreshThread(activeId);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const returnToChatbot = async () => {
     if (!activeId || sending) return;
     setSending(true);
@@ -314,7 +425,7 @@ function AdminMessagesPage() {
           }`}
         >
           <aside
-            className={`${activeConversation && mobileThreadOpen ? "hidden lg:flex" : "flex"} min-h-0 min-w-0 flex-col border-b border-border md:border-b-0 md:border-r`}
+            className={`${activeConversation && mobileThreadOpen ? "hidden lg:flex" : "flex"} relative min-h-0 min-w-0 flex-col border-b border-border md:border-b-0 md:border-r`}
           >
             <div className="border-b border-border px-4 py-3">
               <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
@@ -325,7 +436,22 @@ function AdminMessagesPage() {
                 {unreadTotal} unread
               </p>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto pb-16">
+              <button
+                type="button"
+                onClick={openBroadcastHistory}
+                className={`flex w-full min-w-0 items-center gap-3 border-b border-border px-3 py-3 text-left transition-colors hover:bg-muted/60 ${broadcastHistoryOpen ? "bg-brand/5" : ""}`}
+              >
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#7A1315]/10 text-brand">
+                  <Megaphone className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-bold text-foreground">OARCC Announcements (Broadcast History)</span>
+                  <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
+                    {broadcasts.length} broadcast{broadcasts.length === 1 ? "" : "s"} · review, edit, or retract
+                  </span>
+                </span>
+              </button>
               {conversations.length === 0 ? (
                 <p className="px-4 py-10 text-center text-xs text-muted-foreground">
                   No alumni conversations yet. Agent handoffs and alumni messages will appear here.
@@ -341,6 +467,8 @@ function AdminMessagesPage() {
                       onClick={() => {
                         setActiveId(conversation.id);
                         setMobileThreadOpen(true);
+                        setBroadcastOpen(false);
+                        setBroadcastHistoryOpen(false);
                       }}
                       className={`flex w-full min-w-0 items-center gap-3 border-b border-border px-3 py-3 text-left transition-colors hover:bg-muted/60 ${selected ? "bg-brand/5" : ""}`}
                     >
@@ -391,14 +519,45 @@ function AdminMessagesPage() {
                 })
               )}
             </div>
+            <button
+              type="button"
+              aria-label="New Broadcast / Announcement"
+              title="New Broadcast / Announcement"
+              onClick={startBroadcast}
+              className="absolute bottom-3 right-3 z-10 flex size-11 items-center justify-center rounded-full bg-[#7A1315] text-white shadow-lg ring-2 ring-white/80 transition-transform hover:scale-105 hover:bg-[#5A0012]"
+            >
+              <Megaphone className="size-5" />
+            </button>
           </aside>
 
           <section
             className={`${
-              activeConversation && mobileThreadOpen ? "flex" : "hidden lg:flex"
+              (activeConversation && mobileThreadOpen) || broadcastOpen || broadcastHistoryOpen
+                ? "flex"
+                : "hidden lg:flex"
             } min-h-0 min-w-0 flex-col bg-[#FAF6F0]/50`}
           >
-            {activeConversation ? (
+            {broadcastOpen ? (
+              <OarccBroadcastComposer
+                onClose={() => {
+                  setBroadcastOpen(false);
+                  setEditingBroadcast(null);
+                }}
+                onSent={refreshBroadcasts}
+                editingBroadcast={editingBroadcast}
+                onCancelEdit={() => setEditingBroadcast(null)}
+              />
+            ) : broadcastHistoryOpen ? (
+              <BroadcastHistory
+                items={broadcasts}
+                onClose={() => {
+                  setBroadcastHistoryOpen(false);
+                  setEditingBroadcast(null);
+                }}
+                onStartEdit={startBroadcastEdit}
+                onDelete={deleteBroadcast}
+              />
+            ) : activeConversation ? (
               <>
                 <header className="flex shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3">
                   <button

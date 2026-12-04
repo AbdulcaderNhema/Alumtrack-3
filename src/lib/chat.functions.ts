@@ -2,17 +2,23 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import {
+  deleteOarccBroadcast,
+  editOarccBroadcast,
   getAdminChatInbox,
   getAdminChatThread,
   getAdminChatUnreadCount,
   getAlumniChatThread,
   getAlumniChatUnreadCount,
+  getBroadcastAudience,
+  getBroadcastAudienceOptions as getBroadcastAudienceOptionsServer,
+  getBroadcastHistory,
   returnAdminChatToBot,
   handoffAlumniChatToAgent,
   sendAdminChatMessage,
   sendAlumniChatMessage,
+  sendOarccBroadcast,
 } from "./chat.server";
-import type { ChatAttachment } from "./chat.types";
+import type { BroadcastFilters, ChatAttachment } from "./chat.types";
 
 const attachmentSchema = z.object({
   url: z.string().url().max(2048),
@@ -24,6 +30,24 @@ const attachmentSchema = z.object({
 const alumniMessageSchema = z.object({
   message: z.string().max(4000).optional().default(""),
   attachments: z.array(attachmentSchema).max(10).optional().default([]),
+});
+const broadcastFiltersSchema = z.object({
+  colleges: z.array(z.string()).optional().default([]),
+  courses: z.array(z.string()).optional().default([]),
+  majors: z.array(z.string()).optional().default([]),
+  batchYears: z.array(z.string()).optional().default([]),
+  educationLevels: z.array(z.string()).optional().default([]),
+});
+const sendBroadcastSchema = z.object({
+  message: z.string().max(4000).optional().default(""),
+  attachments: z.array(attachmentSchema).max(10).optional().default([]),
+  filters: broadcastFiltersSchema.optional().default({
+    colleges: [],
+    courses: [],
+    majors: [],
+    batchYears: [],
+    educationLevels: [],
+  }),
 });
 const sessionSchema = z.object({ sessionId: z.number().int().positive() });
 const adminMessageSchema = sessionSchema.extend({
@@ -70,3 +94,41 @@ export const sendAdminChat = createServerFn({ method: "POST" })
 export const returnAdminToChatbot = createServerFn({ method: "POST" })
   .validator(sessionSchema)
   .handler(async ({ data }) => returnAdminChatToBot(data.sessionId));
+
+const emptyBroadcastFilters = {
+  colleges: [],
+  courses: [],
+  majors: [],
+  batchYears: [],
+  educationLevels: [],
+};
+
+export const getBroadcastAudienceCount = createServerFn({ method: "POST" })
+  .validator(broadcastFiltersSchema.optional().default(emptyBroadcastFilters))
+  .handler(async ({ data }) => getBroadcastAudience(data as BroadcastFilters));
+
+export const getBroadcastAudienceOptions = createServerFn({ method: "POST" })
+  .validator(broadcastFiltersSchema.optional().default(emptyBroadcastFilters))
+  .handler(async ({ data }) => getBroadcastAudienceOptionsServer(data as BroadcastFilters));
+
+export const sendOarccBroadcastAnnouncement = createServerFn({ method: "POST" })
+  .validator(sendBroadcastSchema)
+  .handler(async ({ data }) =>
+    sendOarccBroadcast({
+      message: data.message,
+      attachments: data.attachments as ChatAttachment[],
+      filters: data.filters as BroadcastFilters,
+    }),
+  );
+
+export const getOarccBroadcastHistory = createServerFn({ method: "GET" }).handler(async () =>
+  getBroadcastHistory(),
+);
+
+export const editOarccBroadcastAnnouncement = createServerFn({ method: "POST" })
+  .validator(z.object({ broadcastId: z.string().min(1), message: z.string().max(4000) }))
+  .handler(async ({ data }) => editOarccBroadcast(data.broadcastId, data.message));
+
+export const deleteOarccBroadcastAnnouncement = createServerFn({ method: "POST" })
+  .validator(z.object({ broadcastId: z.string().min(1) }))
+  .handler(async ({ data }) => deleteOarccBroadcast(data.broadcastId));

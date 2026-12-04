@@ -242,7 +242,8 @@ export function ChatMessageItem({
     if (!ok) setError("Could not delete this message. Try again.");
   };
 
-  const hasHistory = message.isEdited && !message.isDeleted && message.editHistory.length > 0;
+  const hasEdits = message.isEdited && !message.isDeleted;
+  const hasHistory = hasEdits && message.editHistory.length > 0;
   const images = message.attachments.filter((attachment) => attachment.type === "image");
   const documents = message.attachments.filter((attachment) => attachment.type === "file");
 
@@ -264,16 +265,20 @@ export function ChatMessageItem({
       )}
 
       <div className="max-w-[88%] min-w-0">
-        {hasHistory && (
+        {hasEdits && (
           <div className="mb-1 flex flex-col items-start gap-1">
-            <button
-              type="button"
-              onClick={() => setShowHistory((value) => !value)}
-              className={`text-[9px] font-semibold ${styles.link}`}
-            >
-              {showHistory ? "Hide edits" : "Edited"}
-            </button>
-            {showHistory && (
+            {hasHistory ? (
+              <button
+                type="button"
+                onClick={() => setShowHistory((value) => !value)}
+                className={`text-[9px] font-semibold ${styles.link}`}
+              >
+                {showHistory ? "Hide edits" : "Edited"}
+              </button>
+            ) : (
+              <span className={`text-[9px] font-semibold ${styles.link}`}>Edited</span>
+            )}
+            {hasHistory && showHistory && (
               <div className="flex w-full flex-col gap-1">
                 {message.editHistory.map((version, index) => (
                   <div
@@ -295,10 +300,13 @@ export function ChatMessageItem({
         >
           {message.isDeleted ? (
             <p className="italic opacity-70">
-              {own ? "You deleted a message" : "This message was deleted"}
+              {message.isAnnouncement ? "This announcement was deleted" : own ? "You deleted a message" : "This message was deleted"}
             </p>
           ) : (
             <>
+              {message.isAnnouncement && (
+                <p className={`mb-1 text-[10px] font-semibold ${styles.botLabel}`}>OARCC Announcement</p>
+              )}
               {message.senderType === "bot" && (
                 <p className={`mb-1 text-[10px] font-semibold ${styles.botLabel}`}>
                   Sent by chat bot

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 import { requireAdmin } from "./admin.server";
@@ -5,10 +6,17 @@ import { getSessionUser } from "./auth.server";
 import { getPool } from "./db.server";
 import { relativeTime } from "./profile-format";
 import { avatarUrlForUser, ensureAvatarSchema } from "./avatar.server";
+import { matchesAny, matchesAnyCollege, matchesAnyCourse } from "./multi-filter";
+import { COLLEGE_OPTIONS, COURSE_OPTIONS, coursesForCollege } from "./msu-colleges";
+import { EDUCATION_LEVELS } from "./registration.types";
 import type {
   AdminChatConversation,
   AdminChatInboxResult,
   AlumniChatResult,
+  BroadcastAudience,
+  BroadcastAudienceOptions,
+  BroadcastFilters,
+  BroadcastHistoryItem,
   ChatActionResult,
   ChatAttachment,
   ChatEditVersion,
@@ -62,10 +70,15 @@ export function ensureChatTables(): Promise<void> {
           is_edited TINYINT(1) NOT NULL DEFAULT 0,
           edit_history JSON NULL,
           attachments_json JSON NULL,
+          is_announcement TINYINT(1) NOT NULL DEFAULT 0,
+          broadcast_id VARCHAR(64) NULL,
+          broadcast_filter_summary VARCHAR(500) NULL,
+          broadcast_filters_json JSON NULL,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (id),
           KEY idx_chat_messages_session (session_id, id),
           KEY idx_chat_messages_unread (session_id, sender_type, is_read),
+          KEY idx_chat_messages_broadcast (broadcast_id),
           CONSTRAINT fk_chat_messages_session FOREIGN KEY (session_id)
             REFERENCES chat_sessions (id) ON DELETE CASCADE
         ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
@@ -79,7 +92,7 @@ export function ensureChatTables(): Promise<void> {
            FROM INFORMATION_SCHEMA.COLUMNS
           WHERE TABLE_SCHEMA = DATABASE()
             AND TABLE_NAME = 'chat_messages'
-            AND COLUMN_NAME IN ('is_deleted', 'is_edited', 'edit_history', 'attachments_json')`,
+            AND COLUMN_NAME IN ('is_deleted', 'is_edited', 'edit_history', 'attachments_json', 'is_announcement', 'broadcast_id', 'broadcast_filter_summary', 'broadcast_filters_json')`,
       );
       const existingColumns = new Set(columns.map((column) => column.COLUMN_NAME));
       const editColumns = [
@@ -87,6 +100,10 @@ export function ensureChatTables(): Promise<void> {
         ["is_edited", "TINYINT(1) NOT NULL DEFAULT 0"],
         ["edit_history", "JSON NULL"],
         ["attachments_json", "JSON NULL"],
+        ["is_announcement", "TINYINT(1) NOT NULL DEFAULT 0"],
+        ["broadcast_id", "VARCHAR(64) NULL"],
+        ["broadcast_filter_summary", "VARCHAR(500) NULL"],
+        ["broadcast_filters_json", "JSON NULL"],
       ] as const;
       for (const [name, definition] of editColumns) {
         if (existingColumns.has(name)) continue;
@@ -125,6 +142,10 @@ type MessageRow = RowDataPacket & {
   is_edited: number | boolean;
   edit_history: string | ChatEditVersion[] | null;
   attachments_json: string | ChatAttachment[] | null;
+  is_announcement: number | boolean;
+  broadcast_id: string | null;
+  broadcast_filter_summary: string | null;
+  broadcast_filters_json: string | BroadcastFilters | null;
   created_at: Date | string;
 };
 
@@ -211,6 +232,29 @@ function parseAttachments(value: MessageRow["attachments_json"]): ChatAttachment
   });
 }
 
+function parseBroadcastFilters(value: MessageRow["broadcast_filters_json"]): BroadcastFilters | null {
+  if (!value) return null;
+  let parsed: unknown = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const filters = parsed as Record<string, unknown>;
+  const asStringArray = (input: unknown): string[] =>
+    Array.isArray(input) ? input.filter((item): item is string => typeof item === "string") : [];
+  return {
+    colleges: asStringArray(filters.colleges),
+    courses: asStringArray(filters.courses),
+    majors: asStringArray(filters.majors),
+    batchYears: asStringArray(filters.batchYears),
+    educationLevels: asStringArray(filters.educationLevels),
+  };
+}
+
 function sanitizeAttachments(input: ChatAttachment[] | undefined): ChatAttachment[] {
   const valid = (input ?? []).filter(
     (attachment) =>
@@ -256,6 +300,10 @@ function toMessage(row: MessageRow): ChatMessage {
     isDeleted: row.is_deleted === 1 || row.is_deleted === true,
     editHistory: parseEditHistory(row.edit_history),
     attachments: parseAttachments(row.attachments_json),
+    isAnnouncement: row.is_announcement === 1 || row.is_announcement === true,
+    broadcastId: row.broadcast_id ?? null,
+    broadcastFilterSummary: row.broadcast_filter_summary ?? null,
+    broadcastFilters: parseBroadcastFilters(row.broadcast_filters_json),
     createdAt: Number.isNaN(date.getTime()) ? "" : date.toISOString(),
     timeLabel: relativeTime(date),
   };
@@ -284,7 +332,8 @@ function conversationFromRow(row: InboxRow): AdminChatConversation {
 async function listMessages(sessionId: number): Promise<ChatMessage[]> {
   const [rows] = await getPool().execute<MessageRow[]>(
     `SELECT id, sender_type, sender_name, message, is_read,
-            is_deleted, is_edited, edit_history, attachments_json, created_at
+            is_deleted, is_edited, edit_history, attachments_json,
+            is_announcement, broadcast_id, broadcast_filter_summary, broadcast_filters_json, created_at
        FROM chat_messages
       WHERE session_id = ?
       ORDER BY id ASC
@@ -850,4 +899,372 @@ export function editChatMessage(messageId: number, message: string): Promise<Cha
 
 export function deleteChatMessage(messageId: number): Promise<ChatMutationResult> {
   return mutateChatMessage(messageId, "delete");
+}
+
+export const emptyBroadcastFilters = (): BroadcastFilters => ({
+  colleges: [],
+  courses: [],
+  majors: [],
+  batchYears: [],
+  educationLevels: [],
+});
+
+function sanitizeBroadcastFilters(input: BroadcastFilters | undefined): BroadcastFilters {
+  const filters = input ?? emptyBroadcastFilters();
+  const clean = (values: string[] | undefined): string[] =>
+    (values ?? []).filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  return {
+    colleges: clean(filters.colleges),
+    courses: clean(filters.courses),
+    majors: clean(filters.majors),
+    batchYears: clean(filters.batchYears),
+    educationLevels: clean(filters.educationLevels),
+  };
+}
+
+function filterSummary(filters: BroadcastFilters, count: number): { filterSummary: string; label: string } {
+  const parts: string[] = [];
+  if (filters.colleges.length > 0) parts.push(`Colleges: ${filters.colleges.join(", ")}`);
+  if (filters.courses.length > 0) parts.push(`Courses: ${filters.courses.join(", ")}`);
+  if (filters.majors.length > 0) parts.push(`Majors: ${filters.majors.join(", ")}`);
+  if (filters.batchYears.length > 0) parts.push(`Batches: ${filters.batchYears.join(", ")}`);
+  if (filters.educationLevels.length > 0) parts.push(`Education: ${filters.educationLevels.join(", ")}`);
+  if (parts.length === 0) {
+    return {
+      filterSummary: `All Verified Alumni (${count})`,
+      label: `All Verified Alumni (${count.toLocaleString()})`,
+    };
+  }
+  const summary = `${parts.join(" | ")} (${count} matching alumni)`;
+  return { filterSummary: summary, label: `${count.toLocaleString()} matching alumni` };
+}
+
+type BroadcastEducationRow = RowDataPacket & {
+  user_id: number;
+  level: string | null;
+  degree: string | null;
+  major: string | null;
+  college: string | null;
+  school: string | null;
+  graduated_on: Date | string | null;
+};
+
+type BroadcastUserRow = RowDataPacket & {
+  id: number;
+  full_name: string | null;
+  email: string;
+  batch_year: number | string | null;
+};
+
+function yearOf(value: Date | string | null): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  const year = date.getUTCFullYear();
+  return Number.isNaN(year) ? null : String(year);
+}
+
+function educationMatches(row: BroadcastEducationRow, filters: BroadcastFilters, batchYears: string[]): boolean {
+  const college = row.college ?? row.school ?? "";
+  const course = row.degree ?? "";
+  const major = row.major ?? "";
+  const level = row.level ?? "";
+  const rowBatches = [yearOf(row.graduated_on), ...batchYears].filter((value): value is string => Boolean(value));
+  return (
+    matchesAnyCollege(college, filters.colleges) &&
+    matchesAnyCourse(course, filters.courses) &&
+    matchesAny(major, filters.majors) &&
+    matchesAny(level, filters.educationLevels) &&
+    matchesAnyBatch(rowBatches, filters.batchYears)
+  );
+}
+
+function matchesAnyBatch(values: string[], selected: string[]): boolean {
+  if (selected.length === 0) return true;
+  return selected.some((item) => values.includes(item));
+}
+
+async function matchingBroadcastRecipients(filters: BroadcastFilters): Promise<BroadcastUserRow[]> {
+  const pool = getPool();
+  const [users] = await pool.query<BroadcastUserRow[]>(
+    `SELECT u.id, u.full_name, u.email, p.batch_year
+       FROM users u
+       LEFT JOIN alumni_profiles p ON p.user_id = u.id
+      WHERE u.role = 'alumni'
+        AND COALESCE(u.is_deleted, 0) = 0
+        AND u.verification_status = 'verified'`,
+  );
+  if (users.length === 0) return [];
+  const ids = users.map((user) => Number(user.id));
+  const placeholders = ids.map(() => "?").join(",");
+  const [education] = await pool.query<BroadcastEducationRow[]>(
+    `SELECT user_id, level, degree, major, college, school, graduated_on
+       FROM alumni_education
+      WHERE user_id IN (${placeholders})`,
+    ids,
+  );
+  const eduByUser = new Map<number, BroadcastEducationRow[]>();
+  for (const row of education) {
+    const key = Number(row.user_id);
+    const list = eduByUser.get(key) ?? [];
+    list.push(row);
+    eduByUser.set(key, list);
+  }
+
+  return users.filter((user) => {
+    const profileBatches = user.batch_year ? [String(Number(user.batch_year))] : [];
+    const rows = eduByUser.get(Number(user.id)) ?? [];
+    const rowBatches = rows.flatMap((row) => yearOf(row.graduated_on) ? [yearOf(row.graduated_on)!] : []);
+    const batchYears = [...profileBatches, ...rowBatches];
+    const hasEducationFilters =
+      filters.colleges.length > 0 ||
+      filters.courses.length > 0 ||
+      filters.majors.length > 0 ||
+      filters.educationLevels.length > 0;
+    const batchOk = matchesAnyBatch(batchYears, filters.batchYears);
+    if (!hasEducationFilters) return batchOk;
+    if (rows.length === 0) return false;
+    // Synthesize a profile-only row so batch/profile checks still work.
+    const synthetic: BroadcastEducationRow = {
+      user_id: Number(user.id),
+      level: null,
+      degree: null,
+      major: null,
+      college: null,
+      school: null,
+      graduated_on: null,
+    };
+    return rows.some((row) => educationMatches(row, filters, profileBatches)) ||
+      (rows.length === 0 && educationMatches(synthetic, filters, profileBatches)) ||
+      (filters.batchYears.length > 0 && batchOk && !hasEducationFilters);
+  });
+}
+
+export async function getBroadcastAudience(filtersInput?: BroadcastFilters): Promise<BroadcastAudience> {
+  const access = await requireAdmin("standard");
+  const filters = sanitizeBroadcastFilters(filtersInput);
+  if (!access.ok) {
+    return { count: 0, filterSummary: "All Verified Alumni (0)", label: "All Verified Alumni (0)" };
+  }
+  await ensureChatTables();
+  const recipients = await matchingBroadcastRecipients(filters);
+  const { filterSummary, label } = filterSummary(filters, recipients.length);
+  return { count: recipients.length, filterSummary, label };
+}
+
+export async function getBroadcastAudienceOptions(filtersInput?: BroadcastFilters): Promise<BroadcastAudienceOptions> {
+  const access = await requireAdmin("standard");
+  const filters = sanitizeBroadcastFilters(filtersInput);
+  const empty: BroadcastAudienceOptions = {
+    colleges: [...COLLEGE_OPTIONS],
+    courses: [...COURSE_OPTIONS],
+    majors: [],
+    batchYears: [],
+    educationLevels: [...EDUCATION_LEVELS],
+    totalVerifiedAlumni: 0,
+  };
+  if (!access.ok) return empty;
+  await ensureChatTables();
+  const pool = getPool();
+  const [users] = await pool.query<BroadcastUserRow[]>(
+    `SELECT u.id, u.full_name, u.email, p.batch_year
+       FROM users u
+       LEFT JOIN alumni_profiles p ON p.user_id = u.id
+      WHERE u.role = 'alumni' AND COALESCE(u.is_deleted, 0) = 0 AND u.verification_status = 'verified'`,
+  );
+  const ids = users.map((user) => Number(user.id));
+  const [education] = ids.length > 0
+    ? await pool.query<BroadcastEducationRow[]>(
+        `SELECT user_id, level, degree, major, college, school, graduated_on
+           FROM alumni_education WHERE user_id IN (${ids.map(() => "?").join(",")})`,
+        ids,
+      )
+    : [[] as BroadcastEducationRow[]];
+
+  const collegeSet = new Set<string>(COLLEGE_OPTIONS);
+  const courseSet = new Set<string>(COURSE_OPTIONS);
+  const majorSet = new Set<string>();
+  const batchSet = new Set<string>();
+  const levelSet = new Set<string>(EDUCATION_LEVELS);
+
+  for (const user of users) {
+    if (user.batch_year) batchSet.add(String(Number(user.batch_year)));
+  }
+  for (const row of education) {
+    const college = row.college ?? row.school;
+    if (college) collegeSet.add(college);
+    if (row.degree) courseSet.add(row.degree);
+    const year = yearOf(row.graduated_on);
+    if (year) batchSet.add(year);
+    if (row.level) levelSet.add(row.level);
+    // Cascading: majors strictly by selected college(s) + course(s).
+    const collegeOk = matchesAnyCollege(college ?? "", filters.colleges);
+    const courseOk = matchesAnyCourse(row.degree ?? "", filters.courses);
+    if (row.major && collegeOk && courseOk) majorSet.add(row.major);
+  }
+
+  // Course options strictly by selected college(s).
+  const courseOptions = filters.colleges.length === 0
+    ? [...courseSet]
+    : [...new Set(filters.colleges.flatMap((college) => coursesForCollege(college)))];
+  // Keep already-selected values reachable.
+  for (const course of filters.courses) courseOptions.push(course);
+
+  return {
+    colleges: [...collegeSet].sort(),
+    courses: [...new Set(courseOptions)].sort(),
+    majors: [...majorSet].sort(),
+    batchYears: [...batchSet].sort((a, b) => Number(b) - Number(a)),
+    educationLevels: [...levelSet],
+    totalVerifiedAlumni: users.length,
+  };
+}
+
+export async function sendOarccBroadcast(input: {
+  message: string;
+  attachments?: ChatAttachment[];
+  filters?: BroadcastFilters;
+}): Promise<{ ok: boolean; message: string; broadcastId?: string; recipientCount?: number }> {
+  const access = await requireAdmin("standard");
+  if (!access.ok) return { ok: false, message: access.message };
+  const message = (input.message ?? "").trim().slice(0, MAX_MESSAGE_LENGTH);
+  const attachments = sanitizeAttachments(input.attachments);
+  if (!message && attachments.length === 0) return { ok: false, message: "Write an announcement or attach a file first." };
+
+  try {
+    await ensureChatTables();
+    const filters = sanitizeBroadcastFilters(input.filters);
+    const recipients = await matchingBroadcastRecipients(filters);
+    if (recipients.length === 0) return { ok: false, message: "No verified alumni match this audience." };
+
+    const broadcastId = randomUUID();
+    const { filterSummary } = filterSummary(filters, recipients.length);
+    const pool = getPool();
+    const senderName = access.admin.fullName ?? access.admin.email ?? "OARCC Announcements";
+    const preview = messagePreview(message, attachments);
+    const filtersJson = JSON.stringify(filters);
+
+    for (const recipient of recipients) {
+      const session = await getOrCreateOpenSession(Number(recipient.id));
+      await pool.execute(
+        `INSERT INTO chat_messages
+           (session_id, sender_type, sender_name, message, is_read, attachments_json,
+            is_announcement, broadcast_id, broadcast_filter_summary, broadcast_filters_json)
+         VALUES (?, 'admin', ?, ?, 0, ?, 1, ?, ?, ?)`,
+        [
+          session.id,
+          senderName,
+          message,
+          attachments.length > 0 ? JSON.stringify(attachments) : null,
+          broadcastId,
+          filterSummary,
+          filtersJson,
+        ],
+      );
+      // Do not switch bot/agent mode; only surface unread + recency.
+      await pool.execute(
+        `UPDATE chat_sessions
+            SET unread_alumni_count = unread_alumni_count + 1,
+                last_message_preview = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?`,
+        [preview.slice(0, 255), session.id],
+      );
+    }
+
+    return { ok: true, message: `Broadcast sent to ${recipients.length} matching alumni.`, broadcastId, recipientCount: recipients.length };
+  } catch (error) {
+    console.error("[chat] Broadcast failed:", error);
+    return { ok: false, message: "The announcement could not be sent. Please try again." };
+  }
+}
+
+export async function getBroadcastHistory(): Promise<BroadcastHistoryItem[]> {
+  const access = await requireAdmin("standard");
+  if (!access.ok) return [];
+  try {
+    await ensureChatTables();
+    const [rows] = await getPool().query<Array<RowDataPacket & {
+      id: number;
+      sender_type: ChatSender;
+      sender_name: string | null;
+      message: string;
+      is_read: number | boolean;
+      is_deleted: number | boolean;
+      is_edited: number | boolean;
+      edit_history: string | ChatEditVersion[] | null;
+      attachments_json: string | ChatAttachment[] | null;
+      is_announcement: number | boolean;
+      broadcast_id: string | null;
+      broadcast_filter_summary: string | null;
+      broadcast_filters_json: string | BroadcastFilters | null;
+      created_at: Date | string;
+      recipient_count: number;
+    }>>(
+      `SELECT m.broadcast_id,
+              MIN(m.id) AS id,
+              ANY_VALUE(m.sender_type) AS sender_type,
+              ANY_VALUE(m.sender_name) AS sender_name,
+              ANY_VALUE(m.message) AS message,
+              ANY_VALUE(m.is_read) AS is_read,
+              MAX(m.is_deleted) AS is_deleted,
+              MAX(m.is_edited) AS is_edited,
+              ANY_VALUE(m.edit_history) AS edit_history,
+              ANY_VALUE(m.attachments_json) AS attachments_json,
+              ANY_VALUE(m.is_announcement) AS is_announcement,
+              m.broadcast_id AS broadcast_id,
+              ANY_VALUE(m.broadcast_filter_summary) AS broadcast_filter_summary,
+              ANY_VALUE(m.broadcast_filters_json) AS broadcast_filters_json,
+              MIN(m.created_at) AS created_at,
+              COUNT(*) AS recipient_count
+         FROM chat_messages m
+        WHERE m.is_announcement = 1 AND m.broadcast_id IS NOT NULL
+        GROUP BY m.broadcast_id
+        ORDER BY created_at DESC`,
+    );
+    return rows.map((row) => ({
+      ...toMessage({ ...row, session_id: 0 } as MessageRow),
+      recipientCount: Number(row.recipient_count ?? 0),
+    }));
+  } catch (error) {
+    console.error("[chat] Broadcast history failed:", error);
+    return [];
+  }
+}
+
+export async function editOarccBroadcast(broadcastId: string, messageInput: string): Promise<ChatActionResult> {
+  const access = await requireAdmin("standard");
+  if (!access.ok) return { ok: false, message: access.message };
+  const message = (messageInput ?? "").trim().slice(0, MAX_MESSAGE_LENGTH);
+  if (!broadcastId || !message) return { ok: false, message: "Broadcast id and message are required." };
+  try {
+    await ensureChatTables();
+    await getPool().execute(
+      `UPDATE chat_messages
+          SET message = ?, is_edited = 1
+        WHERE broadcast_id = ? AND is_announcement = 1 AND is_deleted = 0`,
+      [message, broadcastId],
+    );
+    return { ok: true, message: "Broadcast updated." };
+  } catch (error) {
+    console.error("[chat] Broadcast edit failed:", error);
+    return { ok: false, message: "The announcement could not be updated." };
+  }
+}
+
+export async function deleteOarccBroadcast(broadcastId: string): Promise<ChatActionResult> {
+  const access = await requireAdmin("standard");
+  if (!access.ok) return { ok: false, message: access.message };
+  if (!broadcastId) return { ok: false, message: "Broadcast id is required." };
+  try {
+    await ensureChatTables();
+    await getPool().execute(
+      `UPDATE chat_messages
+          SET is_deleted = 1, message = 'This announcement was deleted', is_edited = 0
+        WHERE broadcast_id = ? AND is_announcement = 1`,
+      [broadcastId],
+    );
+    return { ok: true, message: "Broadcast deleted." };
+  } catch (error) {
+    console.error("[chat] Broadcast delete failed:", error);
+    return { ok: false, message: "The announcement could not be deleted." };
+  }
 }
