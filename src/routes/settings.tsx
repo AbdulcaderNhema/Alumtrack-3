@@ -1,6 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Shield, Bell, KeyRound, MapPinned, Users, CheckCircle2, AlertCircle } from "lucide-react";
+import { Shield, KeyRound, MapPinned, Users, CheckCircle2, AlertCircle } from "lucide-react";
 import { AlumniShell } from "@/components/alumni-shell";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
 import { Toggle } from "@/components/toggle";
@@ -51,40 +51,30 @@ const publicRows: ToggleRow[] = [
   {
     key: "publicShowContact",
     label: "Show my contact number publicly",
-    hint: "Off by default. When on, anonymous visitors can see your mobile number.",
+    hint: "Displays your mobile number on your public Search Alumni card.",
   },
   {
     key: "publicShowEmail",
     label: "Show my email address publicly",
-    hint: "Applies to both personal and Akan email addresses.",
+    hint: "Displays your email address on your public Search Alumni card.",
   },
   {
     key: "publicShowEmployment",
-    label: "Show my job and company in public alumni search",
-    hint: "Only role, company, and general region are shown.",
-  },
-  {
-    key: "publicIncludeRegionStats",
-    label: "Include me in public regional statistics",
-    hint: "Counted as an aggregate number only - never by name.",
+    label: "Show my job and company publicly",
+    hint: "Shows your current position, company, and general region on public search cards.",
   },
 ];
 
 const gisRows: ToggleRow[] = [
   {
     key: "gisShowWorkplace",
-    label: "Map my workplace on the GIS Alumni Map",
-    hint: "Turn off to remove your pin from the map.",
-  },
-  {
-    key: "gisNearbyDiscovery",
-    label: "Let nearby alumni discover and connect with me",
-    hint: "Shows approximate distance, never your exact address.",
+    label: "Show my pin on the GIS Alumni Map",
+    hint: "Displays your location marker and summary card on the alumni map.",
   },
   {
     key: "gisCityOnly",
-    label: "Pin my city only instead of my exact workplace",
-    hint: "Hides your company name and shows a wider location.",
+    label: "Pin my city or region only",
+    hint: "Hides your company name and exact street address, showing only your city or region.",
   },
 ];
 
@@ -92,28 +82,23 @@ const directoryRows: ToggleRow[] = [
   {
     key: "directoryShowFacebook",
     label: "Facebook profile",
-    hint: "Visible to signed-in alumni in the verified directory.",
+    hint: "Shows your Facebook link inside your full profile modal for signed-in alumni.",
   },
   {
     key: "directoryShowWorkplace",
     label: "Current workplace",
-    hint: "Company and position, for signed-in alumni.",
+    hint: "Shows your company/agency and current position to signed-in alumni.",
   },
   {
     key: "directoryShowRegion",
     label: "Region of employment",
-    hint: "General region, no street address.",
+    hint: "Shows your current location/region to signed-in alumni.",
   },
   {
     key: "directoryShowMobile",
     label: "Mobile number",
-    hint: "Shared with fellow verified alumni only.",
+    hint: "Shows your mobile number inside your full profile modal for signed-in alumni.",
   },
-];
-
-const notificationRows: ToggleRow[] = [
-  { key: "notifyEvents", label: "Alumni events and homecoming reminders" },
-  { key: "notifyJobs", label: "New job offerings matching my course" },
 ];
 
 type PasswordForm = { current: string; next: string; confirm: string };
@@ -276,7 +261,7 @@ function SettingsPage() {
             <Shield className="size-4 text-brand" /> Public profile visibility
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Controls what anonymous visitors can see on the public search page.
+            Control which details appear on your card in Search Alumni when visitors are not signed in.
           </p>
           <div className="mt-2 divide-y divide-border">{renderRows(publicRows)}</div>
         </section>
@@ -286,7 +271,7 @@ function SettingsPage() {
             <MapPinned className="size-4 text-brand" /> GIS Alumni Map preferences
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Opt in or out of having your workplace location mapped.
+            Control how your location appears on the interactive GIS Alumni Map.
           </p>
           <div className="mt-2 divide-y divide-border">{renderRows(gisRows)}</div>
         </section>
@@ -296,17 +281,10 @@ function SettingsPage() {
             <Users className="size-4 text-brand" /> Verified alumni directory
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Choose which details fellow registered alumni can see. Public switches above still
-            apply.
+            Choose which details fellow signed-in alumni can see when opening your full profile.
+            OARCC administrators always retain access for official tracer records.
           </p>
           <div className="mt-2 divide-y divide-border">{renderRows(directoryRows)}</div>
-        </section>
-
-        <section className="w-full rounded-lg border border-border bg-card p-5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Bell className="size-4 text-brand" /> Notifications
-          </h2>
-          <div className="mt-2 divide-y divide-border">{renderRows(notificationRows)}</div>
         </section>
 
         <section className="w-full rounded-lg border border-border bg-card p-5">
