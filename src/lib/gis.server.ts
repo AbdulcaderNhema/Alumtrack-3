@@ -3,6 +3,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import type { AlumniMapPin } from "../data/gis";
 import { getSessionUser } from "./auth.server";
 import { getPool } from "./db.server";
+import { ensurePrivacySettingsSchema } from "./settings.server";
 import { ensureSoftDeleteColumns } from "./soft-delete.server";
 import {
   countryCentroid,
@@ -40,6 +41,7 @@ type MapRow = RowDataPacket & {
   address_subdivision: string | null;
   address_street: string | null;
   gis_show_workplace: number | null;
+  gis_nearby_discovery: number | null;
   gis_city_only: number | null;
 };
 
@@ -94,6 +96,7 @@ export async function listAlumniMapPins(
   const isAdminSurface = includeOptOut || isAdmin;
   try {
     await ensureSoftDeleteColumns();
+    await ensurePrivacySettingsSchema();
     const [rows] = await getPool().query<MapRow[]>(
       `SELECT p.id, p.user_id, p.first_name, p.middle_name, p.last_name,
               p.course, p.batch_year,
@@ -116,7 +119,7 @@ export async function listAlumniMapPins(
               cur.city AS address_city, cur.province AS address_province,
               cur.country AS address_country, cur.subdivision AS address_subdivision,
               cur.street AS address_street,
-              ps.gis_show_workplace, ps.gis_city_only
+              ps.gis_show_workplace, ps.gis_nearby_discovery, ps.gis_city_only
          FROM alumni_profiles p
          JOIN users u ON u.id = p.user_id AND u.is_active = 1 AND COALESCE(u.is_deleted, 0) = 0
     LEFT JOIN alumni_addresses cur ON cur.user_id = p.user_id AND cur.kind = 'current'
@@ -245,6 +248,7 @@ export async function listAlumniMapPins(
         region: pinProvince,
         country: pinCountry,
         precision: pinCity ? "city" : "state",
+        allowNearbyConnect: row.gis_nearby_discovery !== 0,
         lat: cityOnly ? coarsen(lat) : lat,
         lng: cityOnly ? coarsen(lng) : lng,
         course: row.course?.trim() || "Course not provided",

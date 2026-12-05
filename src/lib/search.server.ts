@@ -2,6 +2,7 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import { getSessionUser } from "./auth.server";
 import { getPool } from "./db.server";
+import { ensurePrivacySettingsSchema } from "./settings.server";
 import { ensureSoftDeleteColumns } from "./soft-delete.server";
 import { formatAddress, fullName } from "./profile-format";
 import { formatLocationLabel } from "./geo";
@@ -95,6 +96,7 @@ function enabled(value: number | null, fallback: boolean): boolean {
 export async function listPublicAlumni(): Promise<PublicAlumniResult> {
   try {
     await ensureSoftDeleteColumns();
+    await ensurePrivacySettingsSchema();
     await ensureAvatarSchema();
     const viewer = await getSessionUser();
     const signedIn = viewer !== null;
@@ -157,14 +159,10 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
     //   either are FILTERED OUT entirely (no card, no pin, no contacts).
     // - Owners always see their own card; admins (all tiers) always see
     //   every record with FULL details (no privacy filter).
-    const visibleRows = isAdmin
-      ? rows
-      : rows.filter((row) => {
-          if (viewerId !== null && row.user_id === viewerId) return true;
-          const isMapVisible = enabled(row.gis_show_workplace, true);
-          const isPublicVisible = enabled(row.public_show_employment, true);
-          return isMapVisible && isPublicVisible;
-        });
+    // Public profile switches control FIELDS, not whether an alumnus exists.
+    // Public-search and verified-directory switches are independent, and GIS
+    // opt-out only affects the map. Owners/admins retain their own access.
+    const visibleRows = rows;
 
     const alumni: PublicAlumnus[] = visibleRows.map((row) => {
       const isSelf = viewerId !== null && row.user_id === viewerId;
@@ -233,7 +231,7 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
           : null,
         region: showGeneralRegion ? generalRegion : null,
         location: showDetailed ? detailedLocation : null,
-        status: statusLabel(row.employment_status),
+        status: showJob ? statusLabel(row.employment_status) : "Not provided",
         mobile: showMobile ? row.mobile_number?.trim() || null : null,
         emails: showEmail
           ? [row.contact_email, row.akan_email].map((value) => value?.trim() ?? "").filter(Boolean)

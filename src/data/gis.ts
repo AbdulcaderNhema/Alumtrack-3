@@ -70,6 +70,8 @@ export type AlumniMapPin = {
   city: string;
   /** Province / emirate / governorate. */
   region: string;
+  /** Whether this alumnus opts into nearby discovery / connect prompts. */
+  allowNearbyConnect?: boolean;
   country: string;
   precision: GeoPrecision;
   lat: number;

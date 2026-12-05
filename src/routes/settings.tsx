@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { Shield, Bell, KeyRound, MapPinned, Users, CheckCircle2, AlertCircle } from "lucide-react";
 import { AlumniShell } from "@/components/alumni-shell";
@@ -111,6 +111,7 @@ const blankPasswordForm: PasswordForm = { current: "", next: "", confirm: "" };
 
 function SettingsPage() {
   const data = Route.useLoaderData();
+  const router = useRouter();
   const user = data.workspace.ok ? data.workspace.user : null;
 
   const [settings, setSettings] = useState<PrivacySettings | null>(
@@ -160,6 +161,7 @@ function SettingsPage() {
       }
       setSavedSettings(settings);
       setToast(result.message);
+      await router.invalidate();
     } catch (error) {
       console.error(error);
       setSaveError("Your settings could not be saved. Please try again.");
@@ -198,6 +200,7 @@ function SettingsPage() {
       }
       closePasswordModal();
       setToast(result.message);
+      await router.invalidate();
     } catch (error) {
       console.error(error);
       setPasswordError("Something went wrong. Please try again.");

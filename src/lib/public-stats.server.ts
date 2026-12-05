@@ -2,6 +2,7 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "./db.server";
 import { manilaDate } from "./manila-time";
+import { ensurePrivacySettingsSchema } from "./settings.server";
 import { ensureSoftDeleteColumns } from "./soft-delete.server";
 import type { PublicStats, PublicStatsResult } from "./public-stats.types";
 
@@ -34,6 +35,7 @@ type SectorRow = RowDataPacket & {
 
 const VERIFIED_ACTIVE =
   "p.verification_status = 'verified' AND u.is_active = 1 AND COALESCE(p.is_deleted, 0) = 0 AND COALESCE(u.is_deleted, 0) = 0";
+const REGIONAL_STATS_OPT_IN = "AND COALESCE(ps.public_include_region_stats, 1) = 1";
 
 /** Friendly labels for the `alumni_employment.sector` enum. */
 function industryLabel(sector: string): string {
@@ -63,6 +65,7 @@ function industryLabel(sector: string): string {
 export async function getPublicStats(): Promise<PublicStatsResult> {
   const currentYear = Number(manilaDate(new Date()).slice(0, 4)) || new Date().getFullYear();
   await ensureSoftDeleteColumns();
+  await ensurePrivacySettingsSchema();
   const pool = getPool();
 
   try {
@@ -86,14 +89,18 @@ export async function getPublicStats(): Promise<PublicStatsResult> {
             SUM(p.employment_status = 'unknown') AS unknown
            FROM alumni_profiles p
            JOIN users u ON u.id = p.user_id
-          WHERE ${VERIFIED_ACTIVE}`,
+           LEFT JOIN alumni_privacy_settings ps ON ps.user_id = p.user_id
+          WHERE ${VERIFIED_ACTIVE}
+             ${REGIONAL_STATS_OPT_IN}`,
       ),
       // Distinct colleges actually present in the data (not a static list).
       pool.query<CollegeRow[]>(
         `SELECT TRIM(p.college) AS college, COUNT(*) AS n
            FROM alumni_profiles p
            JOIN users u ON u.id = p.user_id
+           LEFT JOIN alumni_privacy_settings ps ON ps.user_id = p.user_id
           WHERE ${VERIFIED_ACTIVE}
+             ${REGIONAL_STATS_OPT_IN}
             AND p.college IS NOT NULL
             AND TRIM(p.college) <> ''
             AND LOWER(TRIM(p.college)) <> 'not provided'
@@ -119,7 +126,9 @@ export async function getPublicStats(): Promise<PublicStatsResult> {
                )) AS n
            FROM alumni_profiles p
            JOIN users u ON u.id = p.user_id
-          WHERE ${VERIFIED_ACTIVE}`,
+           LEFT JOIN alumni_privacy_settings ps ON ps.user_id = p.user_id
+          WHERE ${VERIFIED_ACTIVE}
+             ${REGIONAL_STATS_OPT_IN}`,
       ),
       pool.query<CountRow[]>(
         `SELECT COUNT(*) AS n
@@ -141,8 +150,10 @@ export async function getPublicStats(): Promise<PublicStatsResult> {
              SELECT COALESCE(NULLIF(TRIM(p.current_country), ''), TRIM(COALESCE(a.country, ''))) AS country
                FROM alumni_profiles p
                JOIN users u ON u.id = p.user_id
+           LEFT JOIN alumni_privacy_settings ps ON ps.user_id = p.user_id
                LEFT JOIN alumni_addresses a ON a.user_id = p.user_id AND a.kind = 'current'
               WHERE ${VERIFIED_ACTIVE}
+             ${REGIONAL_STATS_OPT_IN}
                 AND p.employment_status = 'employed'
            ) t`,
       ),
@@ -152,7 +163,9 @@ export async function getPublicStats(): Promise<PublicStatsResult> {
            FROM alumni_employment emp
            JOIN alumni_profiles p ON p.user_id = emp.user_id
            JOIN users u ON u.id = p.user_id
+           LEFT JOIN alumni_privacy_settings ps ON ps.user_id = p.user_id
           WHERE ${VERIFIED_ACTIVE}
+             ${REGIONAL_STATS_OPT_IN}
             AND emp.is_current = 1
           GROUP BY emp.sector`,
       ),
