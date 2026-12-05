@@ -167,13 +167,14 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
     const alumni: PublicAlumnus[] = visibleRows.map((row) => {
       const isSelf = viewerId !== null && row.user_id === viewerId;
       const bypass = isAdmin || isSelf;
-      // Job Title / Company gated by "Current workplace" (plus the public
-      // switch for everyone - public switches still apply). Admins and
+      // Job Title / Company: public switch gates anonymous public search;
+      // the independent directory switch gates signed-in alumni. Admins and
       // owners bypass every gate for full details.
       const showJob = bypass
         ? true
-        : enabled(row.public_show_employment, true) &&
-          (!signedIn || enabled(row.directory_show_workplace, true));
+        : signedIn
+          ? enabled(row.directory_show_workplace, true)
+          : enabled(row.public_show_employment, true);
       // Location detail gated by "Region of employment" (directory). Signed-in
       // viewers with the switch OFF see neither general nor detailed location
       // (strict hide). Guests always get the general region only.
@@ -183,8 +184,9 @@ export async function listPublicAlumni(): Promise<PublicAlumniResult> {
       // Email has no directory switch - `publicShowEmail` gates it for everyone.
       const showMobile = bypass
         ? true
-        : enabled(row.public_show_contact, false) &&
-          (!signedIn || enabled(row.directory_show_mobile, false));
+        : signedIn
+          ? enabled(row.directory_show_mobile, false)
+          : enabled(row.public_show_contact, false);
       const showEmail = bypass ? true : enabled(row.public_show_email, false);
       const showFacebook = bypass ? true : signedIn && enabled(row.directory_show_facebook, false);
 

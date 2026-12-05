@@ -12,7 +12,17 @@ import {
 } from "@/lib/settings.functions";
 import type { PrivacySettings } from "@/lib/settings.types";
 
+// TanStack Start (not Next.js): `dynamic` is a no-op marker for parity with
+// force-dynamic; real no-cache is enforced via `headers` + non-cacheable
+// POST server functions. Never serve stale cached settings.
+export const dynamic = "force-dynamic";
+
 export const Route = createFileRoute("/settings")({
+  headers: () => ({
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    Pragma: "no-cache",
+    Expires: "0",
+  }),
   head: () => ({
     meta: [
       { title: "Privacy & Settings - AlumTrack MSU Main Campus" },
@@ -156,7 +166,8 @@ function SettingsPage() {
     try {
       const result = await saveMyPrivacySettingsRecord({ data: settings });
       if (!result.ok) {
-        setSaveError(result.message);
+        // Surface the exact server error; never a vague generic message.
+        setSaveError((result as { error?: string }).error || result.message);
         return;
       }
       setSavedSettings(settings);
@@ -164,8 +175,15 @@ function SettingsPage() {
       await router.invalidate();
     } catch (error) {
       console.error(error);
-      const detail = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown save error.";
-      setSaveError(`Your settings could not be saved. Please try again. ${detail}`);
+      // Show whatever the server returned (`error` || `message`), never a vague generic.
+      const e = error as { error?: unknown; message?: unknown } | null;
+      const serverDetail =
+        (typeof e?.error === "string" && e.error) ||
+        (typeof e?.message === "string" && e.message) ||
+        (error instanceof Error && error.message) ||
+        (typeof error === "string" && error) ||
+        "Unknown save error.";
+      setSaveError(`Your settings could not be saved: ${serverDetail}`);
     } finally {
       setSavingSettings(false);
     }

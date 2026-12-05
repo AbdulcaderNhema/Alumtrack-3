@@ -165,7 +165,7 @@ export async function saveMyPrivacySettings(
   } catch (error) {
     const detail = errorMessage(error);
     console.error("[settings] Privacy settings save failed:", error);
-    return { ok: false, message: `Your settings could not be saved. Please try again. ${detail}`, error: detail };
+    return { ok: false, message: `Your settings could not be saved: ${detail}`, error: detail };
   }
 }
 
@@ -193,7 +193,7 @@ export async function saveMyPrivacySetting(key: string, value: boolean): Promise
   } catch (error) {
     const detail = errorMessage(error);
     console.error("[settings] Privacy settings save failed:", error);
-    return { ok: false, message: `Your settings could not be saved. Please try again. ${detail}`, error: detail };
+    return { ok: false, message: `Your settings could not be saved: ${detail}`, error: detail };
   }
 }
 
