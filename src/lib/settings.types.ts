@@ -39,4 +39,6 @@ export type PrivacySettingsResult =
   | { ok: true; settings: PrivacySettings }
   | { ok: false; message: string };
 
-export type SettingsActionResult = { ok: true; message: string } | { ok: false; message: string };
+export type SettingsActionResult =
+  | { ok: true; message: string }
+  | { ok: false; message: string; error?: string };

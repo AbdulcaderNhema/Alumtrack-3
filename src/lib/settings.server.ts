@@ -47,6 +47,16 @@ function sqlIdentifier(name: string): string {
   return `\`${name.replace(/`/g, "``")}\``;
 }
 
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return "Unknown database error.";
+  }
+}
+
 async function addColumnIfMissing(column: string, defaultValue: 0 | 1): Promise<void> {
   const pool = getPool();
   const [rows] = await pool.query<RowDataPacket[]>(
@@ -153,8 +163,9 @@ export async function saveMyPrivacySettings(
     );
     return { ok: true, message: "Your privacy & settings have been saved." };
   } catch (error) {
+    const detail = errorMessage(error);
     console.error("[settings] Privacy settings save failed:", error);
-    return { ok: false, message: "Your settings could not be saved. Please try again." };
+    return { ok: false, message: `Your settings could not be saved. Please try again. ${detail}`, error: detail };
   }
 }
 
@@ -180,8 +191,9 @@ export async function saveMyPrivacySetting(key: string, value: boolean): Promise
     );
     return { ok: true, message: "Your privacy settings were saved." };
   } catch (error) {
+    const detail = errorMessage(error);
     console.error("[settings] Privacy settings save failed:", error);
-    return { ok: false, message: "Your settings could not be saved. Please try again." };
+    return { ok: false, message: `Your settings could not be saved. Please try again. ${detail}`, error: detail };
   }
 }
 

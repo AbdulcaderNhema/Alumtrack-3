@@ -164,7 +164,8 @@ function SettingsPage() {
       await router.invalidate();
     } catch (error) {
       console.error(error);
-      setSaveError("Your settings could not be saved. Please try again.");
+      const detail = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown save error.";
+      setSaveError(`Your settings could not be saved. Please try again. ${detail}`);
     } finally {
       setSavingSettings(false);
     }
