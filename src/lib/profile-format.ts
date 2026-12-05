@@ -29,6 +29,14 @@ export function toIsoDate(value: string | null | undefined): string {
   const display = /^(\d{2})-(\d{2})-(\d{4})$/.exec(trimmed);
   if (display) return `${display[3]}-${display[2]}-${display[1]}`;
 
+  // MM/DD/YYYY (and M/D/YYYY) -> ISO. Requirement: normalize member/graduation dates.
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed);
+  if (us) {
+    const month = (us[1] ?? "").padStart(2, "0");
+    const day = (us[2] ?? "").padStart(2, "0");
+    return `${us[3] ?? ""}-${month}-${day}`;
+  }
+
   return "";
 }
 

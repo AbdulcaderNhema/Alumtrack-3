@@ -111,8 +111,13 @@ const organizationSchema = z.object({
   position: optionalText(200),
   contactNo: optionalText(50),
   email: emailOrEmpty,
-  memberSince: isoDateOrEmpty,
-  organizationType: z.enum(["Secular", "Non-secular"]).optional().default("Secular"),
+  // Accept empty / ISO / DD-MM-YYYY / MM/DD/YYYY; normalized to ISO-or-NULL server-side.
+  memberSince: z.string().trim().max(50).optional().default(""),
+  organizationType: z
+    .enum(["Secular", "Non-secular"])
+    .optional()
+    .default("Secular")
+    .catch("Secular"),
 });
 
 const idSchema = z.object({ id: z.number().int().positive() });

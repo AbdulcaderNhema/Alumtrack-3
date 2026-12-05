@@ -84,4 +84,4 @@ export type MyWorkspace =
 export type AlumniSessionResult =
   { ok: true; user: AlumniSessionUser | null } | { ok: false; message: string };
 
-export type SaveResult = { ok: true; message: string } | { ok: false; message: string };
+export type SaveResult = { ok: true; message: string } | { ok: false; message: string; error?: string };

@@ -74,11 +74,18 @@ function OrganizationFormModal({
         toast.success(result.message);
         onSaved();
       } else {
-        toast.error(result.message);
+        toast.error(("error" in result && result.error) || result.message);
       }
     } catch (error) {
       console.error("[organization] Save failed:", error);
-      toast.error("We could not save this organization. Please try again.");
+      const e = error as { error?: unknown; message?: unknown } | null;
+      const detail =
+        (typeof e?.error === "string" && e.error) ||
+        (typeof e?.message === "string" && e.message) ||
+        (error instanceof Error && error.message) ||
+        (typeof error === "string" && error) ||
+        "Unknown save error.";
+      toast.error(`We could not save this organization: ${detail}`);
     } finally {
       setSaving(false);
     }

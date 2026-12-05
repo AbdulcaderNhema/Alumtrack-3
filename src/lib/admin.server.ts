@@ -4,7 +4,7 @@ import { getSessionUser, hashPassword, type AuthUser } from "./auth.server";
 import { getPool } from "./db.server";
 import { manilaClock, manilaDate } from "./manila-time";
 import { ensureOrganizationTypeColumn } from "./organization-type.server";
-import { formatAddress, formatDate, fullName, calculateAge, relativeTime } from "./profile-format";
+import { formatAddress, formatDate, fullName, calculateAge, relativeTime, toIsoDate } from "./profile-format";
 import { formatLocationLabel, savedLocation } from "./geo";
 import { isAdminRole, type AdminRole } from "./session";
 import { ensureSoftDeleteColumns, notDeleted } from "./soft-delete.server";
@@ -488,7 +488,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
         position: row.position ?? "",
         contactNo: row.contact_no ?? "",
         email: row.email ?? "",
-        memberSince: formatDate(row.member_since),
+        memberSince: toIsoDate(formatDate(row.member_since)),
         organizationType: row.organization_type === "Non-secular" ? "Non-secular" : "Secular",
       });
       organizationByUser.set(row.user_id, list);
@@ -802,7 +802,7 @@ async function saveOrganization(
       organization.position.trim() || null,
       organization.contactNo.trim() || null,
       organization.email.trim().toLowerCase() || null,
-      organization.memberSince || null,
+      toIsoDate(organization.memberSince ?? "") || null,
       organization.organizationType === "Non-secular" ? "Non-secular" : "Secular",
     ],
   );

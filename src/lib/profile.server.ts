@@ -289,7 +289,7 @@ function mapOrganizations(records: OrganizationRow[]): AdminOrganizationRecord[]
     position: record.position ?? "",
     contactNo: record.contact_no ?? "",
     email: record.email ?? "",
-    memberSince: formatDate(record.member_since),
+    memberSince: toIsoDate(formatDate(record.member_since)),
     organizationType: record.organization_type === "Non-secular" ? "Non-secular" : "Secular",
   }));
 }
@@ -1028,7 +1028,7 @@ export async function saveMyOrganization(input: OrganizationRecordInput): Promis
         [...values, input.id, editor.userId],
       );
       if (result.affectedRows === 0) {
-        return { ok: false, message: "That organization could not be found." };
+        return { ok: false, message: "That organization could not be found.", error: "That organization could not be found." };
       }
     } else {
       await pool.execute(
@@ -1045,7 +1045,8 @@ export async function saveMyOrganization(input: OrganizationRecordInput): Promis
     };
   } catch (error) {
     console.error("[profile] Save organization failed:", error);
-    return { ok: false, message: "That organization could not be saved. Please try again." };
+    const detail = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown database error.";
+    return { ok: false, message: `That organization could not be saved: ${detail}`, error: detail };
   }
 }
 
