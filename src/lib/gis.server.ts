@@ -43,6 +43,9 @@ type MapRow = RowDataPacket & {
   gis_show_workplace: number | null;
   gis_nearby_discovery: number | null;
   gis_city_only: number | null;
+  public_show_employment: number | null;
+  employment_company: string | null;
+  employment_position: string | null;
 };
 
 export type AlumniMapPinsResult =
@@ -60,6 +63,12 @@ function abbreviate(firstName: string, middleName: string | null, lastName: stri
 /** About 11 km at one decimal place: enough to show a city, not a workplace. */
 function coarsen(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+function capitalize(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return trimmed;
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
 function toNumber(value: number | string | null): number | null {
@@ -115,11 +124,13 @@ export async function listAlumniMapPins(
               p.employment_status, p.current_position,
               p.current_company, p.current_region, p.current_city, p.current_country, p.birth_place,
               emp.company_address AS workplace_address,
+              emp.company AS employment_company,
+              emp.position AS employment_position,
               p.latitude, p.longitude,
               cur.city AS address_city, cur.province AS address_province,
               cur.country AS address_country, cur.subdivision AS address_subdivision,
               cur.street AS address_street,
-              ps.gis_show_workplace, ps.gis_nearby_discovery, ps.gis_city_only
+              ps.gis_show_workplace, ps.gis_nearby_discovery, ps.gis_city_only, ps.public_show_employment
          FROM alumni_profiles p
          JOIN users u ON u.id = p.user_id AND u.is_active = 1 AND COALESCE(u.is_deleted, 0) = 0
     LEFT JOIN alumni_addresses cur ON cur.user_id = p.user_id AND cur.kind = 'current'
@@ -237,12 +248,33 @@ export async function listAlumniMapPins(
               ? toBatchYear(row.postgrad_grad_year)
               : toBatchYear(row.batch_year);
 
+      // Company + Job Title privacy (no extra switches): hide BOTH when
+      // `pinCityOnly` (gis_city_only) is ON OR public job visibility
+      // (`showJobPublic`, public_show_employment) is OFF. OARCC admins keep full data.
+      const showJobPublic = row.public_show_employment !== 0;
+      const hideEmployment = !isAdminSurface && (cityOnly || !showJobPublic);
+
+      // Company / Institution: resolve from the latest/current employment record
+      // first (`alumni_employment.company`), then `alumni_profiles.current_company`.
+      // NEVER show "Not employed - open to opportunities" for an employed alumnus.
+      const rawCompany = (row.employment_company?.trim() || row.current_company?.trim() || "");
+      const companyIsNotEmployed = /not employed|open to opportunities|unemployed|not applicable/i.test(rawCompany);
+      let company: string | null;
+      if (hideEmployment) company = null;
+      else if (!employed) company = "Not employed - open to opportunities";
+      else company = (!companyIsNotEmployed && rawCompany) || "Company not specified";
+
+      // Job Title: resolve current position, format cleanly, capitalize first letter.
+      const rawRole = employed ? (row.employment_position?.trim() || row.current_position?.trim() || "") : "";
+      const role = !employed ? "Seeking employment" : capitalize(rawRole || "Employed");
+
       pins.push({
         id: `pin-${row.user_id}`,
         name: abbreviate(row.first_name, row.middle_name, row.last_name),
-        role: employed ? position || "Employed" : "Seeking employment",
+        role,
         status: employed ? "Employed" : "Unemployed",
-        company: employed && !cityOnly ? row.current_company?.trim() || null : null,
+        company,
+        employmentDetailsPrivate: hideEmployment,
         city: pinCity || displayLabel || pinCountry || "Unknown",
         // Province/State for PH labels; overseas popups hide this and show City, Country.
         region: pinProvince,

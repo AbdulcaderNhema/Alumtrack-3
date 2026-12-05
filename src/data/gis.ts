@@ -66,6 +66,8 @@ export type AlumniMapPin = {
   role: string;
   status: EmploymentStatus;
   company: string | null;
+  /** True when company + job title are hidden (city-only pin or job visibility off). */
+  employmentDetailsPrivate?: boolean;
   /** City or municipality. */
   city: string;
   /** Province / emirate / governorate. */

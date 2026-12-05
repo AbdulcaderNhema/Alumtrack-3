@@ -227,13 +227,21 @@ function PinCard({ pin }: { pin: AlumniMapPin }) {
         <span className="text-[11px] font-semibold leading-tight text-foreground">{pin.name}</span>
         <StatusPill status={pin.status} />
       </div>
-      <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
-        <span className="font-semibold text-foreground">Company / Institution:</span>{" "}
-        {pin.company ?? "Not employed - open to opportunities"}
-      </p>
-      <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
-        <span className="font-semibold text-foreground">Job Title:</span> {pin.role}
-      </p>
+      {pin.employmentDetailsPrivate ? (
+        <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+          Employment details private
+        </p>
+      ) : (
+        <>
+          <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+            <span className="font-semibold text-foreground">Company / Institution:</span>{" "}
+            {pin.company ?? (pin.status === "Unemployed" ? "Not employed - open to opportunities" : "Company not specified")}
+          </p>
+          <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+            <span className="font-semibold text-foreground">Job Title:</span> {pin.role}
+          </p>
+        </>
+      )}
       <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
         <span className="font-semibold text-foreground">Course &amp; Batch Year:</span> {pin.course}
         , Batch {pin.batch}
