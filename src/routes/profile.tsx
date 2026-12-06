@@ -81,7 +81,7 @@ function AddressSummary({ title, address }: { title: string; address: AddressInp
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-5">
+    <div className="h-fit w-full break-inside-avoid mb-4 rounded-lg border border-border bg-card p-5">
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <div className="mt-4 space-y-4">{children}</div>
     </div>
@@ -202,7 +202,7 @@ function ProfilePage() {
         )}
       </div>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 columns-1 md:columns-2 gap-4">
         <Card title="Personal details">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Last name" value={profile.lastName} />
@@ -222,22 +222,21 @@ function ProfilePage() {
           </p>
         </Card>
 
-        <div className="space-y-4">
           <Card title="Address">
             <AddressSummary title="Current address" address={profile.currentAddressParts} />
             <AddressSummary title="Home address" address={profile.homeAddressParts} />
           </Card>
 
           <Card title="Contact details">
-            <Field label="Active mobile number" value={profile.mobileNumber} />
-            <Field label="Active email address" value={profile.contactEmail} />
-            <Field label="Akan email address" value={profile.akanEmail} />
-            <Field label="Facebook account" value={profile.facebook} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Active mobile number" value={profile.mobileNumber} />
+              <Field label="Active email address" value={profile.contactEmail} />
+              <Field label="Akan email address" value={profile.akanEmail} />
+              <Field label="Facebook account" value={profile.facebook} />
+            </div>
           </Card>
-        </div>
-      </div>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+
         <Card title="Educational background">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-brand">
@@ -309,9 +308,7 @@ function ProfilePage() {
             </div>
           )}
         </Card>
-      </div>
 
-      <div className="mt-4">
         <Card title="Organization / group affiliation">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-brand">
@@ -327,7 +324,7 @@ function ProfilePage() {
               No organization or group affiliation on file.
             </p>
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {profile.organizations.map((record, index) => (
                 <div
                   key={`${record.name}-${index}`}
@@ -347,7 +344,6 @@ function ProfilePage() {
           )}
         </Card>
       </div>
-
       {editing && data.editable && (
         <ProfileEditModal
           initial={data.editable}
