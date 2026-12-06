@@ -2351,11 +2351,11 @@ function AdminAlumni() {
             </MiniCard>
 
             </div>
-            <div className={"flex flex-col sm:flex-row items-center justify-end gap-3" + (canManage ? "" : "")}>
+            <div className={"flex flex-row items-center justify-between sm:justify-end gap-3 w-full" + (canManage ? "" : "")}>
               <button
                 type="button"
                 onClick={() => setViewing(null)}
-                className="inline-flex items-center justify-center whitespace-nowrap px-6 py-2.5 min-w-[140px] rounded-md border border-border text-sm font-semibold text-foreground hover:border-brand"
+                className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[120px] px-4 sm:px-6 py-2.5 whitespace-nowrap rounded-md border border-border text-sm font-semibold text-foreground hover:border-brand"
               >
                 Close
               </button>
@@ -2368,7 +2368,7 @@ function AdminAlumni() {
                     setEditing(viewing);
                     setViewing(null);
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-6 py-2.5 min-w-[140px] rounded-md bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
+                  className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[140px] px-4 sm:px-6 py-2.5 whitespace-nowrap gap-1.5 rounded-md bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
                 >
                   <Pencil className="size-3.5" /> Edit record
                 </button>
