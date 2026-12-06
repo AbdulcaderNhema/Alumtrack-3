@@ -47,7 +47,7 @@ export async function getSystemUsage(): Promise<SystemUsageResult> {
       pool.query<CountRow[]>(
         `SELECT
            (SELECT COUNT(DISTINCT user_id) FROM sessions WHERE expires_at > UTC_TIMESTAMP()) AS active_sessions,
-           (SELECT COUNT(*) FROM users WHERE COALESCE(is_deleted, 0) = 0 AND DATE(CONVERT_TZ(last_login_at, '+00:00', '+08:00')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+08:00'))) AS logins_today,
+           (SELECT COUNT(DISTINCT user_id) FROM access_logs WHERE action = 'Login' AND DATE(CONVERT_TZ(created_at, '+00:00', '+08:00')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+08:00'))) AS logins_today,
            (SELECT COUNT(DISTINCT p.current_region)
               FROM sessions s
               JOIN alumni_profiles p ON p.user_id = s.user_id AND COALESCE(p.is_deleted, 0) = 0
@@ -97,6 +97,7 @@ export async function getSystemUsage(): Promise<SystemUsageResult> {
             .join(", ") || "-";
         return {
           id: `log-${row.id}`,
+          userId: row.user_id === null || row.user_id === undefined ? null : String(row.user_id),
           user: row.user_name?.trim() || "-",
           role: row.role === "ADMIN" ? ("Admin" as const) : ("Alumni" as const),
           action: row.action === "Logout" ? ("Logout" as const) : ("Login" as const),

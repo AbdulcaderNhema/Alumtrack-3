@@ -5,6 +5,8 @@
  */
 export type AccessLogEntry = {
   id: string;
+  /** `access_logs.user_id` (null when the account was removed); used for distinct-user counts. */
+  userId: string | null;
   user: string;
   role: "Alumni" | "Admin";
   action: "Login" | "Logout";

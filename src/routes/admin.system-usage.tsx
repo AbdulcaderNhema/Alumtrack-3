@@ -94,6 +94,29 @@ function SystemUsagePage() {
     [logs, year, month, day, monthIndex, role],
   );
 
+  // ---- KPIs computed from the currently filtered access logs (Asia/Manila) ----
+  const isFiltered = Boolean(
+    year.trim() || month.trim() || day.trim() || role.trim() || monthIndex >= 0,
+  );
+  // Card 1: distinct users (matching active filters / role) whose latest recorded action is Login.
+  const activeLoginUsers = useMemo(() => {
+    const latestByUser = new Map<string, string>();
+    for (const log of filtered) {
+      const key = log.userId ?? log.user;
+      if (!latestByUser.has(key)) latestByUser.set(key, log.action);
+    }
+    let count = 0;
+    for (const action of latestByUser.values()) if (action === "Login") count += 1;
+    return count;
+  }, [filtered]);
+  const filteredLoginEvents = useMemo(() => filtered.filter((log) => log.action === "Login"), [filtered]);
+  const uniqueFilteredUsers = useMemo(() => {
+    const keys = new Set<string>();
+    for (const log of filteredLoginEvents) keys.add(log.userId ?? log.user);
+    return keys.size;
+  }, [filteredLoginEvents]);
+  const totalAccessLogs = usage?.totalAccessLogs ?? logs.length;
+
   // Logins per day from the access log timestamps (Asia/Manila dates).
   const loginsByDay = useMemo(() => {
     const counts = new Map<string, number>();
@@ -123,10 +146,19 @@ function SystemUsagePage() {
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label="Active login sessions" value={usage?.activeSessions ?? 0} />
-        <Metric label="Logins today" value={usage?.loginsToday ?? 0} />
-        <Metric label="Logins (last 7 days)" value={usage?.loginsLast7Days ?? 0} />
-        <Metric label="Total access logs" value={usage?.totalAccessLogs ?? 0} />
+        <Metric label="Active login sessions" value={activeLoginUsers} />
+        <Metric
+          label={isFiltered ? "Unique users (filtered)" : "Logins today"}
+          value={isFiltered ? uniqueFilteredUsers : (usage?.loginsToday ?? 0)}
+        />
+        <Metric
+          label={isFiltered ? "Login events (filtered)" : "Logins (last 7 days)"}
+          value={isFiltered ? filteredLoginEvents.length : (usage?.loginsLast7Days ?? 0)}
+        />
+        <Metric
+          label={isFiltered ? "Matching access logs" : "Total access logs"}
+          value={isFiltered ? filtered.length : totalAccessLogs}
+        />
       </div>
 
       <div className="mt-4 rounded-lg border border-border bg-card p-4">
