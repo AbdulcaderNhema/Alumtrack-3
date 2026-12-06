@@ -53,6 +53,39 @@ const themeStyles = {
 
 type LightboxImage = { url: string; name: string };
 
+/**
+ * Download an image as a real file. Fetch -> blob -> object URL -> temporary
+ * <a download>. Falls back cleanly if CORS blocks fetch. Never triggers
+ * image zoom or opens a zoomed browser tab.
+ */
+async function downloadImage(imageUrl: string, filename: string): Promise<void> {
+  const safeName = (filename || "image").replace(/[\\/:*?"<>|]+/g, "_").trim() || "image";
+  try {
+    const response = await fetch(imageUrl);
+    if (!response.ok) throw new Error(`Fetch failed: ${response.status}`);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = safeName;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  } catch {
+    // CORS / network fallback: let the browser download directly.
+    const anchor = document.createElement("a");
+    anchor.href = imageUrl;
+    anchor.download = safeName;
+    anchor.rel = "noopener noreferrer";
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }
+}
+
 function Lightbox({
   images,
   initialIndex,
@@ -140,13 +173,17 @@ function Lightbox({
       <div className="max-h-[90vh] max-w-[95vw]" onClick={(event) => event.stopPropagation()}>
         <img src={current.url} alt={current.name} className="max-h-[82vh] max-w-full rounded-xl object-contain" />
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <a
-            href={current.url}
-            download={current.name}
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              event.preventDefault();
+              void downloadImage(current.url, current.name);
+            }}
             className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#5A0012] hover:bg-[#F5EFE6]"
           >
             <Download className="size-4" /> Save
-          </a>
+          </button>
           {imagesLength > 1 && (
             <span className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-white">
               {activeIndex + 1} / {imagesLength}

@@ -90,29 +90,34 @@ const saveAlumniSchema = z.object({
   region: z.string().max(120).default(""),
   employmentStatus: z.enum(["employed", "unemployed", "unknown"]),
   employment: z
-    .object({
-      position: z.string().max(200).default(""),
-      company: z.string().max(200).default(""),
-      companyAddress: z.string().max(255).default(""),
-      lengthOfEmployment: z.string().max(100).default(""),
-      yearsInOffice: z.string().max(50).default(""),
-      workLocation: z.string().max(50).default(""),
-      sector: z.string().max(100).default(""),
-    })
-    .nullable()
-    .default(null),
+    .array(
+      z.object({
+        id: z.number().int().positive().optional(),
+        position: z.string().max(200).default(""),
+        company: z.string().max(200).default(""),
+        companyAddress: z.string().max(255).default(""),
+        lengthOfEmployment: z.string().max(100).default(""),
+        yearsInOffice: z.string().max(50).default(""),
+        workLocation: z.string().max(50).default(""),
+        sector: z.string().max(100).default(""),
+        isCurrent: z.boolean().optional().default(false),
+      }),
+    )
+    .default([]),
   organization: z
-    .object({
-      name: z.string().max(200).default(""),
-      address: z.string().max(255).default(""),
-      position: z.string().max(200).default(""),
-      contactNo: z.string().max(50).default(""),
-      email: z.string().max(255).default(""),
-      memberSince: z.string().default(""),
-      organizationType: z.enum(["Secular", "Non-secular"]).optional().default("Secular"),
-    })
-    .nullable()
-    .default(null),
+    .array(
+      z.object({
+        id: z.number().int().positive().optional(),
+        name: z.string().max(200).default(""),
+        address: z.string().max(255).default(""),
+        position: z.string().max(200).default(""),
+        contactNo: z.string().max(50).default(""),
+        email: z.string().max(255).default(""),
+        memberSince: z.string().default(""),
+        organizationType: z.enum(["Secular", "Non-secular"]).optional().default("Secular"),
+      }),
+    )
+    .default([]),
 });
 
 const updateAlumniSchema = saveAlumniSchema.extend({

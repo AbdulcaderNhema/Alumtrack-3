@@ -52,8 +52,10 @@ import {
 } from "@/lib/admin.functions";
 import type {
   AdminAlumnus as Alumnus,
+  AdminEmploymentRecord,
   AdminImportHistoryItem,
   AdminImportResult,
+  AdminOrganizationRecord,
 } from "@/lib/admin.types";
 import { calculateAge, toIsoDate } from "@/lib/profile-format";
 import {
@@ -265,20 +267,8 @@ function AdminAlumni() {
   const [wizardCollege, setWizardCollege] = useState("");
   const [wizardBatch, setWizardBatch] = useState("");
   const [wizardRegion, setWizardRegion] = useState("");
-  const [wizardPosition, setWizardPosition] = useState("");
-  const [wizardCompany, setWizardCompany] = useState("");
-  const [wizardCompanyAddress, setWizardCompanyAddress] = useState("");
-  const [wizardLength, setWizardLength] = useState("");
-  const [wizardYears, setWizardYears] = useState("");
-  const [wizardWorkLoc, setWizardWorkLoc] = useState("");
-  const [wizardSector, setWizardSector] = useState("");
-  const [wizardOrgName, setWizardOrgName] = useState("");
-  const [wizardOrgAddress, setWizardOrgAddress] = useState("");
-  const [wizardOrgPosition, setWizardOrgPosition] = useState("");
-  const [wizardOrgContact, setWizardOrgContact] = useState("");
-  const [wizardOrgEmail, setWizardOrgEmail] = useState("");
-  const [wizardOrgSince, setWizardOrgSince] = useState("");
-  const [wizardOrgType, setWizardOrgType] = useState<OrganizationType>("Secular");
+  const [wizardEmployments, setWizardEmployments] = useState<AdminEmploymentRecord[]>([]);
+  const [wizardOrganizations, setWizardOrganizations] = useState<AdminOrganizationRecord[]>([]);
   const [degreeTypes, setDegreeTypes] = useState<string[]>([]);
   const [employed, setEmployed] = useState<"employed" | "unemployed" | "">("");
   const [affiliated, setAffiliated] = useState<"yes" | "no" | "">("");
@@ -337,29 +327,55 @@ function AdminAlumni() {
     setWizardCollege(primaryEducation?.college.trim() || record?.college || "");
     setWizardBatch(syncedBatch || record?.batch || "");
     setWizardRegion(record?.region ?? "");
-    const currentEmployment =
-      record?.employment.find((entry) => entry.isCurrent) ?? record?.employment[0];
+    const employmentRecords = (record?.employment ?? []).map((entry, index) => ({
+      ...entry,
+      position: entry.position ?? "",
+      company: entry.company ?? "",
+      companyAddress: entry.companyAddress ?? "",
+      lengthOfEmployment: entry.lengthOfEmployment ?? "",
+      yearsInOffice: entry.yearsInOffice ?? "",
+      workLocation: entry.workLocation ?? "",
+      sector: entry.sector ?? "",
+      isCurrent: entry.isCurrent ?? false,
+    }));
+    if (employmentRecords.length > 0 && !employmentRecords.some((entry) => entry.isCurrent)) {
+      const first = employmentRecords[0];
+      if (first) employmentRecords[0] = { ...first, isCurrent: true };
+    }
     setEmployed(
       record?.employmentStatus === "employed" || record?.employmentStatus === "unemployed"
         ? record.employmentStatus
         : "",
     );
-    setWizardPosition(currentEmployment?.position ?? record?.job ?? "");
-    setWizardCompany(currentEmployment?.company ?? record?.company ?? "");
-    setWizardCompanyAddress(currentEmployment?.companyAddress ?? "");
-    setWizardLength(currentEmployment?.lengthOfEmployment ?? "");
-    setWizardYears(currentEmployment?.yearsInOffice ?? "");
-    setWizardWorkLoc(currentEmployment?.workLocation ?? "");
-    setWizardSector(currentEmployment?.sector ?? "");
-    const organization = record?.organizations[0];
-    setAffiliated(organization ? "yes" : "");
-    setWizardOrgName(organization?.name ?? "");
-    setWizardOrgAddress(organization?.address ?? "");
-    setWizardOrgPosition(organization?.position ?? "");
-    setWizardOrgContact(organization?.contactNo ?? "");
-    setWizardOrgEmail(organization?.email ?? "");
-    setWizardOrgSince(organization?.memberSince ? toIsoDate(organization.memberSince) : "");
-    setWizardOrgType(organization?.organizationType === "Non-secular" ? "Non-secular" : "Secular");
+    // Fallbacks for legacy records with no employment rows.
+    setWizardEmployments(
+      employmentRecords.length > 0
+        ? employmentRecords
+        : record?.employmentStatus === "employed"
+          ? [{
+              position: record?.job ?? "",
+              company: record?.company ?? "",
+              companyAddress: "",
+              lengthOfEmployment: "",
+              yearsInOffice: "",
+              workLocation: "",
+              sector: "",
+              isCurrent: true,
+            }]
+          : [],
+    );
+    const organizationRecords = (record?.organizations ?? []).map((organization) => ({
+      ...organization,
+      name: organization.name ?? "",
+      address: organization.address ?? "",
+      position: organization.position ?? "",
+      contactNo: organization.contactNo ?? "",
+      email: organization.email ?? "",
+      memberSince: organization.memberSince ? toIsoDate(organization.memberSince) : "",
+      organizationType: (organization.organizationType === "Non-secular" ? "Non-secular" : "Secular") as OrganizationType,
+    }));
+    setAffiliated(organizationRecords.length > 0 ? "yes" : "");
+    setWizardOrganizations(organizationRecords);
   };
 
   const resetWizard = () => {
@@ -550,30 +566,11 @@ function AdminAlumni() {
         region: wizardRegion,
         employmentStatus:
           employed === "employed" || employed === "unemployed" ? employed : "unknown",
-        employment:
-          employed === "employed"
-            ? {
-                position: wizardPosition,
-                company: wizardCompany,
-                companyAddress: wizardCompanyAddress,
-                lengthOfEmployment: wizardLength,
-                yearsInOffice: wizardYears,
-                workLocation: wizardWorkLoc,
-                sector: wizardSector,
-              }
-            : null,
+        employment: employed === "employed" ? wizardEmployments : [],
         organization:
           affiliated === "yes"
-            ? {
-                name: wizardOrgName,
-                address: wizardOrgAddress,
-                position: wizardOrgPosition,
-                contactNo: wizardOrgContact,
-                email: wizardOrgEmail,
-                memberSince: wizardOrgSince,
-                organizationType: wizardOrgType,
-              }
-            : null,
+            ? wizardOrganizations.filter((organization) => organization.name.trim())
+            : [],
       };
       const result = editing
         ? await updateAlumni({ data: { id: editing.id, ...payload } })
@@ -1958,54 +1955,96 @@ function AdminAlumni() {
                 )}
 
                 {employed === "employed" && (
-                  <div className="mt-4 space-y-3 rounded-md border border-border p-4">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <LabeledInput
-                        label="Present position / job"
-                        value={wizardPosition}
-                        onChange={setWizardPosition}
-                      />
-                      <LabeledInput
-                        label="Present company / agency name"
-                        value={wizardCompany}
-                        onChange={setWizardCompany}
-                      />
-                      <LabeledInput
-                        label="Company address"
-                        value={wizardCompanyAddress}
-                        onChange={setWizardCompanyAddress}
-                      />
-                      <LabeledInput
-                        label="Length of employment"
-                        value={wizardLength}
-                        onChange={setWizardLength}
-                        placeholder="e.g. 3 years"
-                      />
-                      <LabeledInput
-                        label="Years assumed in current office / agency"
-                        value={wizardYears}
-                        onChange={setWizardYears}
-                        placeholder="e.g. 2"
-                      />
-                    </div>
-                    <CheckRow
-                      label="Location of employment"
-                      name="location"
-                      options={["Local", "Abroad"]}
-                      value={wizardWorkLoc}
-                      onChange={setWizardWorkLoc}
-                    />
-                    <CheckRow
-                      label="Present employment sector"
-                      name="sector"
-                      options={[
-                        "Government",
-                        "Non-Government / Private Institution",
-                        "Freelance / Entrepreneurial",
-                      ]}
-                      value={wizardSector}
-                      onChange={setWizardSector}
-                    />
+                  <div className="mt-4 space-y-4">
+                    {wizardEmployments.map((employment, empIndex) => (
+                      <div key={employment.id ?? `emp-${empIndex}`} className="space-y-3 rounded-md border border-border p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                            Employment record {empIndex + 1}
+                          </p>
+                          <div className="flex items-center gap-3">
+                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                              <input
+                                type="checkbox"
+                                checked={employment.isCurrent}
+                                onChange={(event) =>
+                                  setWizardEmployments((prev) =>
+                                    prev.map((entry, i) => ({ ...entry, isCurrent: i === empIndex ? event.target.checked : false })),
+                                  )
+                                }
+                              />
+                              Current job
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setWizardEmployments((prev) => prev.filter((_, i) => i !== empIndex))}
+                              className="rounded-md border border-destructive px-2 py-1 text-[11px] font-semibold text-destructive hover:bg-destructive/10"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <LabeledInput
+                            label="Present / Past Position / Job"
+                            value={employment.position}
+                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, position: value } : entry))}
+                          />
+                          <LabeledInput
+                            label="Present / Past Company / Agency Name"
+                            value={employment.company}
+                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, company: value } : entry))}
+                          />
+                          <LabeledInput
+                            label="Company Address"
+                            value={employment.companyAddress}
+                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, companyAddress: value } : entry))}
+                          />
+                          <LabeledInput
+                            label="Length of Employment"
+                            value={employment.lengthOfEmployment}
+                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, lengthOfEmployment: value } : entry))}
+                            placeholder="e.g. 3 years"
+                          />
+                          <LabeledInput
+                            label="Years Assumed in Current Office / Agency"
+                            value={employment.yearsInOffice}
+                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, yearsInOffice: value } : entry))}
+                            placeholder="e.g. 2"
+                          />
+                        </div>
+                        <CheckRow
+                          label="Location of Employment"
+                          name={`location-${empIndex}`}
+                          options={["Local", "Abroad"]}
+                          value={employment.workLocation}
+                          onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, workLocation: value } : entry))}
+                        />
+                        <CheckRow
+                          label="Present Employment Sector"
+                          name={`sector-${empIndex}`}
+                          options={[
+                            "Government",
+                            "Non-Government / Private Institution",
+                            "Freelance / Entrepreneurial",
+                          ]}
+                          value={employment.sector}
+                          onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, sector: value } : entry))}
+                        />
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWizardEmployments((prev) => [
+                          ...prev,
+                          { position: "", company: "", companyAddress: "", lengthOfEmployment: "", yearsInOffice: "", workLocation: "", sector: "", isCurrent: prev.length === 0 },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
+                    >
+                      <Plus className="size-3.5" /> Add employment record
+                    </button>
                   </div>
                 )}
               </div>
@@ -2038,45 +2077,73 @@ function AdminAlumni() {
                 )}
 
                 {affiliated === "yes" && (
-                  <div className="mt-4 rounded-md border border-border p-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                      <LabeledInput
-                        label="GROUP / ORGANIZATION NAME"
-                        value={wizardOrgName}
-                        onChange={(value) => {
-                          setWizardOrgName(value);
-                          if (isReligiousOrganizationName(value)) setWizardOrgType("Non-secular");
-                        }}
-                      />
-                      <OrganizationTypeSelect value={wizardOrgType} onChange={setWizardOrgType} />
-                      <LabeledInput
-                        label="Group / organization address"
-                        value={wizardOrgAddress}
-                        onChange={setWizardOrgAddress}
-                      />
-                      <LabeledInput
-                        label="Position"
-                        value={wizardOrgPosition}
-                        onChange={setWizardOrgPosition}
-                      />
-                      <LabeledInput
-                        label="Contact no."
-                        value={wizardOrgContact}
-                        onChange={setWizardOrgContact}
-                      />
-                      <LabeledInput
-                        label="Email address"
-                        type="email"
-                        value={wizardOrgEmail}
-                        onChange={setWizardOrgEmail}
-                      />
-                      <LabeledInput
-                        label="Membership since"
-                        type="date"
-                        value={wizardOrgSince}
-                        onChange={setWizardOrgSince}
-                      />
-                    </div>
+                  <div className="mt-4 space-y-4">
+                    {wizardOrganizations.map((organization, orgIndex) => (
+                      <div key={organization.id ?? `org-${orgIndex}`} className="space-y-3 rounded-md border border-border p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                            Organization {orgIndex + 1}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setWizardOrganizations((prev) => prev.filter((_, i) => i !== orgIndex))}
+                            className="rounded-md border border-destructive px-2 py-1 text-[11px] font-semibold text-destructive hover:bg-destructive/10"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                          <LabeledInput
+                            label="Group / Organization Name"
+                            value={organization.name}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, name: value, organizationType: isReligiousOrganizationName(value) ? "Non-secular" : entry.organizationType } : entry))}
+                          />
+                          <OrganizationTypeSelect
+                            value={organization.organizationType}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, organizationType: value } : entry))}
+                          />
+                          <LabeledInput
+                            label="Group / Organization Address"
+                            value={organization.address}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, address: value } : entry))}
+                          />
+                          <LabeledInput
+                            label="Position"
+                            value={organization.position}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, position: value } : entry))}
+                          />
+                          <LabeledInput
+                            label="Contact No."
+                            value={organization.contactNo}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, contactNo: value } : entry))}
+                          />
+                          <LabeledInput
+                            label="Email Address"
+                            type="email"
+                            value={organization.email}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, email: value } : entry))}
+                          />
+                          <LabeledInput
+                            label="Membership Since"
+                            type="date"
+                            value={organization.memberSince}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, memberSince: value } : entry))}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWizardOrganizations((prev) => [
+                          ...prev,
+                          { name: "", address: "", position: "", contactNo: "", email: "", memberSince: "", organizationType: "Secular" },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
+                    >
+                      <Plus className="size-3.5" /> Add another organization
+                    </button>
                   </div>
                 )}
               </div>
@@ -2110,9 +2177,9 @@ function AdminAlumni() {
       )}
 
       {viewing && (
-        <Modal title="Alumni Profile Details" onClose={() => setViewing(null)}>
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 rounded-lg border-t-4 border-brand bg-card p-4">
+        <Modal wide title="Alumni Profile Details" onClose={() => setViewing(null)}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2 flex items-center gap-3 rounded-lg border-t-4 border-brand bg-card p-4">
               <ProfileAvatar
                 userId={viewing.userId}
                 name={viewing.name}
@@ -2143,7 +2210,7 @@ function AdminAlumni() {
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="md:col-span-2 grid grid-cols-3 gap-2">
               {[
                 { label: "Batch", value: viewing.batch },
                 { label: "Degrees", value: String(viewing.education.length) },
@@ -2282,7 +2349,7 @@ function AdminAlumni() {
               )}
             </MiniCard>
 
-            <div className={canManage ? "grid grid-cols-2 gap-3" : "grid gap-3"}>
+            <div className={"md:col-span-2 flex flex-col sm:flex-row gap-3 sm:justify-end" + (canManage ? "" : "")}>
               <button
                 type="button"
                 onClick={() => setViewing(null)}

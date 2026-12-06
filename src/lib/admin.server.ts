@@ -761,17 +761,26 @@ async function saveEducation(
 async function saveEmployment(
   connection: import("mysql2/promise").Connection,
   userId: number,
-  employment: AdminAlumniSaveInput["employment"],
+  employments: AdminAlumniSaveInput["employment"],
 ) {
-  await connection.execute("DELETE FROM alumni_employment WHERE user_id = ?", [userId]);
-  if (!employment) return;
-  await connection.execute(
-    `INSERT INTO alumni_employment
-       (user_id, is_current, position, company, company_address, length_of_employment,
-        years_in_office, work_location, sector)
-     VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      userId,
+  const list = (employments ?? []);
+  // Remove rows not present in the submitted array (and clear all when empty).
+  const keepIds = list.filter((entry) => typeof entry.id === "number" && entry.id > 0).map((entry) => Number(entry.id));
+  if (keepIds.length > 0) {
+    const placeholders = keepIds.map(() => "?").join(",");
+    await connection.execute(`DELETE FROM alumni_employment WHERE user_id = ? AND id NOT IN (${placeholders})`, [userId, ...keepIds]);
+  } else {
+    await connection.execute("DELETE FROM alumni_employment WHERE user_id = ?", [userId]);
+  }
+  // Ensure at most one "Current job"; prefer explicit isCurrent, else first.
+  let currentIndex = list.findIndex((entry) => entry.isCurrent);
+  if (currentIndex < 0) currentIndex = list.length > 0 ? 0 : -1;
+  for (let index = 0; index < list.length; index += 1) {
+    const employment = list[index];
+    if (!employment) continue;
+    const isCurrent = index === currentIndex ? 1 : 0;
+    const values = [
+      isCurrent,
       employment.position.trim() || null,
       employment.company.trim() || null,
       employment.companyAddress.trim() || null,
@@ -779,24 +788,45 @@ async function saveEmployment(
       employment.yearsInOffice.trim() || null,
       employment.workLocation.trim() || null,
       employment.sector.trim() || null,
-    ],
-  );
+    ];
+    if (typeof employment.id === "number" && employment.id > 0) {
+      await connection.execute(
+        `UPDATE alumni_employment
+            SET is_current = ?, position = ?, company = ?, company_address = ?, length_of_employment = ?,
+                years_in_office = ?, work_location = ?, sector = ?
+          WHERE id = ? AND user_id = ?`,
+        [...values, Number(employment.id), userId],
+      );
+    } else {
+      await connection.execute(
+        `INSERT INTO alumni_employment
+           (user_id, is_current, position, company, company_address, length_of_employment,
+            years_in_office, work_location, sector)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [userId, ...values],
+      );
+    }
+  }
 }
 
 async function saveOrganization(
   connection: import("mysql2/promise").Connection,
   userId: number,
-  organization: AdminAlumniSaveInput["organization"],
+  organizations: AdminAlumniSaveInput["organization"],
 ) {
-  await connection.execute("DELETE FROM alumni_organizations WHERE user_id = ?", [userId]);
-  if (!organization || !organization.name.trim()) return;
+  const list = (organizations ?? []).filter((organization) => organization.name.trim());
+  // Remove rows not present in the submitted array (and clear all when empty).
+  const keepIds = list.filter((entry) => typeof entry.id === "number" && entry.id > 0).map((entry) => Number(entry.id));
+  if (keepIds.length > 0) {
+    const placeholders = keepIds.map(() => "?").join(",");
+    await connection.execute(`DELETE FROM alumni_organizations WHERE user_id = ? AND id NOT IN (${placeholders})`, [userId, ...keepIds]);
+  } else {
+    await connection.execute("DELETE FROM alumni_organizations WHERE user_id = ?", [userId]);
+  }
+  if (list.length === 0) return;
   await ensureOrganizationTypeColumn();
-  await connection.execute(
-    `INSERT INTO alumni_organizations
-       (user_id, name, address, position, contact_no, email, member_since, organization_type)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      userId,
+  for (const organization of list) {
+    const values = [
       organization.name.trim(),
       organization.address.trim() || null,
       organization.position.trim() || null,
@@ -804,8 +834,23 @@ async function saveOrganization(
       organization.email.trim().toLowerCase() || null,
       toIsoDate(organization.memberSince ?? "") || null,
       organization.organizationType === "Non-secular" ? "Non-secular" : "Secular",
-    ],
-  );
+    ];
+    if (typeof organization.id === "number" && organization.id > 0) {
+      await connection.execute(
+        `UPDATE alumni_organizations
+            SET name = ?, address = ?, position = ?, contact_no = ?, email = ?, member_since = ?, organization_type = ?
+          WHERE id = ? AND user_id = ?`,
+        [...values, Number(organization.id), userId],
+      );
+    } else {
+      await connection.execute(
+        `INSERT INTO alumni_organizations
+           (user_id, name, address, position, contact_no, email, member_since, organization_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [userId, ...values],
+      );
+    }
+  }
 }
 
 async function upsertAddressRow(
@@ -848,7 +893,7 @@ async function upsertAddressRow(
 function profileFields(input: AdminAlumniSaveInput) {
   const { first, middle, last } = splitFullName(input.fullName);
   const location = savedLocation(input.currentAddress);
-  const employment = input.employmentStatus === "employed" ? input.employment : null;
+  const employment = input.employmentStatus === "employed" ? (input.employment ?? []) : [];
   // Server-side dedup + Batch auto-sync: Course/College/Batch always derive
   // from the primary education record (Baccalaureate → Graduate → Post
   // Graduate) when one is present, falling back to the modal dropdowns.

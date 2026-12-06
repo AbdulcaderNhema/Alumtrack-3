@@ -16,7 +16,7 @@ export function Modal({
     <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-foreground/40 p-4 sm:items-center">
       <div
         className={`my-auto w-full rounded-xl border-t-4 border-brand bg-card p-6 shadow-lg ${
-          wide ? "max-w-3xl" : "max-w-lg"
+          wide ? "max-w-4xl lg:max-w-5xl" : "max-w-lg"
         }`}
       >
         <div className="flex items-start justify-between gap-4">

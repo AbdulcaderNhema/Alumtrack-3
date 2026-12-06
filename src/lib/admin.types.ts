@@ -192,24 +192,10 @@ export type AdminAlumniSaveInput = {
   batch: string;
   region: string;
   employmentStatus: "employed" | "unemployed" | "unknown";
-  employment: {
-    position: string;
-    company: string;
-    companyAddress: string;
-    lengthOfEmployment: string;
-    yearsInOffice: string;
-    workLocation: string;
-    sector: string;
-  } | null;
-  organization: {
-    name: string;
-    address: string;
-    position: string;
-    contactNo: string;
-    email: string;
-    memberSince: string;
-    organizationType: import("./organization-type").OrganizationType;
-  } | null;
+  /** All employment records (multi-record); empty array = unemployed / no jobs. */
+  employment: AdminEmploymentRecord[];
+  /** All organization / group affiliations (multi-record); empty array = none. */
+  organization: AdminOrganizationRecord[];
 };
 
 export type AdminAlumniUpdateInput = AdminAlumniSaveInput & { id: number };
