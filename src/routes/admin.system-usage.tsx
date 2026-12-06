@@ -125,8 +125,8 @@ function SystemUsagePage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Active login sessions" value={usage?.activeSessions ?? 0} />
         <Metric label="Logins today" value={usage?.loginsToday ?? 0} />
-        <Metric label="Regions with sessions" value={usage?.regionsWithActivity ?? 0} />
-        <Metric label="Overseas login sessions" value={usage?.overseasSessions ?? 0} />
+        <Metric label="Logins (last 7 days)" value={usage?.loginsLast7Days ?? 0} />
+        <Metric label="Total access logs" value={usage?.totalAccessLogs ?? 0} />
       </div>
 
       <div className="mt-4 rounded-lg border border-border bg-card p-4">

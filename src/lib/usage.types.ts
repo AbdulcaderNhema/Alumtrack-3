@@ -22,6 +22,8 @@ export type SystemUsageData = {
   overseasSessions: number;
   /** True only for Head Admins - detailed login/logout rows are Head-only. */
   canViewAccessLogs: boolean;
+  /** Login events in `access_logs` from the last 7 days. */
+  loginsLast7Days: number;
   /** True total of all stored access logs (never trimmed or capped). */
   totalAccessLogs: number;
   /** All stored access logs, newest first. Head Admin only; preview slices locally. */

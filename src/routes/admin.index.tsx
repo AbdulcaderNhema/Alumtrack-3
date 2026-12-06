@@ -5,6 +5,8 @@ import {
   UserCheck,
   Briefcase,
   Megaphone,
+  TrendingUp,
+  UserMinus,
   History,
   Database,
   LineChart as LineChartIcon,
@@ -90,6 +92,11 @@ const BASE_YEAR_OPTIONS = Array.from({ length: 2026 - 2015 + 1 }, (_, i) => ({
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-PH").format(value);
+}
+
+/** Employment rate: (employed / total) * 100 to one decimal; 0% when no alumni. */
+function employmentRateLabel(totalAlumni: number, employedAlumni: number): string {
+  return totalAlumni > 0 ? `${((employedAlumni / totalAlumni) * 100).toFixed(1)}%` : "0%";
 }
 
 function RegistrationTooltip(props: unknown) {
@@ -262,23 +269,62 @@ function AdminDashboard() {
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {STAT_META.map((meta) => (
-          <Link
-            key={meta.key}
-            to={meta.to}
-            className="group flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 transition-colors hover:border-brand"
-          >
-            <meta.icon className="size-4 shrink-0 text-brand" />
-            <span className="min-w-0">
-              <span className="block text-xl font-bold leading-tight text-foreground">
-                {formatNumber(stats[meta.key])}
-              </span>
-              <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground group-hover:text-brand">
-                {meta.label}
-              </span>
+        <Link
+          to="/admin/alumni"
+          className="group flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 transition-colors hover:border-brand"
+        >
+          <Users className="size-4 shrink-0 text-brand" />
+          <span className="min-w-0">
+            <span className="block text-xl font-bold leading-tight text-foreground">
+              {formatNumber(stats.registeredAlumni)}
             </span>
-          </Link>
-        ))}
+            <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground group-hover:text-brand">
+              Registered alumni
+            </span>
+          </span>
+        </Link>
+        <Link
+          to="/admin/alumni"
+          className="group flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 transition-colors hover:border-brand"
+        >
+          <TrendingUp className="size-4 shrink-0 text-brand" />
+          <span className="min-w-0">
+            <span className="block text-xl font-bold leading-tight text-foreground">
+              {employmentRateLabel(stats.registeredAlumni, stats.employedAlumni)}
+            </span>
+            <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground group-hover:text-brand">
+              Employment rate
+            </span>
+          </span>
+        </Link>
+        <Link
+          to="/admin/map"
+          className="group flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 transition-colors hover:border-brand"
+        >
+          <Briefcase className="size-4 shrink-0 text-brand" />
+          <span className="min-w-0">
+            <span className="block text-xl font-bold leading-tight text-foreground">
+              {formatNumber(stats.employedAlumni)}
+            </span>
+            <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground group-hover:text-brand">
+              Employed alumni
+            </span>
+          </span>
+        </Link>
+        <Link
+          to="/admin/alumni"
+          className="group flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 transition-colors hover:border-brand"
+        >
+          <UserMinus className="size-4 shrink-0 text-brand" />
+          <span className="min-w-0">
+            <span className="block text-xl font-bold leading-tight text-foreground">
+              {formatNumber(Math.max(0, stats.registeredAlumni - stats.employedAlumni))}
+            </span>
+            <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground group-hover:text-brand">
+              Unemployed / seeking
+            </span>
+          </span>
+        </Link>
       </div>
 
       <div className="mt-4 rounded-lg border-l-4 border-highlight bg-card p-4">

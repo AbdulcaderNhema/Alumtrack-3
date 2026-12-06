@@ -59,6 +59,7 @@ export async function getSystemUsage(): Promise<SystemUsageResult> {
              WHERE s.expires_at > UTC_TIMESTAMP()
                AND p.current_country IS NOT NULL AND TRIM(p.current_country) <> ''
                AND LOWER(TRIM(p.current_country)) NOT LIKE '%philippines%') AS overseas,
+           (SELECT COUNT(*) FROM access_logs WHERE action = 'Login' AND created_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY) AS logins_last_7_days,
            (SELECT COUNT(*) FROM access_logs) AS access_logs`,
       ),
       // Head-only: skip the per-user log query entirely for other tiers.
@@ -83,6 +84,7 @@ export async function getSystemUsage(): Promise<SystemUsageResult> {
       regionsWithActivity: Number(countRow?.["regions"] ?? 0),
       overseasSessions: Number(countRow?.["overseas"] ?? 0),
       canViewAccessLogs,
+      loginsLast7Days: Number(countRow?.["logins_last_7_days"] ?? 0),
       totalAccessLogs: Number(countRow?.["access_logs"] ?? 0),
       accessLogs: logRows.map((row) => {
         const created = row.created_at instanceof Date ? row.created_at : new Date(row.created_at);
