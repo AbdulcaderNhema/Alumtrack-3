@@ -25,7 +25,15 @@ const FAQS = [
 ];
 
 export function AlumniChatWidget() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<string>("chat");
+  // Restore persisted state after mount (SSR-safe).
+  useEffect(() => {
+    try {
+      setOpen(window.sessionStorage.getItem("alumtrack-chat-open") === "1");
+      setActiveTab(window.sessionStorage.getItem("alumtrack-chat-tab") || "chat");
+    } catch { /* ignore */ }
+  }, []);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [thread, setThread] = useState<AlumniChatSession | null>(null);
@@ -41,6 +49,14 @@ export function AlumniChatWidget() {
   const composerRef = useRef<HTMLFormElement>(null);
   const isAtBottomRef = useRef(true);
   const initialScrollDoneRef = useRef(false);
+
+  // Persist open/minimized + active tab across Back navigation.
+  useEffect(() => {
+    try { window.sessionStorage.setItem("alumtrack-chat-open", open ? "1" : "0"); } catch { /* ignore */ }
+  }, [open]);
+  useEffect(() => {
+    try { window.sessionStorage.setItem("alumtrack-chat-tab", activeTab); } catch { /* ignore */ }
+  }, [activeTab]);
 
   const refreshThread = useCallback(async () => {
     try {

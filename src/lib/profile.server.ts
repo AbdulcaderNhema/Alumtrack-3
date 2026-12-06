@@ -781,8 +781,21 @@ export async function updateMyProfile(input: ProfileEditInput): Promise<SaveResu
       return { ok: false, message: "Your alumni profile could not be found. Contact the OARCC." };
     }
 
-    await connection.execute("UPDATE users SET full_name = ? WHERE id = ?", [
+    // Sync login email: personal/contact email == users.email; ensure uniqueness.
+    const newEmail = input.contactEmail.trim().toLowerCase();
+    if (newEmail) {
+      const [taken] = await connection.execute<RowDataPacket[]>(
+        `SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id <> ? LIMIT 1`,
+        [newEmail, editor.userId],
+      );
+      if (taken.length > 0) {
+        await connection.rollback();
+        return { ok: false, message: "That email address is already registered to another account." };
+      }
+    }
+    await connection.execute("UPDATE users SET full_name = ?, email = ? WHERE id = ?", [
       displayName,
+      newEmail,
       editor.userId,
     ]);
 

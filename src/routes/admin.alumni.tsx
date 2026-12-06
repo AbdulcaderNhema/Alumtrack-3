@@ -2178,7 +2178,7 @@ function AdminAlumni() {
 
       {viewing && (
         <Modal wide title="Alumni Profile Details" onClose={() => setViewing(null)}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-4">
             <div className="md:col-span-2 flex items-center gap-3 rounded-lg border-t-4 border-brand bg-card p-4">
               <ProfileAvatar
                 userId={viewing.userId}
@@ -2210,7 +2210,7 @@ function AdminAlumni() {
               </span>
             </div>
 
-            <div className="md:col-span-2 grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {[
                 { label: "Batch", value: viewing.batch },
                 { label: "Degrees", value: String(viewing.education.length) },
@@ -2223,6 +2223,7 @@ function AdminAlumni() {
               ))}
             </div>
 
+            <div className="columns-1 md:columns-2 gap-4">
             <MiniCard icon={UserRound} title="Personal details">
               <Row label="Full name" value={viewing.name} />
               <Row label="Gender" value={viewing.gender || "-"} />
@@ -2349,11 +2350,12 @@ function AdminAlumni() {
               )}
             </MiniCard>
 
-            <div className={"md:col-span-2 flex flex-col sm:flex-row gap-3 sm:justify-end" + (canManage ? "" : "")}>
+            </div>
+            <div className={"flex flex-col sm:flex-row items-center justify-end gap-3" + (canManage ? "" : "")}>
               <button
                 type="button"
                 onClick={() => setViewing(null)}
-                className="rounded-md border border-border py-2.5 text-sm font-semibold text-foreground hover:border-brand"
+                className="inline-flex items-center justify-center whitespace-nowrap px-6 py-2.5 min-w-[140px] rounded-md border border-border text-sm font-semibold text-foreground hover:border-brand"
               >
                 Close
               </button>
@@ -2366,7 +2368,7 @@ function AdminAlumni() {
                     setEditing(viewing);
                     setViewing(null);
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-brand py-2.5 text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
+                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-6 py-2.5 min-w-[140px] rounded-md bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
                 >
                   <Pencil className="size-3.5" /> Edit record
                 </button>
@@ -2489,7 +2491,7 @@ function MiniCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
+    <div className="h-fit w-full break-inside-avoid mb-4 rounded-lg border border-border bg-card p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <Icon className="size-4 text-brand" /> {title}
       </p>

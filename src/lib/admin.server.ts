@@ -958,8 +958,20 @@ export async function updateAlumniRecord(
 
     await connection.beginTransaction();
 
-    await connection.execute("UPDATE users SET full_name = ? WHERE id = ?", [
+    const newContactEmail = input.contactEmail.trim().toLowerCase();
+    if (newContactEmail) {
+      const [taken] = await connection.execute<RowDataPacket[]>(
+        `SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id <> ? LIMIT 1`,
+        [newContactEmail, userId],
+      );
+      if (taken.length > 0) {
+        await connection.rollback();
+        return { ok: false, message: "That email address is already registered to another account." };
+      }
+    }
+    await connection.execute("UPDATE users SET full_name = ?, email = COALESCE(NULLIF(?, ''), email) WHERE id = ?", [
       fields.displayName,
+      newContactEmail,
       userId,
     ]);
 
@@ -990,8 +1002,8 @@ export async function updateAlumniRecord(
         fields.college || null,
         fields.batchYear,
         input.employmentStatus,
-        fields.employment?.position.trim() || null,
-        fields.employment?.company.trim() || null,
+        (fields.employment.find((entry) => entry.isCurrent) ?? fields.employment[0])?.position.trim() || null,
+        (fields.employment.find((entry) => entry.isCurrent) ?? fields.employment[0])?.company.trim() || null,
         fields.region,
         input.currentAddress.city.trim() || null,
         fields.location.country,
@@ -1090,8 +1102,8 @@ export async function createAlumniRecord(input: AdminAlumniSaveInput): Promise<A
         fields.college || null,
         fields.batchYear,
         input.employmentStatus,
-        fields.employment?.position.trim() || null,
-        fields.employment?.company.trim() || null,
+        (fields.employment.find((entry) => entry.isCurrent) ?? fields.employment[0])?.position.trim() || null,
+        (fields.employment.find((entry) => entry.isCurrent) ?? fields.employment[0])?.company.trim() || null,
         fields.region,
         input.currentAddress.city.trim() || null,
         fields.location.country,

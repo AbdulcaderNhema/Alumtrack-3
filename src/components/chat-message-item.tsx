@@ -382,13 +382,22 @@ export function ChatMessageItem({
               {documents.length > 0 && (
                 <div className="mt-2 space-y-1.5">
                   {documents.map((document, index) => (
-                    <a key={`${document.url}-${index}`} href={document.url} download={document.name} className="flex items-center gap-2 rounded-xl border border-[#7a1c24]/15 bg-white/65 px-3 py-2 text-[11px] backdrop-blur-sm hover:border-brand">
+                    <button
+                      key={`${document.url}-${index}`}
+                      type="button"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        void downloadImage(document.url, document.name);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl border border-[#7a1c24]/15 bg-white/65 px-3 py-2 text-left text-[11px] backdrop-blur-sm hover:border-brand"
+                    >
                       <FileText className="size-4 shrink-0" />
                       <span className="min-w-0 flex-1 truncate font-semibold">{document.name}</span>
                       <span className="shrink-0 opacity-70">{formatFileSize(document.size)}</span>
                       <Download className="size-3.5 shrink-0" />
                       <span className="sr-only">Download</span>
-                    </a>
+                    </button>
                   ))}
                 </div>
               )}
