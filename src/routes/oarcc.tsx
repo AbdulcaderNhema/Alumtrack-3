@@ -66,6 +66,9 @@ function OarccPage() {
     <div>
       <section className="border-b border-border bg-[#5A0012] text-brand-foreground">
         <div className="mx-auto max-w-7xl px-6 py-16 text-center md:px-10">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#FAF6EE] p-2 shadow-md ring-2 ring-[#E8DEC8]/40">
+            <img src="/images/oarcc-logo.png" alt="OARCC Official Logo" className="h-full w-full object-contain" />
+          </div>
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-highlight">
             Office of the President
           </p>
@@ -168,7 +171,12 @@ function OarccPage() {
           <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-highlight">
             Office Contact Info
           </h2>
-          <p className="mt-3 text-xl font-bold">Office of Alumni Relations and Career Center</p>
+          <div className="mt-3 flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FAF6EE] p-1.5 shadow-sm">
+              <img src="/images/oarcc-logo.png" alt="OARCC Logo" className="h-full w-full object-contain" />
+            </span>
+            <p className="text-xl font-bold">Office of Alumni Relations and Career Center</p>
+          </div>
           <ul className="mt-6 grid gap-4 text-sm text-background/80 md:grid-cols-2">
             <li className="flex gap-3">
               <MapPin className="mt-0.5 size-4 shrink-0 text-highlight" />
