@@ -8,10 +8,16 @@ export function ChartTypeSelect({
   value,
   onChange,
   title,
+  onOpen,
+  active = false,
 }: {
   value: FlexibleChartType;
   onChange: (value: FlexibleChartType) => void;
   title?: string;
+  /** Called when the trigger is opened (e.g. return to chart view). */
+  onOpen?: () => void;
+  /** Whether chart view is currently active. */
+  active?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -41,8 +47,15 @@ export function ChartTypeSelect({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`${title ? title + " " : ""}Chart type`}
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 max-w-[150px] items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 text-[10px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
+        onClick={() => {
+          onOpen?.();
+          setOpen((v) => !v);
+        }}
+        className={`inline-flex h-8 max-w-[150px] items-center gap-1 rounded-full border px-2.5 text-[10px] font-semibold transition-colors ${
+          active
+            ? "border-[#6B1D2F] bg-[#6B1D2F] text-[#FAF6EE]"
+            : "border-[#B08D57] bg-muted/40 text-muted-foreground hover:text-foreground"
+        }`}
       >
         <ChartLine className="size-3.5 shrink-0" />
         <span className="min-w-0 truncate">{chartTypeLabel(value)}</span>

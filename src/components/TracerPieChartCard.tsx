@@ -53,14 +53,20 @@ export function TracerPieChartCard({
           aria-label={`${title} view`}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted/40 p-0.5"
         >
-          <ChartTypeSelect value={chartType} onChange={(v) => onChartTypeChange?.(v)} title={title} />
+          <ChartTypeSelect
+            value={chartType}
+            onChange={(v) => { setView("chart"); onChartTypeChange?.(v); }}
+            onOpen={() => setView("chart")}
+            active={view === "chart"}
+            title={title}
+          />
           <button
             type="button"
             aria-label="Table view"
             aria-pressed={view === "table"}
             onClick={() => setView((v) => (v === "table" ? "chart" : "table"))}
-            className={`inline-flex size-8 items-center justify-center rounded-full transition-colors ${
-              view === "table" ? "bg-muted text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+            className={`inline-flex size-8 items-center justify-center rounded-full border transition-colors ${
+              view === "table" ? "border-[#6B1D2F] bg-[#6B1D2F] text-[#FAF6EE] shadow-xs" : "border-[#B08D57] text-muted-foreground hover:text-foreground"
             }`}
           >
             <Table2 className="size-4" />
