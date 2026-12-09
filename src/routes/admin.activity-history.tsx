@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { History } from "lucide-react";
+import { Download, FileSpreadsheet, History, Printer } from "lucide-react";
+import * as XLSX from "xlsx";
+
+import { renderOfficialDocx } from "@/lib/office-docx-render";
+import { triggerDownload } from "@/lib/office-docx";
 
 import { AdminShell } from "@/components/admin-shell";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
@@ -26,11 +30,11 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const ACTION_OPTIONS = [
-  ACTION_LABELS.registration,
-  ACTION_LABELS.verification,
-  ACTION_LABELS.deletion,
-  ACTION_LABELS.restoration,
-  ACTION_LABELS.admin,
+  "Registration",
+  "Verification",
+  "Deletion",
+  "Restoration",
+  "Admin change",
   "Login",
   "Logout",
 ];
@@ -94,8 +98,60 @@ function ActivityHistoryPage() {
     [activity, userFilter, alumniFilter, actionsFilter, date, allAlumniSelected],
   );
 
-  return (
-    <AdminShell
+  // ---- Export currently filtered logs ----
+  const exportRows = filtered.map((item) => [
+    `${item.date} ${item.clock}`,
+    item.actorName,
+    item.actorRole,
+    actionLabel(item),
+    item.text,
+  ]);
+  const filterSummary = [
+    `Users: ${userFilter.length === 0 ? "All users" : userFilter.join(", ")}${
+      allAlumniSelected && alumniFilter.length > 0 ? ` (alumni: ${alumniFilter.join(", ")})` : ""
+    }`,
+    `Actions: ${actionsFilter.length === 0 ? "All actions" : actionsFilter.join(", ")}`,
+    `Date: ${date.trim() || "All dates"}`,
+    `Matching records: ${filtered.length} of ${activity.length}`,
+  ];
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleExportExcel = () => {
+    const header = ["Date / time", "User", "Role", "Action", "Details"];
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["MINDANAO STATE UNIVERSITY - MAIN CAMPUS"],
+      ["Office of Alumni Relations and Career Center (OARCC)"],
+      ["Activity History Report"],
+      [`Date generated: ${new Date().toLocaleString("en-PH")}`],
+      [],
+      [...filterSummary],
+      [],
+      header,
+      ...exportRows,
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Activity History");
+    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" });
+    triggerDownload(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `oarcc-activity-history-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const handleExportWord = async () => {
+    await renderOfficialDocx({
+      title: "Activity History Report",
+      subtitle: "Administrative audit trail - who changed what, and when.",
+      filterSummary,
+      sections: [
+        { kind: "heading", text: "Filtered audit log" },
+        { kind: "table", headers: ["Date / time", "User", "Role", "Action", "Details"], rows: exportRows },
+      ],
+      filename: `oarcc-activity-history-${new Date().toISOString().slice(0, 10)}.docx`,
+    });
+  };
+
+  return (    <AdminShell
       title="Activity History"
       subtitle="Administrative audit trail - who changed what, and when."
     >
@@ -104,7 +160,43 @@ function ActivityHistoryPage() {
           {data.message}
         </p>
       )}
+      {/* Printable / Downloadable filtered output toolbar */}
+      <div className="print-only print-page-header">
+        <p className="text-lg font-bold">MINDANAO STATE UNIVERSITY - MAIN CAMPUS</p>
+        <p>Office of Alumni Relations and Career Center (OARCC)</p>
+        <p className="mt-1 text-sm font-semibold">Activity History Report</p>
+        <p className="text-xs">Date generated: {new Date().toLocaleString("en-PH")}</p>
+      </div>
+
       <div className="rounded-lg border border-border bg-card p-4">
+        <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+            Filtered output
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-xs font-semibold text-foreground hover:border-brand"
+            >
+              <Printer className="size-3.5" /> Print
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
+            >
+              <FileSpreadsheet className="size-3.5" /> Download Excel (.xlsx)
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportWord()}
+              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-xs font-semibold text-brand-foreground hover:bg-brand-dark"
+            >
+              <Download className="size-3.5" /> Download Word (.docx)
+            </button>
+          </div>
+        </div>
         <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-3">
           <MultiFilterSelect
             placeholder="All users"

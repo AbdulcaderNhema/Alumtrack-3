@@ -695,8 +695,12 @@ export async function deleteAlumniRecord(profileId: number): Promise<AdminAction
 
 /** Logs an alumni CSV export so it appears in Recent Admin Activity. */
 export async function recordAlumniExport(count: number): Promise<AdminActionResult> {
-  const access = await requireAdmin("viewer");
-  if (!access.ok) return { ok: false, message: access.message };
+  const access = await requireAdmin("head"); // Head Admin only
+  if (!access.ok) {
+    // 403 Forbidden
+    try { const { setResponseStatus } = await import("@tanstack/react-start/server"); setResponseStatus(403); } catch { /* ignore */ }
+    return { ok: false, message: access.message };
+  }
   if (!Number.isInteger(count) || count < 0) return { ok: false, message: "Invalid export count." };
   try {
     await getPool().execute(

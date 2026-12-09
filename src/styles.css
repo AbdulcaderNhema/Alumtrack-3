@@ -383,3 +383,56 @@ a.bg-destructive {
     transform: scale(1) translateY(0);
   }
 }
+
+
+/* ---------- Printable official reports (Activity History + Reports) ---------- */
+@media print {
+  /* Hide admin chrome, navigation, filters, and controls. */
+  aside,
+  header,
+  nav,
+  .no-print,
+  .print-hide {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .admin-print-root {
+    display: block !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-page-header {
+    display: block !important;
+    margin-bottom: 1rem;
+    text-align: center;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    border: 1px solid #999999 !important;
+    padding: 4px 6px !important;
+    font-size: 10px !important;
+  }
+  th {
+    background: #5a0012 !important;
+    color: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-keep-together {
+    break-inside: avoid;
+  }
+  @page {
+    margin: 12mm;
+  }
+}
+.print-only {
+  display: none;
+}

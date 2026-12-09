@@ -10,8 +10,8 @@ import {
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { openAlumniChat } from "@/lib/chat-widget";
-const heroImage = "/assets/hero-bg.jpg";
 import { POSTS, findPostPhoto } from "@/data/news";
+import { getHomepageBanner } from "@/lib/site-settings.functions";
 import { getPublishedPosts } from "@/lib/posts.functions";
 import { postExcerpt } from "@/lib/posts.types";
 
@@ -33,8 +33,11 @@ export const Route = createFileRoute("/")({
     ],
   }),
   loader: async () => {
-    const published = await getPublishedPosts();
-    return { posts: published.ok ? published.posts : [] };
+    const [published, heroImage] = await Promise.all([
+      getPublishedPosts(),
+      getHomepageBanner(),
+    ]);
+    return { posts: published.ok ? published.posts : [], heroImage };
   },
   component: Index,
 });
@@ -71,7 +74,7 @@ const FEATURES = [
 ];
 
 function Index() {
-  const { posts: storedPosts } = Route.useLoaderData();
+  const { posts: storedPosts, heroImage } = Route.useLoaderData();
   const navigate = useNavigate();
   const role = useSession();
 
@@ -100,14 +103,14 @@ function Index() {
     <div>
       <section className="relative isolate overflow-hidden bg-brand-dark">
         <img
-          src={heroImage}
+          src={heroImage || "/assets/hero-bg.jpg"}
           alt="Graduates at the 62nd Pre-Commencement Exercises in the Dimaporo Gymnasium"
           width={1536}
           height={1024}
           fetchPriority="high"
           className="absolute inset-0 size-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#5A0012]/70 via-[#80001B]/40 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#5A0012]/45 via-[#80001B]/20 to-transparent" />
         <div className="relative mx-auto max-w-[1720px] px-3 py-24 sm:px-5 md:py-32 lg:px-6 xl:px-8">
           <span className="inline-block bg-highlight px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-highlight-foreground">
             Office of Alumni Relations and Career Center
@@ -124,14 +127,8 @@ function Index() {
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
             <Link
-              to="/search"
-              className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground shadow-sm transition-colors hover:bg-brand-dark"
-            >
-              <Search className="size-4" /> Search Alumni
-            </Link>
-            <Link
               to="/login"
-              className="inline-flex items-center gap-2 rounded-xl border border-highlight px-6 py-3 text-sm font-semibold text-background transition-colors hover:bg-highlight hover:text-highlight-foreground"
+              className="inline-flex items-center gap-2 rounded-xl border border-highlight bg-[#FAF6EE]/10 px-7 py-3 text-sm font-semibold text-background shadow-md backdrop-blur-sm transition-colors hover:bg-highlight hover:text-highlight-foreground hover:shadow-lg"
             >
               Alumni Login
             </Link>

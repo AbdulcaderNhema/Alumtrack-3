@@ -207,6 +207,7 @@ function AdminAlumni() {
   const adminRole = useAdminRole();
   // Viewers get the read-only directory; null is the pre-hydration state.
   const canManage = adminRole === "head" || adminRole === "standard";
+  const isHeadAdmin = adminRole === "head";
   const [query, setQuery] = useState("");
   const [directoryTab, setDirectoryTab] = useState<"all" | "pending" | "verified">("all");
   const [course, setCourse] = useState<string[]>([]);
@@ -928,12 +929,14 @@ function AdminAlumni() {
       subtitle="Add, edit, search, delete and verify alumni professional information."
       action={
         <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setExporting(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
-          >
-            <Download className="size-3.5" /> Export
-          </button>
+          {isHeadAdmin && (
+            <button
+              onClick={() => setExporting(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
+            >
+              <Download className="size-3.5" /> Export
+            </button>
+          )}
           {canManage && (
             <>
               <button

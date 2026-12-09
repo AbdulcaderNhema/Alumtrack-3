@@ -28,6 +28,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAccountsRouteImport } from './routes/admin.accounts'
 import { Route as AdminActivityHistoryRouteImport } from './routes/admin.activity-history'
 import { Route as AdminAlumniRouteImport } from './routes/admin.alumni'
+import { Route as AdminEngagementRouteImport } from './routes/admin.engagement'
 import { Route as AdminMapRouteImport } from './routes/admin.map'
 import { Route as AdminMessagesRouteImport } from './routes/admin.messages'
 import { Route as AdminPostsRouteImport } from './routes/admin.posts'
@@ -35,6 +36,7 @@ import { Route as AdminRecycleBinRouteImport } from './routes/admin.recycle-bin'
 import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminSystemUsageRouteImport } from './routes/admin.system-usage'
 import { Route as AdminUsageRouteImport } from './routes/admin.usage'
+import { Route as ApiHomepageBannerRouteImport } from './routes/api.homepage-banner'
 import { Route as ApiAlumniAvatarRouteImport } from './routes/api.alumni.avatar'
 import { Route as ApiMessagesUploadRouteImport } from './routes/api.messages.upload'
 import { Route as ApiChatMessagesIdRouteImport } from './routes/api.chat.messages.$id'
@@ -134,6 +136,11 @@ const AdminAlumniRoute = AdminAlumniRouteImport.update({
   path: '/admin/alumni',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminEngagementRoute = AdminEngagementRouteImport.update({
+  id: '/admin/engagement',
+  path: '/admin/engagement',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminMapRoute = AdminMapRouteImport.update({
   id: '/admin/map',
   path: '/admin/map',
@@ -167,6 +174,11 @@ const AdminSystemUsageRoute = AdminSystemUsageRouteImport.update({
 const AdminUsageRoute = AdminUsageRouteImport.update({
   id: '/admin/usage',
   path: '/admin/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHomepageBannerRoute = ApiHomepageBannerRouteImport.update({
+  id: '/api/homepage-banner',
+  path: '/api/homepage-banner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAlumniAvatarRoute = ApiAlumniAvatarRouteImport.update({
@@ -204,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/admin/accounts': typeof AdminAccountsRoute
   '/admin/activity-history': typeof AdminActivityHistoryRoute
   '/admin/alumni': typeof AdminAlumniRoute
+  '/admin/engagement': typeof AdminEngagementRoute
   '/admin/map': typeof AdminMapRoute
   '/admin/messages': typeof AdminMessagesRoute
   '/admin/posts': typeof AdminPostsRoute
@@ -211,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/system-usage': typeof AdminSystemUsageRoute
   '/admin/usage': typeof AdminUsageRoute
+  '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin/': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
   '/api/messages/upload': typeof ApiMessagesUploadRoute
@@ -235,6 +249,7 @@ export interface FileRoutesByTo {
   '/admin/accounts': typeof AdminAccountsRoute
   '/admin/activity-history': typeof AdminActivityHistoryRoute
   '/admin/alumni': typeof AdminAlumniRoute
+  '/admin/engagement': typeof AdminEngagementRoute
   '/admin/map': typeof AdminMapRoute
   '/admin/messages': typeof AdminMessagesRoute
   '/admin/posts': typeof AdminPostsRoute
@@ -242,6 +257,7 @@ export interface FileRoutesByTo {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/system-usage': typeof AdminSystemUsageRoute
   '/admin/usage': typeof AdminUsageRoute
+  '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
   '/api/messages/upload': typeof ApiMessagesUploadRoute
@@ -267,6 +283,7 @@ export interface FileRoutesById {
   '/admin/accounts': typeof AdminAccountsRoute
   '/admin/activity-history': typeof AdminActivityHistoryRoute
   '/admin/alumni': typeof AdminAlumniRoute
+  '/admin/engagement': typeof AdminEngagementRoute
   '/admin/map': typeof AdminMapRoute
   '/admin/messages': typeof AdminMessagesRoute
   '/admin/posts': typeof AdminPostsRoute
@@ -274,6 +291,7 @@ export interface FileRoutesById {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/system-usage': typeof AdminSystemUsageRoute
   '/admin/usage': typeof AdminUsageRoute
+  '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin/': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
   '/api/messages/upload': typeof ApiMessagesUploadRoute
@@ -300,6 +318,7 @@ export interface FileRouteTypes {
     | '/admin/accounts'
     | '/admin/activity-history'
     | '/admin/alumni'
+    | '/admin/engagement'
     | '/admin/map'
     | '/admin/messages'
     | '/admin/posts'
@@ -307,6 +326,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/system-usage'
     | '/admin/usage'
+    | '/api/homepage-banner'
     | '/admin/'
     | '/api/alumni/avatar'
     | '/api/messages/upload'
@@ -331,6 +351,7 @@ export interface FileRouteTypes {
     | '/admin/accounts'
     | '/admin/activity-history'
     | '/admin/alumni'
+    | '/admin/engagement'
     | '/admin/map'
     | '/admin/messages'
     | '/admin/posts'
@@ -338,6 +359,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/system-usage'
     | '/admin/usage'
+    | '/api/homepage-banner'
     | '/admin'
     | '/api/alumni/avatar'
     | '/api/messages/upload'
@@ -362,6 +384,7 @@ export interface FileRouteTypes {
     | '/admin/accounts'
     | '/admin/activity-history'
     | '/admin/alumni'
+    | '/admin/engagement'
     | '/admin/map'
     | '/admin/messages'
     | '/admin/posts'
@@ -369,6 +392,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/system-usage'
     | '/admin/usage'
+    | '/api/homepage-banner'
     | '/admin/'
     | '/api/alumni/avatar'
     | '/api/messages/upload'
@@ -394,6 +418,7 @@ export interface RootRouteChildren {
   AdminAccountsRoute: typeof AdminAccountsRoute
   AdminActivityHistoryRoute: typeof AdminActivityHistoryRoute
   AdminAlumniRoute: typeof AdminAlumniRoute
+  AdminEngagementRoute: typeof AdminEngagementRoute
   AdminMapRoute: typeof AdminMapRoute
   AdminMessagesRoute: typeof AdminMessagesRoute
   AdminPostsRoute: typeof AdminPostsRoute
@@ -401,6 +426,7 @@ export interface RootRouteChildren {
   AdminReportsRoute: typeof AdminReportsRoute
   AdminSystemUsageRoute: typeof AdminSystemUsageRoute
   AdminUsageRoute: typeof AdminUsageRoute
+  ApiHomepageBannerRoute: typeof ApiHomepageBannerRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ApiAlumniAvatarRoute: typeof ApiAlumniAvatarRoute
   ApiMessagesUploadRoute: typeof ApiMessagesUploadRoute
@@ -542,6 +568,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAlumniRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/engagement': {
+      id: '/admin/engagement'
+      path: '/admin/engagement'
+      fullPath: '/admin/engagement'
+      preLoaderRoute: typeof AdminEngagementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/map': {
       id: '/admin/map'
       path: '/admin/map'
@@ -591,6 +624,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/homepage-banner': {
+      id: '/api/homepage-banner'
+      path: '/api/homepage-banner'
+      fullPath: '/api/homepage-banner'
+      preLoaderRoute: typeof ApiHomepageBannerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/alumni/avatar': {
       id: '/api/alumni/avatar'
       path: '/api/alumni/avatar'
@@ -634,6 +674,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminAccountsRoute: AdminAccountsRoute,
   AdminActivityHistoryRoute: AdminActivityHistoryRoute,
   AdminAlumniRoute: AdminAlumniRoute,
+  AdminEngagementRoute: AdminEngagementRoute,
   AdminMapRoute: AdminMapRoute,
   AdminMessagesRoute: AdminMessagesRoute,
   AdminPostsRoute: AdminPostsRoute,
@@ -641,6 +682,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminReportsRoute: AdminReportsRoute,
   AdminSystemUsageRoute: AdminSystemUsageRoute,
   AdminUsageRoute: AdminUsageRoute,
+  ApiHomepageBannerRoute: ApiHomepageBannerRoute,
   AdminIndexRoute: AdminIndexRoute,
   ApiAlumniAvatarRoute: ApiAlumniAvatarRoute,
   ApiMessagesUploadRoute: ApiMessagesUploadRoute,
