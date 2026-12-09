@@ -8,6 +8,7 @@ import { triggerDownload } from "@/lib/office-docx";
 
 import { AdminShell } from "@/components/admin-shell";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
+import { useAdminRole } from "@/hooks/use-session";
 import { getAdminDashboardData } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/admin/activity-history")({
@@ -46,6 +47,8 @@ function actionLabel(item: { kind: string; text: string }): string {
 
 function ActivityHistoryPage() {
   const data = Route.useLoaderData();
+  const adminRole = useAdminRole();
+  const isHeadAdmin = adminRole === "head"; // Head Admin only
   const activity = data.ok ? data.activity : [];
   const [userFilter, setUserFilter] = useState<string[]>([]);
   const [alumniFilter, setAlumniFilter] = useState<string[]>([]);
@@ -192,6 +195,7 @@ function ActivityHistoryPage() {
           <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             Filtered output
           </p>
+          {isHeadAdmin && (
           <div className="relative" ref={downloadRef}>
             <button
               type="button"
@@ -216,6 +220,7 @@ function ActivityHistoryPage() {
               </div>
             )}
           </div>
+          )}
         </div>
         <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-3">
           <MultiFilterSelect

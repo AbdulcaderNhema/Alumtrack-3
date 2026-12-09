@@ -2,7 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { ChevronDown, Download, FileSpreadsheet, Printer } from "lucide-react";
+import type { FlexibleChartType } from "@/lib/flexible-chart";
 import { AdminShell } from "@/components/admin-shell";
+import { useAdminRole } from "@/hooks/use-session";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
 import { GraduatesPerYearCard } from "@/components/graduates-per-year-card";
@@ -23,7 +25,8 @@ import {
 import { PHILIPPINE_RELIGIONS } from "@/lib/religions";
 import { renderOfficialDocx } from "@/lib/office-docx-render";
 import { triggerDownload } from "@/lib/office-docx";
-import { barChartSvg, pieChartSvg, svgToPng, type ChartDatum } from "@/lib/office-docx";
+import { svgToPng, type ChartDatum } from "@/lib/office-docx";
+import { renderFlexibleChartSvg } from "@/lib/flexible-chart";
 import {
   buildOfficialMatrix,
   matrixCourseRows,
@@ -226,9 +229,16 @@ function StatTable({ title, headers, rows }: { title: string; headers: string[];
 
 function AdminReports() {
   const data = Route.useLoaderData();
+  const adminRole = useAdminRole();
+  const isHeadAdmin = adminRole === "head"; // Head Admin only
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [reportView, setReportView] = useState<"chart" | "table">("chart");
   const [downloadOpen, setDownloadOpen] = useState(false);
+  // Per-card chart type (drives rendered chart + DOCX + print output).
+  const [card1Type, setCard1Type] = useState<FlexibleChartType>("line");
+  const [card2Type, setCard2Type] = useState<FlexibleChartType>("pie");
+  const [card3Type, setCard3Type] = useState<FlexibleChartType>("pie");
+  const [card4Type, setCard4Type] = useState<FlexibleChartType>("pie");
   const downloadRef = useRef<HTMLDivElement>(null);
 
   const all = useMemo<ReportRecord[]>(() => (data.ok ? data.records : []), [data]);
@@ -493,10 +503,10 @@ function AdminReports() {
     const chartWidth = 900;
     const chartHeight = 480;
     const [png1, png2, png3, png4] = await Promise.all([
-      svgToPng(barChartSvg("1. No. of graduates per year", chartData1, chartWidth, chartHeight), chartWidth, chartHeight),
-      svgToPng(pieChartSvg("2. Tribal percentage - Muslim / Non-Muslim graduates", chartData2, chartWidth, chartHeight), chartWidth, chartHeight),
-      svgToPng(pieChartSvg("3. No. of graduates by gender", chartData3, chartWidth, chartHeight), chartWidth, chartHeight),
-      svgToPng(pieChartSvg("4. Group affiliations (secular / non-secular)", chartData4, chartWidth, chartHeight), chartWidth, chartHeight),
+      svgToPng(renderFlexibleChartSvg(card1Type, "1. No. of graduates per year", chartData1, chartWidth, chartHeight), chartWidth, chartHeight),
+      svgToPng(renderFlexibleChartSvg(card2Type, "2. Tribal percentage - Muslim / Non-Muslim graduates", chartData2, chartWidth, chartHeight), chartWidth, chartHeight),
+      svgToPng(renderFlexibleChartSvg(card3Type, "3. No. of graduates by gender", chartData3, chartWidth, chartHeight), chartWidth, chartHeight),
+      svgToPng(renderFlexibleChartSvg(card4Type, "4. Group affiliations (secular / non-secular)", chartData4, chartWidth, chartHeight), chartWidth, chartHeight),
     ]);
 
     const yearRows = chartData1.map((p) => [p.name, String(p.value)]);
@@ -572,6 +582,7 @@ function AdminReports() {
       title="Reports & Graduate Statistics"
       subtitle="Graduate tracer study analytics and statistical breakdowns."
       action={
+        isHeadAdmin ? (
         <div className="no-print relative flex flex-wrap items-center gap-2" ref={downloadRef}>
           <button
             type="button"
@@ -596,6 +607,7 @@ function AdminReports() {
             </div>
           )}
         </div>
+        ) : undefined
       }
     >
       <div className="-mt-3 space-y-3">
@@ -684,21 +696,27 @@ function AdminReports() {
 
         {reportView === "chart" ? (
           <div className="grid w-full max-w-full min-w-0 gap-3.5 md:grid-cols-2">
-            <GraduatesPerYearCard data={perYear} numbered />
+            <GraduatesPerYearCard data={perYear} numbered chartType={card1Type} onChartTypeChange={setCard1Type} />
             <TracerPieChartCard
               title="2. Tribal percentage - Muslim / Non-Muslim graduates"
               subtitle="Cultural and indigenous heritage classification of graduates (Muslim and Non-Muslim)."
               items={tribalSplit}
+              chartType={card2Type}
+              onChartTypeChange={setCard2Type}
             />
             <TracerPieChartCard
               title="3. No. of graduates by gender"
               subtitle="Breakdown of graduate records by reported sex/gender."
               items={byGender}
+              chartType={card3Type}
+              onChartTypeChange={setCard3Type}
             />
             <TracerPieChartCard
               title="4. Group affiliations (secular / non-secular)"
               subtitle="Membership in alumni organizations, non-religious (secular) and faith-based (non-secular)."
               items={byAffiliation}
+              chartType={card4Type}
+              onChartTypeChange={setCard4Type}
             />
           </div>
         ) : (
