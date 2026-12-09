@@ -45,7 +45,7 @@ const NAV_GROUPS: Array<{ section: string; links: NavLink[] }> = [
   {
     section: "Engagement",
     links: [
-      { to: "/admin/engagement", label: "Engagement Network", icon: Megaphone, min: "standard" },
+      { to: "/admin/engagement", label: "Homepage Banner", icon: Megaphone, min: "standard" },
       { to: "/admin/posts", label: "Posts", icon: Megaphone, min: "standard" },
       { to: "/admin/messages", label: "Messages", icon: MessageCircle, min: "standard" },
     ],

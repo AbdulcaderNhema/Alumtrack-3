@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as XLSX from "xlsx";
+import { ChevronDown, Download, FileSpreadsheet, Printer } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
@@ -20,7 +22,15 @@ import {
 } from "@/lib/multi-filter";
 import { PHILIPPINE_RELIGIONS } from "@/lib/religions";
 import { renderOfficialDocx } from "@/lib/office-docx-render";
+import { triggerDownload } from "@/lib/office-docx";
 import { barChartSvg, pieChartSvg, svgToPng, type ChartDatum } from "@/lib/office-docx";
+import {
+  buildOfficialMatrix,
+  matrixCourseRows,
+  OFFICIAL_MATRIX_HEADERS,
+  OFFICIAL_SUMMARY_HEADERS,
+  type OfficialMatrix,
+} from "@/lib/oarcc-statistical-matrix";
 import { getReportRecords } from "@/lib/reports.functions";
 import type { ReportRecord } from "@/lib/reports.types";
 
@@ -76,6 +86,120 @@ function uniqueSorted(values: string[]) {
   ].sort((a, b) => a.localeCompare(b));
 }
 
+
+function num(value: number): string {
+  return value.toLocaleString();
+}
+
+function OfficialStatisticalMatrix({ matrix }: { matrix: OfficialMatrix }) {
+  return (
+    <section className="print-keep-together space-y-5">
+      <div className="overflow-x-auto rounded-lg border border-border bg-card p-3">
+        <p className="mb-2 text-sm font-bold text-[#5A0012]">OARCC Graduate Statistical Table</p>
+        <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+          <thead>
+            <tr className="bg-[#5A0012] text-white">
+              {OFFICIAL_MATRIX_HEADERS.map((h) => (<th key={h} className="border border-border px-2 py-1.5 font-semibold">{h}</th>))}
+            </tr>
+          </thead>
+          <tbody>
+            {matrix.colleges.length === 0 ? (
+              <tr><td colSpan={8} className="px-2 py-4 text-center text-muted-foreground">No matching records.</td></tr>
+            ) : matrix.colleges.map((college) => (
+              <>
+                <tr key={`college-${college.no}`} className="bg-[#D4AF37]/30 font-bold">
+                  <td className="border border-border px-2 py-1.5">{college.no}</td>
+                  <td className="border border-border px-2 py-1.5" colSpan={2}>{college.college}</td>
+                  <td className="border border-border px-2 py-1.5">{num(college.total)}</td>
+                  <td className="border border-border px-2 py-1.5">{num(college.male)}</td>
+                  <td className="border border-border px-2 py-1.5">{num(college.female)}</td>
+                  <td className="border border-border px-2 py-1.5">{num(college.muslim)}</td>
+                  <td className="border border-border px-2 py-1.5">{num(college.nonMuslim)}</td>
+                </tr>
+                {college.courses.map((c, i) => (
+                  c.subTotal ? (
+                    <tr key={`${college.no}-sub-${i}`} className="italic">
+                      <td className="border border-border px-2 py-1.5"></td>
+                      <td className="border border-border px-2 py-1.5"></td>
+                      <td className="border border-border px-2 py-1.5 italic">Sub-Total</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.total)}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.male)}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.female)}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.muslim)}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.nonMuslim)}</td>
+                    </tr>
+                  ) : (
+                    <tr key={`${college.no}-c-${i}`}>
+                      <td className="border border-border px-2 py-1.5"></td>
+                      <td className="border border-border px-2 py-1.5">{c.degreeLevel}</td>
+                      <td className="border border-border px-2 py-1.5">{c.course}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.total)}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.male)}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.female)}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.muslim)}</td>
+                      <td className="border border-border px-2 py-1.5">{num(c.nonMuslim)}</td>
+                    </tr>
+                  )
+                ))}
+              </>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border border-border bg-card p-3">
+        <p className="mb-2 text-sm font-bold text-[#5A0012]">OVERALL TOTAL NUMBER OF GRADUATES</p>
+        <table className="w-full min-w-[480px] border-collapse text-left text-xs">
+          <thead><tr className="bg-[#5A0012] text-white">{OFFICIAL_SUMMARY_HEADERS.map((h) => (<th key={h} className="border border-border px-2 py-1.5 font-semibold">{h}</th>))}</tr></thead>
+          <tbody>
+            <tr className="font-bold bg-[#D4AF37]/30">
+              <td className="border border-border px-2 py-1.5">OVERALL TOTAL NUMBER OF GRADUATES</td>
+              <td className="border border-border px-2 py-1.5">{num(matrix.grandTotal.total)}</td>
+              <td className="border border-border px-2 py-1.5">{num(matrix.grandTotal.male)}</td>
+              <td className="border border-border px-2 py-1.5">{num(matrix.grandTotal.female)}</td>
+              <td className="border border-border px-2 py-1.5">{num(matrix.grandTotal.muslim)}</td>
+              <td className="border border-border px-2 py-1.5">{num(matrix.grandTotal.nonMuslim)}</td>
+            </tr>
+            {matrix.perDegree.map((d) => (
+              <tr key={d.category}>
+                <td className="border border-border px-2 py-1.5">{d.category}</td>
+                <td className="border border-border px-2 py-1.5">{num(d.total)}</td>
+                <td className="border border-border px-2 py-1.5">{num(d.male)}</td>
+                <td className="border border-border px-2 py-1.5">{num(d.female)}</td>
+                <td className="border border-border px-2 py-1.5">{num(d.muslim)}</td>
+                <td className="border border-border px-2 py-1.5">{num(d.nonMuslim)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card p-3">
+          <p className="mb-2 text-sm font-bold text-[#5A0012]">Organization Affiliation</p>
+          <table className="w-full border-collapse text-left text-xs">
+            <tbody>
+              {matrix.organizationAffiliation.map((o) => (
+                <tr key={o.name}><td className="border border-border px-2 py-1.5">{o.name}</td><td className="border border-border px-2 py-1.5">{num(o.value)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="overflow-x-auto rounded-lg border border-border bg-card p-3">
+          <p className="mb-2 text-sm font-bold text-[#5A0012]">Graduates per Year</p>
+          <table className="w-full border-collapse text-left text-xs">
+            <tbody>
+              {matrix.graduatesPerYear.map((g) => (
+                <tr key={g.name}><td className="border border-border px-2 py-1.5">{g.name}</td><td className="border border-border px-2 py-1.5">{num(g.value)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function StatTable({ title, headers, rows }: { title: string; headers: string[]; rows: string[][]; }) {
   return (
     <section className="print-keep-together break-inside-avoid rounded-lg border border-border bg-card p-4">
@@ -104,6 +228,8 @@ function AdminReports() {
   const data = Route.useLoaderData();
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [reportView, setReportView] = useState<"chart" | "table">("chart");
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const downloadRef = useRef<HTMLDivElement>(null);
 
   const all = useMemo<ReportRecord[]>(() => (data.ok ? data.records : []), [data]);
   const set = (key: keyof Filters, value: string[]) => setFilters((f) => ({ ...f, [key]: value }));
@@ -258,6 +384,8 @@ function AdminReports() {
     [filtered],
   );
 
+  const officialMatrix = useMemo(() => buildOfficialMatrix(filtered), [filtered]);
+
   const activeCount = Object.values(filters).reduce((count, values) => count + values.length, 0);
 
 
@@ -327,6 +455,34 @@ function AdminReports() {
     { name: "No affiliation", value: orgStats.find((o) => o.name === "No affiliation")?.value ?? 0 },
   ];
 
+  const handleExportExcel = () => {
+    const main = XLSX.utils.aoa_to_sheet([
+      ["MINDANAO STATE UNIVERSITY - MAIN CAMPUS"],
+      ["Office of Alumni Relations and Career Center (OARCC)"],
+      ["Reports & Graduate Statistics - OARCC Graduate Statistical Table"],
+      [`Date generated: ${new Date().toLocaleString("en-PH")}`],
+      [],
+      [...filterSummary],
+      [],
+      OFFICIAL_MATRIX_HEADERS,
+      ...matrixCourseRows(officialMatrix),
+    ]);
+    const summary = XLSX.utils.aoa_to_sheet([
+      OFFICIAL_SUMMARY_HEADERS,
+      ["OVERALL TOTAL NUMBER OF GRADUATES", officialMatrix.grandTotal.total, officialMatrix.grandTotal.male, officialMatrix.grandTotal.female, officialMatrix.grandTotal.muslim, officialMatrix.grandTotal.nonMuslim],
+      ...officialMatrix.perDegree.map((d) => [d.category, d.total, d.male, d.female, d.muslim, d.nonMuslim]),
+    ]);
+    const org = XLSX.utils.aoa_to_sheet([["Type", "Graduates"], ...officialMatrix.organizationAffiliation.map((o) => [o.name, o.value])]);
+    const years = XLSX.utils.aoa_to_sheet([["Year", "Graduates"], ...officialMatrix.graduatesPerYear.map((g) => [g.name, g.value])]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, main, "Statistical Matrix");
+    XLSX.utils.book_append_sheet(wb, summary, "Overall Summary");
+    XLSX.utils.book_append_sheet(wb, org, "Organization Affiliation");
+    XLSX.utils.book_append_sheet(wb, years, "Graduates per Year");
+    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" });
+    triggerDownload(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `oarcc-reports-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
   const handlePrint = () => {
     setReportView("chart"); // ensure all 4 charts render for print
     window.requestAnimationFrame(() => window.print());
@@ -369,35 +525,76 @@ function AdminReports() {
         { kind: "heading", text: "4. Group affiliations (secular / non-secular)" },
         { kind: "image", data: png4, width: 620, height: 330 },
         { kind: "table", headers: ["Organization type", "Graduates"], rows: orgRows },
-        { kind: "heading", text: "Breakdown by MSU-Main Campus College & Course" },
-        { kind: "table", headers: ["College", "Course", "Graduates"], rows: collegeCourseRows },
-        { kind: "heading", text: "Educational Attainment Level" },
-        { kind: "table", headers: ["Level", "Graduates"], rows: educationRows },
+        { kind: "heading", text: "OARCC Graduate Statistical Table" },
+        { kind: "table", headers: OFFICIAL_MATRIX_HEADERS, rows: matrixCourseRows(officialMatrix) },
+        { kind: "heading", text: "OVERALL TOTAL NUMBER OF GRADUATES" },
+        {
+          kind: "table",
+          headers: OFFICIAL_SUMMARY_HEADERS,
+          rows: [
+            ["OVERALL TOTAL NUMBER OF GRADUATES", String(officialMatrix.grandTotal.total), String(officialMatrix.grandTotal.male), String(officialMatrix.grandTotal.female), String(officialMatrix.grandTotal.muslim), String(officialMatrix.grandTotal.nonMuslim)],
+            ...officialMatrix.perDegree.map((d) => [d.category, String(d.total), String(d.male), String(d.female), String(d.muslim), String(d.nonMuslim)]),
+          ],
+        },
+        {
+          kind: "table",
+          title: "Organization Affiliation",
+          headers: ["Type", "Graduates"],
+          rows: officialMatrix.organizationAffiliation.map((o) => [o.name, String(o.value)]),
+        },
+        {
+          kind: "table",
+          title: "Graduates per Year",
+          headers: ["Year", "Graduates"],
+          rows: officialMatrix.graduatesPerYear.map((g) => [g.name, String(g.value)]),
+        },
       ],
       filename: `oarcc-reports-${new Date().toISOString().slice(0, 10)}.docx`,
     });
   };
+
+  // Close download dropdown on outside click.
+  useEffect(() => {
+    if (!downloadOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && downloadRef.current?.contains(target)) return;
+      setDownloadOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setDownloadOpen(false); };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => { window.removeEventListener("pointerdown", onPointerDown, true); window.removeEventListener("keydown", onKeyDown); };
+  }, [downloadOpen]);
 
   return (
     <AdminShell
       title="Reports & Graduate Statistics"
       subtitle="Graduate tracer study analytics and statistical breakdowns."
       action={
-        <div className="no-print flex flex-wrap items-center gap-2">
+        <div className="no-print relative flex flex-wrap items-center gap-2" ref={downloadRef}>
           <button
             type="button"
-            onClick={() => void handleDownloadReport()}
+            aria-haspopup="menu"
+            aria-expanded={downloadOpen}
+            onClick={() => setDownloadOpen((v) => !v)}
             className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-xs font-semibold text-brand-foreground hover:bg-brand-dark"
           >
-            Download Report (.docx)
+            <Download className="size-3.5" /> Download / Export <ChevronDown className={`size-3.5 transition-transform ${downloadOpen ? "rotate-180" : ""}`} />
           </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
-          >
-            Print Report
-          </button>
+          {downloadOpen && (
+            <div role="menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg border border-border bg-card p-1 shadow-lg">
+              <button type="button" role="menuitem" onClick={() => { setDownloadOpen(false); void handleDownloadReport(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted">
+                <Download className="size-3.5" /> Download Word (.docx)
+              </button>
+              <button type="button" role="menuitem" onClick={() => { setDownloadOpen(false); handleExportExcel(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted">
+                <FileSpreadsheet className="size-3.5" /> Download Excel (.xlsx)
+              </button>
+              <button type="button" role="menuitem" onClick={() => { setDownloadOpen(false); handlePrint(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted">
+                <Printer className="size-3.5" /> Print
+              </button>
+            </div>
+          )}
         </div>
       }
     >
@@ -505,15 +702,7 @@ function AdminReports() {
             />
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <StatTable title="1. Graduates by Year Graduated" headers={["Year", "Graduates"]} rows={chartData1.map((p) => [p.name, String(p.value)])} />
-            <StatTable title="2. Breakdown by MSU-Main Campus College & Course" headers={["College", "Course", "Graduates"]} rows={collegeCourseStats.map((r) => [r.college, r.course, String(r.count)])} />
-            <StatTable title="3. Gender Breakdown (Male / Female)" headers={["Gender", "Graduates"]} rows={chartData3.map((g) => [g.name, String(g.value)])} />
-            <StatTable title="4. Heritage Classification (Muslim / Non-Muslim)" headers={["Classification", "Graduates"]} rows={chartData2.map((h) => [h.name, String(h.value)])} />
-            <StatTable title="Specific Religions" headers={["Religion", "Graduates"]} rows={religionCounts.map((r) => [r.name, String(r.value)])} />
-            <StatTable title="5. Educational Attainment Level" headers={["Level", "Graduates"]} rows={educationStats.map((e) => [e.name, String(e.value)])} />
-            <StatTable title="6. Organization / Group Affiliation Type" headers={["Type", "Graduates"]} rows={orgStats.map((o) => [o.name, String(o.value)])} />
-          </div>
+          <OfficialStatisticalMatrix matrix={officialMatrix} />
         )}
       </div>
     </AdminShell>

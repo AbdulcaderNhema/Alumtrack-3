@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { Download, FileSpreadsheet, History, Printer } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Download, FileSpreadsheet, History, Printer } from "lucide-react";
 import * as XLSX from "xlsx";
 
 import { renderOfficialDocx } from "@/lib/office-docx-render";
@@ -51,6 +51,8 @@ function ActivityHistoryPage() {
   const [alumniFilter, setAlumniFilter] = useState<string[]>([]);
   const [actionsFilter, setActionsFilter] = useState<string[]>([]);
   const [date, setDate] = useState("");
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const downloadRef = useRef<HTMLDivElement>(null);
 
   const adminUsers = useMemo(
     () =>
@@ -119,6 +121,8 @@ function ActivityHistoryPage() {
     window.print();
   };
 
+  // Close download dropdown on outside click.
+
   const handleExportExcel = () => {
     const header = ["Date / time", "User", "Role", "Action", "Details"];
     const ws = XLSX.utils.aoa_to_sheet([
@@ -151,7 +155,22 @@ function ActivityHistoryPage() {
     });
   };
 
-  return (    <AdminShell
+  // Close download dropdown on outside click.
+  useEffect(() => {
+    if (!downloadOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && downloadRef.current?.contains(target)) return;
+      setDownloadOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setDownloadOpen(false); };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => { window.removeEventListener("pointerdown", onPointerDown, true); window.removeEventListener("keydown", onKeyDown); };
+  }, [downloadOpen]);
+
+  return (
+    <AdminShell
       title="Activity History"
       subtitle="Administrative audit trail - who changed what, and when."
     >
@@ -173,28 +192,29 @@ function ActivityHistoryPage() {
           <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             Filtered output
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative" ref={downloadRef}>
             <button
               type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-xs font-semibold text-foreground hover:border-brand"
-            >
-              <Printer className="size-3.5" /> Print
-            </button>
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
-            >
-              <FileSpreadsheet className="size-3.5" /> Download Excel (.xlsx)
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleExportWord()}
+              aria-haspopup="menu"
+              aria-expanded={downloadOpen}
+              onClick={() => setDownloadOpen((v) => !v)}
               className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-xs font-semibold text-brand-foreground hover:bg-brand-dark"
             >
-              <Download className="size-3.5" /> Download Word (.docx)
+              <Download className="size-3.5" /> Download / Export <ChevronDown className={`size-3.5 transition-transform ${downloadOpen ? "rotate-180" : ""}`} />
             </button>
+            {downloadOpen && (
+              <div role="menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg border border-border bg-card p-1 shadow-lg">
+                <button type="button" role="menuitem" onClick={() => { setDownloadOpen(false); void handleExportWord(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted">
+                  <Download className="size-3.5" /> Download Word (.docx)
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setDownloadOpen(false); handleExportExcel(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted">
+                  <FileSpreadsheet className="size-3.5" /> Download Excel (.xlsx)
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setDownloadOpen(false); handlePrint(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted">
+                  <Printer className="size-3.5" /> Print
+                </button>
+              </div>
+            )}
           </div>
         </div>
         <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-3">

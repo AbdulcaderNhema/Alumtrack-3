@@ -12,7 +12,7 @@ const DEFAULT_BANNER = "/assets/hero-bg.jpg";
 export const Route = createFileRoute("/admin/engagement")({
   head: () => ({
     meta: [
-      { title: "Engagement Network - AlumTrack Admin" },
+      { title: "Homepage Banner - AlumTrack Admin" },
       { name: "description", content: "Homepage banner and engagement management." },
     ],
   }),
@@ -87,7 +87,7 @@ function AdminEngagementPage() {
   };
 
   return (
-    <AdminShell title="Engagement Network" subtitle="Manage homepage banner and engagement.">
+    <AdminShell title="Homepage Banner" subtitle="Manage homepage banner and engagement.">
       {isHead ? (
         <section className="rounded-lg border border-border bg-card p-5">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">

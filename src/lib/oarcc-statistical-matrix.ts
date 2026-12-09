@@ -1,0 +1,188 @@
+import type { ReportRecord } from "./reports.types";
+
+export type OfficialCounts = {
+  total: number;
+  male: number;
+  female: number;
+  muslim: number;
+  nonMuslim: number;
+};
+
+export type OfficialCourseRow = OfficialCounts & {
+  no?: number;
+  degreeLevel: string;
+  course: string;
+};
+
+export type OfficialCollegeGroup = OfficialCounts & {
+  no: number;
+  college: string;
+  courses: Array<OfficialCounts & { degreeLevel: string; course: string; subTotal?: boolean }>;
+};
+
+export type OfficialDegreeSummary = OfficialCounts & { category: string };
+
+export type OfficialMatrix = {
+  colleges: OfficialCollegeGroup[];
+  grandTotal: OfficialCounts & { category: string };
+  perDegree: OfficialDegreeSummary[];
+  organizationAffiliation: Array<{ name: string; value: number }>;
+  graduatesPerYear: Array<{ name: string; value: number }>;
+};
+
+export const OFFICIAL_MATRIX_HEADERS = [
+  "NO.",
+  "DEGREE LEVEL",
+  "COURSE / DEGREE",
+  "TOTAL",
+  "MALE",
+  "FEMALE",
+  "MUSLIM",
+  "NON-MUSLIM",
+];
+
+export const OFFICIAL_SUMMARY_HEADERS = [
+  "CATEGORY",
+  "TOTAL",
+  "MALE",
+  "FEMALE",
+  "MUSLIM",
+  "NON-MUSLIM",
+];
+
+const emptyCounts = (): OfficialCounts => ({ total: 0, male: 0, female: 0, muslim: 0, nonMuslim: 0 });
+
+function isMuslim(r: ReportRecord): boolean {
+  return /islam/i.test(r.religion ?? "");
+}
+
+function isMale(r: ReportRecord): boolean {
+  return (r.gender ?? "").trim().toLowerCase() === "male";
+}
+
+function isFemale(r: ReportRecord): boolean {
+  return (r.gender ?? "").trim().toLowerCase() === "female";
+}
+
+/** Degree-level bucket used by the official OARCC statistical table. */
+export function degreeLevelOf(r: ReportRecord): string {
+  const levels = r.educationLevels ?? [];
+  const lower = levels.map((l) => l.toLowerCase());
+  if (lower.includes("post-graduate")) return "Post Graduate";
+  if (lower.includes("graduated")) return "Graduate";
+  if (lower.includes("baccalaureate")) return "Baccalaureate";
+  return "Diploma / Certificate";
+}
+
+function add(r: ReportRecord, counts: OfficialCounts): void {
+  counts.total += 1;
+  if (isMale(r)) counts.male += 1;
+  if (isFemale(r)) counts.female += 1;
+  if (isMuslim(r)) counts.muslim += 1;
+  else counts.nonMuslim += 1;
+}
+
+function addCounts(target: OfficialCounts, source: OfficialCounts): void {
+  target.total += source.total;
+  target.male += source.male;
+  target.female += source.female;
+  target.muslim += source.muslim;
+  target.nonMuslim += source.nonMuslim;
+}
+
+/** Build the official consolidated graduate statistical matrix from filtered records. */
+export function buildOfficialMatrix(records: ReportRecord[]): OfficialMatrix {
+  // Group by college, then degree level, then course/degree.
+  const collegeMap = new Map<string, Map<string, Map<string, OfficialCounts & { degreeLevel: string; course: string }>>>();
+  for (const r of records) {
+    const college = (r.college?.trim() || "Not provided");
+    const degreeLevel = degreeLevelOf(r);
+    const course = (r.course?.trim() || "Not provided");
+    const courses = collegeMap.get(college) ?? new Map();
+    const levels = courses.get(degreeLevel) ?? new Map();
+    const key = course;
+    const counts = levels.get(key) ?? { ...emptyCounts(), degreeLevel, course };
+    add(r, counts);
+    levels.set(key, counts);
+    courses.set(degreeLevel, levels);
+    collegeMap.set(college, courses);
+  }
+
+  const colleges: OfficialCollegeGroup[] = [];
+  let no = 0;
+  for (const collegeName of [...collegeMap.keys()].sort((a, b) => a.localeCompare(b))) {
+    no += 1;
+    const levels = collegeMap.get(collegeName) ?? new Map();
+    const groupTotals = emptyCounts();
+    const coursesOut: OfficialCollegeGroup["courses"] = [];
+    const degreeNames = [...levels.keys()].sort((a, b) => a.localeCompare(b));
+    for (const degreeLevel of degreeNames) {
+      const courseMap = levels.get(degreeLevel) ?? new Map();
+      const levelTotals = emptyCounts();
+      const courseRows = [...courseMap.values()].sort((a, b) => a.course.localeCompare(b.course));
+      for (const c of courseRows) {
+        coursesOut.push({ degreeLevel, course: c.course, total: c.total, male: c.male, female: c.female, muslim: c.muslim, nonMuslim: c.nonMuslim });
+        addCounts(levelTotals, c);
+      }
+      // italicized Sub-Total per Degree Level
+      coursesOut.push({ degreeLevel: `${degreeLevel} Sub-Total`, course: "Sub-Total", total: levelTotals.total, male: levelTotals.male, female: levelTotals.female, muslim: levelTotals.muslim, nonMuslim: levelTotals.nonMuslim, subTotal: true } as OfficialCollegeGroup["courses"][number]);
+      addCounts(groupTotals, levelTotals);
+    }
+    colleges.push({ no, college: collegeName, ...groupTotals, courses: coursesOut });
+  }
+
+  // Grand total + per-degree summary.
+  const grand = { ...emptyCounts(), category: "OVERALL TOTAL NUMBER OF GRADUATES" };
+  const perDegreeMap = new Map<string, OfficialCounts>();
+  for (const r of records) {
+    add(r, grand);
+    const degree = degreeLevelOf(r);
+    const bucket = perDegreeMap.get(degree) ?? emptyCounts();
+    add(r, bucket);
+    perDegreeMap.set(degree, bucket);
+  }
+  const perDegree: OfficialDegreeSummary[] = [...perDegreeMap.entries()].map(([category, c]) => ({ category, ...c })).sort((a, b) => a.category.localeCompare(b.category));
+
+  const organizationAffiliation = [
+    { name: "Secular", value: records.filter((r) => r.affiliation === "Secular").length },
+    { name: "Non-secular", value: records.filter((r) => r.affiliation === "Non-secular").length },
+    { name: "No affiliation", value: records.filter((r) => r.affiliation === "No affiliation").length },
+  ];
+
+  const yearMap = new Map<string, number>();
+  for (const r of records) {
+    const year = (r.batch ?? "").trim();
+    if (!year) continue;
+    yearMap.set(year, (yearMap.get(year) ?? 0) + 1);
+  }
+  const graduatesPerYear = [...yearMap.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => a.name.localeCompare(b.name));
+
+  return { colleges, grandTotal: grand, perDegree, organizationAffiliation, graduatesPerYear };
+}
+
+export function matrixCourseRows(matrix: OfficialMatrix): string[][] {
+  const rows: string[][] = [];
+  for (const college of matrix.colleges) {
+    rows.push([
+      String(college.no),
+      `COLLEGE: ${college.college}`,
+      `${college.college}`,
+      String(college.total),
+      String(college.male),
+      String(college.female),
+      String(college.muslim),
+      String(college.nonMuslim),
+    ]);
+    let lastLevel = "";
+    for (const c of college.courses) {
+      if (c.subTotal) {
+        rows.push(["", `${c.degreeLevel.replace(/ Sub-Total$/, "")}`, "Sub-Total", String(c.total), String(c.male), String(c.female), String(c.muslim), String(c.nonMuslim)]);
+        lastLevel = "";
+        continue;
+      }
+      rows.push(["", c.degreeLevel === lastLevel ? "" : c.degreeLevel, c.course, String(c.total), String(c.male), String(c.female), String(c.muslim), String(c.nonMuslim)]);
+      lastLevel = c.degreeLevel;
+    }
+  }
+  return rows;
+}

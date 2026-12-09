@@ -38,13 +38,13 @@ import {
 export const Route = createFileRoute("/admin/posts")({
   head: () => ({
     meta: [
-      { title: "Engagement Network - AlumTrack Admin" },
+      { title: "Posts - AlumTrack Admin" },
       {
         name: "description",
         content:
           "Post announcements, news and events, and job offerings for MSU Main Campus alumni from the OARCC admin console.",
       },
-      { property: "og:title", content: "Engagement Network - AlumTrack Admin" },
+      { property: "og:title", content: "Posts - AlumTrack Admin" },
       {
         property: "og:description",
         content: "Publish announcements, news & events, and job offerings.",
@@ -294,7 +294,7 @@ function AdminPosts() {
 
   return (
     <AdminShell
-      title="Engagement Network"
+      title="Posts"
       subtitle="Post announcements, news & events, and job offerings."
       action={
         canManage ? (
