@@ -58,6 +58,7 @@ import type {
   AdminOrganizationRecord,
 } from "@/lib/admin.types";
 import { calculateAge, toIsoDate } from "@/lib/profile-format";
+import { nameCase, titleCase, uppercaseClean } from "@/lib/input-format";
 import { formatDuration, yearsAssumed } from "@/lib/employment-duration";
 import {
   primaryEducationRecord,
@@ -1690,7 +1691,7 @@ function AdminAlumni() {
                 <LabeledInput
                   label="Full name"
                   value={wizardFullName}
-                  onChange={setWizardFullName}
+                  onChange={(value) => setWizardFullName(nameCase(value))}
                 />
                 <div className="grid grid-cols-2 gap-3">
                   <div className="block">
@@ -1720,14 +1721,14 @@ function AdminAlumni() {
                   <LabeledInput
                     label="Ethnicity / Tribe"
                     value={wizardEthnicity}
-                    onChange={setWizardEthnicity}
+                    onChange={(value) => setWizardEthnicity(titleCase(value))}
                     placeholder="e.g. Maranao"
                   />
                 </div>
                 <LabeledInput
                   label="Place of birth"
                   value={wizardBirthPlace}
-                  onChange={setWizardBirthPlace}
+                  onChange={(value) => setWizardBirthPlace(titleCase(value))}
                   placeholder="Barangay, City/Municipality, Province"
                 />
                 <ReligionCombobox

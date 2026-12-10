@@ -295,7 +295,7 @@ export function CollegeOnlySelect({
   placeholder?: string;
   hideLabel?: boolean;
 }) {
-  const [specify, setSpecify] = useState(false);
+  const [specify, setSpecify] = useState(value === OTHER_VALUE);
   const collegeOptions = useMemo<SelectOption[]>(
     () =>
       [
@@ -313,30 +313,44 @@ export function CollegeOnlySelect({
 
   return (
     <div className="min-w-0">
-      <SearchableSelect
-        label={label}
-        options={collegeOptions}
-        value={value === OTHER_VALUE ? OTHER_VALUE : (resolveCollege(value)?.label ?? value ?? "")}
-        onChange={(next) => {
-          if (next === OTHER_VALUE) { setSpecify(true); onChange(OTHER_VALUE); return; }
-          setSpecify(false); onChange(canonicalCollege(next));
-        }}
-        placeholder={placeholder}
-        allowEmpty={false}
-        hideLabel={hideLabel}
-        compact={false}
-      />
-      {(specify || value === OTHER_VALUE) && (
-        <label className="mt-2 block">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Specify College Name</span>
-          <input
-            type="text"
-            value={value === OTHER_VALUE ? "" : value}
-            placeholder="Specify College Name"
-            onChange={(event) => onChange(event.target.value ? titleCase(event.target.value) : OTHER_VALUE)}
-            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-          />
+      {(specify || value === OTHER_VALUE) ? (
+        <label className="block">
+          {!hideLabel && (
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+          )}
+          <div className="relative mt-1">
+            <input
+              type="text"
+              autoFocus
+              value={value === OTHER_VALUE ? "" : value}
+              placeholder="Type custom college name..."
+              onChange={(event) => onChange(event.target.value ? titleCase(event.target.value) : OTHER_VALUE)}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 pr-20 text-sm outline-none focus:border-brand"
+            />
+            <button
+              type="button"
+              onClick={() => { setSpecify(false); onChange(""); }}
+              title="Switch back to list"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md border border-border bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
+            >
+              List ▾
+            </button>
+          </div>
         </label>
+      ) : (
+        <SearchableSelect
+          label={label}
+          options={collegeOptions}
+          value={resolveCollege(value)?.label ?? value ?? ""}
+          onChange={(next) => {
+            if (next === OTHER_VALUE) { setSpecify(true); onChange(OTHER_VALUE); return; }
+            onChange(canonicalCollege(next));
+          }}
+          placeholder={placeholder}
+          allowEmpty={false}
+          hideLabel={hideLabel}
+          compact={false}
+        />
       )}
     </div>
   );
@@ -432,59 +446,65 @@ export function CollegeCourseSelect({
           : `grid min-w-0 gap-3 sm:grid-cols-2 ${className}`
       }
     >
-      <SearchableSelect
-        label={collegeLabel}
-        options={collegeOptions}
-        value={college === OTHER_VALUE ? OTHER_VALUE : (resolveCollege(college)?.label ?? college ?? "")}
-        onChange={handleCollege}
-        placeholder={allowEmpty ? "All colleges" : (collegePlaceholder ?? "Search college…")}
-        allowEmpty={allowEmpty}
-        emptyLabel="All colleges"
-        hideLabel={filterStyle}
-        compact={filterStyle}
-        {...(controlClassName ? { controlClassName } : {})}
-      />
-      {(specifyCollege || college === OTHER_VALUE) && (
-        <label className="block sm:col-span-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Specify College Name</span>
-          <input
-            type="text"
-            value={college === OTHER_VALUE ? "" : college}
-            placeholder="Specify College Name"
-            onChange={(event) => onChange({ college: event.target.value ? titleCase(event.target.value) : OTHER_VALUE, course })}
-            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-          />
+      {(specifyCollege || college === OTHER_VALUE) ? (
+        <label className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{collegeLabel}</span>
+          <div className="relative mt-1">
+            <input
+              type="text"
+              autoFocus
+              value={college === OTHER_VALUE ? "" : college}
+              placeholder="Type custom college name..."
+              onChange={(event) => onChange({ college: event.target.value ? titleCase(event.target.value) : OTHER_VALUE, course })}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 pr-20 text-sm outline-none focus:border-brand"
+            />
+            <button type="button" onClick={() => { setSpecifyCollege(false); onChange({ college: "", course }); }} title="Switch back to list" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md border border-border bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground">List ▾</button>
+          </div>
         </label>
+      ) : (
+        <SearchableSelect
+          label={collegeLabel}
+          options={collegeOptions}
+          value={resolveCollege(college)?.label ?? college ?? ""}
+          onChange={handleCollege}
+          placeholder={allowEmpty ? "All colleges" : (collegePlaceholder ?? "Search college…")}
+          allowEmpty={allowEmpty}
+          emptyLabel="All colleges"
+          hideLabel={filterStyle}
+          compact={filterStyle}
+          {...(controlClassName ? { controlClassName } : {})}
+        />
       )}
-      <SearchableSelect
-        label={courseLabel}
-        options={courseOptions}
-        value={
-          course === OTHER_VALUE
-            ? OTHER_VALUE
-            : COURSE_OPTIONS.includes(canonicalCourse(course))
-              ? canonicalCourse(course)
-              : (course || "")
-        }
-        onChange={handleCourse}
-        placeholder={allowEmpty ? "All courses" : (coursePlaceholder ?? "Search degree / course…")}
-        allowEmpty={allowEmpty}
-        emptyLabel="All courses"
-        hideLabel={filterStyle}
-        compact={filterStyle}
-        {...(controlClassName ? { controlClassName } : {})}
-      />
-      {(specifyCourse || course === OTHER_VALUE) && (
-        <label className="block sm:col-span-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Specify Degree / Course / Major</span>
-          <input
-            type="text"
-            value={course === OTHER_VALUE ? "" : course}
-            placeholder="Specify Degree / Course / Major"
-            onChange={(event) => onChange({ college, course: event.target.value ? titleCase(event.target.value) : OTHER_VALUE })}
-            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-          />
+      {(specifyCourse || course === OTHER_VALUE) ? (
+        <label className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{courseLabel}</span>
+          <div className="relative mt-1">
+            <input
+              type="text"
+              autoFocus
+              value={course === OTHER_VALUE ? "" : course}
+              placeholder="Type custom degree / course..."
+              onChange={(event) => onChange({ college, course: event.target.value ? titleCase(event.target.value) : OTHER_VALUE })}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 pr-20 text-sm outline-none focus:border-brand"
+            />
+            <button type="button" onClick={() => { setSpecifyCourse(false); onChange({ college, course: "" }); }} title="Switch back to list" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md border border-border bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground">List ▾</button>
+          </div>
         </label>
+      ) : (
+        <SearchableSelect
+          label={courseLabel}
+          options={courseOptions}
+          value={
+            COURSE_OPTIONS.includes(canonicalCourse(course)) ? canonicalCourse(course) : (course || "")
+          }
+          onChange={handleCourse}
+          placeholder={allowEmpty ? "All courses" : (coursePlaceholder ?? "Search degree / course�")}
+          allowEmpty={allowEmpty}
+          emptyLabel="All courses"
+          hideLabel={filterStyle}
+          compact={filterStyle}
+          {...(controlClassName ? { controlClassName } : {})}
+        />
       )}
     </div>
   );
