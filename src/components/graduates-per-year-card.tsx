@@ -99,7 +99,7 @@ export function GraduatesPerYearCard({
       </div>
 
       {view === "chart" ? (
-        <div className="mt-1.5 h-[185px] w-full overflow-hidden">
+        <div className="mt-1.5 h-[185px] w-full">
           {chart.length === 0 ? (
             <p className="flex h-full items-center justify-center text-xs text-muted-foreground">
               No graduates match the selected filters.

@@ -8,6 +8,7 @@ import { useAdminRole } from "@/hooks/use-session";
 import { getHomepageBanner, saveHomepageBanner } from "@/lib/site-settings.functions";
 
 const DEFAULT_BANNER = "/assets/hero-bg.jpg";
+const MAX_BANNER_BYTES = 10 * 1024 * 1024; // 10 MB max per image
 
 export const Route = createFileRoute("/admin/engagement")({
   head: () => ({
@@ -33,6 +34,11 @@ function AdminEngagementPage() {
 
   const onPickFile = async (file: File | null) => {
     if (!file) return;
+    if (file.size > MAX_BANNER_BYTES) {
+      toast.error("Maximum of 10 MB per image. Choose a smaller JPG, PNG, or WEBP file.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
     setUploading(true);
     try {
       const formData = new FormData();
@@ -87,7 +93,7 @@ function AdminEngagementPage() {
   };
 
   return (
-    <AdminShell title="Homepage Banner" subtitle="Manage homepage banner and engagement.">
+    <AdminShell title="Manage Homepage Banner">
       {isHead ? (
         <section className="rounded-lg border border-border bg-card p-5">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -110,11 +116,14 @@ function AdminEngagementPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                 disabled={uploading}
                 onChange={(event) => void onPickFile(event.target.files?.[0] ?? null)}
                 className="w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-brand file:bg-brand/5 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand"
               />
+              <p className="text-[11px] text-muted-foreground">
+                Accepted formats: JPG, PNG, WEBP · Max size: 10 MB
+              </p>
               {uploading && (
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Loader2 className="size-3.5 animate-spin" /> Uploading…

@@ -4,7 +4,7 @@ import { put } from "@vercel/blob";
 
 import { requireAdmin } from "@/lib/admin.server";
 
-const MAX_BANNER_BYTES = 8 * 1024 * 1024;
+const MAX_BANNER_BYTES = 10 * 1024 * 1024;
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif", "avif"]);
 
 function extensionFor(name: string): string {
@@ -29,7 +29,7 @@ export const Route = createFileRoute("/api/homepage-banner")({
         if (!(file instanceof File) || file.size === 0)
           return Response.json({ ok: false, message: "Upload an image." }, { status: 400 });
         if (file.size > MAX_BANNER_BYTES)
-          return Response.json({ ok: false, message: "Maximum of 8 MB per image" }, { status: 400 });
+          return Response.json({ ok: false, message: "Maximum of 10 MB per image" }, { status: 400 });
 
         const name = file.name || "banner";
         const ext = extensionFor(name);

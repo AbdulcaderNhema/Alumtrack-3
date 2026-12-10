@@ -98,6 +98,7 @@ export function ChatAttachmentComposer({
           <p className="text-[10px] text-muted-foreground">{imageCount}/5 photos</p>
         </div>
       )}
+      <p className="text-[10px] text-muted-foreground">Max 10 MB</p>
       {warning && (
         <p role="alert" className="rounded-lg bg-red-50 px-2 py-1 text-[11px] text-red-700">
           {warning}
@@ -134,7 +135,7 @@ export function ChatAttachmentComposer({
           disabled={disabled || uploading || imageCount >= MAX_IMAGES}
           className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-brand hover:border-brand disabled:opacity-40"
           aria-label="Attach Image"
-          title="Attach Image"
+          title="Attach Image · Max 10 MB"
         >
           <ImagePlus className="size-4" />
         </button>
@@ -144,7 +145,7 @@ export function ChatAttachmentComposer({
           disabled={disabled || uploading}
           className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-brand hover:border-brand disabled:opacity-40"
           aria-label="Attach File"
-          title="Attach File"
+          title="Attach File · Max 10 MB"
         >
           <Paperclip className="size-4" />
         </button>

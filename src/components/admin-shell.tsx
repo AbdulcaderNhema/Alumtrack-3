@@ -6,6 +6,7 @@ import {
   MapPinned,
   Megaphone,
   MessageCircle,
+  Image,
   BarChart3,
   Activity,
   History,
@@ -45,7 +46,7 @@ const NAV_GROUPS: Array<{ section: string; links: NavLink[] }> = [
   {
     section: "Engagement",
     links: [
-      { to: "/admin/engagement", label: "Homepage Banner", icon: Megaphone, min: "standard" },
+      { to: "/admin/engagement", label: "Homepage Banner", icon: Image, min: "standard" },
       { to: "/admin/posts", label: "Posts", icon: Megaphone, min: "standard" },
       { to: "/admin/messages", label: "Messages", icon: MessageCircle, min: "standard" },
     ],

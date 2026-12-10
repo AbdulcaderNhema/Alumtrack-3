@@ -57,8 +57,8 @@ function renderGrid(padLeft: number, padTop: number, chartW: number, chartH: num
 function renderLineOrArea(data: FlexibleChartDatum[], width: number, height: number, area: boolean): string {
   const items = data.slice(0, 40);
   const padLeft = 34;
-  const padRight = 14;
-  const padTop = 12;
+  const padRight = 18;
+  const padTop = 24;
   const padBottom = 34;
   const chartW = width - padLeft - padRight;
   const chartH = height - padTop - padBottom;
@@ -80,8 +80,8 @@ function renderLineOrArea(data: FlexibleChartDatum[], width: number, height: num
 function renderBar(data: FlexibleChartDatum[], width: number, height: number): string {
   const items = data.slice(0, 16);
   const padLeft = 34;
-  const padRight = 14;
-  const padTop = 12;
+  const padRight = 18;
+  const padTop = 24;
   const padBottom = 44;
   const chartW = width - padLeft - padRight;
   const chartH = height - padTop - padBottom;
@@ -103,7 +103,7 @@ function renderBar(data: FlexibleChartDatum[], width: number, height: number): s
 function renderHBar(data: FlexibleChartDatum[], width: number, height: number): string {
   const items = [...data].sort((a, b) => b.value - a.value).slice(0, 12);
   const padLeft = 92;
-  const padRight = 34;
+  const padRight = 48; // room for value + percentage labels at right edge
   const padTop = 12;
   const padBottom = 12;
   const chartW = width - padLeft - padRight;
@@ -126,8 +126,8 @@ function renderScatterFull(data: FlexibleChartDatum[], width: number, height: nu
   // Scatter + HTML-style legend appended in SVG legend strip (rendered below grid inside same viewBox).
   const items = data.slice(0, 40);
   const padLeft = 34;
-  const padRight = 14;
-  const padTop = 12;
+  const padRight = 18;
+  const padTop = 24;
   const padBottom = 46;
   const chartW = width - padLeft - padRight;
   const chartH = height - padTop - padBottom;
@@ -150,13 +150,19 @@ function renderScatterFull(data: FlexibleChartDatum[], width: number, height: nu
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${renderGrid(padLeft, padTop, chartW, chartH, max)}${dots}${legend}</svg>`;
 }
 
+
 function renderPie(data: FlexibleChartDatum[], width: number, height: number, donut: boolean): string {
   const items = data.filter((d) => d.value > 0).slice(0, 12);
   const total = items.reduce((s, d) => s + d.value, 0);
-  const cx = width * 0.3;
-  const cy = height / 2;
-  const r = Math.min(width, height) * 0.27;
+  const padTop = 10;
+  const legendCols = 2;
+  const legendRows = Math.max(1, Math.ceil(items.length / legendCols));
+  const legendSpace = legendRows * 18 + 14;
+  const pieAreaH = Math.max(60, height - padTop - legendSpace);
+  const r = Math.min(width * 0.46, pieAreaH / 2, height * 0.30); // larger pie
   const inner = donut ? r * 0.55 : 0;
+  const cx = width / 2;
+  const cy = padTop + pieAreaH / 2;
   let angle = -Math.PI / 2;
   const slices = items
     .map((d, i) => {
@@ -178,13 +184,29 @@ function renderPie(data: FlexibleChartDatum[], width: number, height: number, do
       } else {
         path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
       }
-      return `<path d="${path}" fill="${color(i)}"/>`;
+      // bold white percentage inside each slice (>= 5%)
+      const share = total > 0 ? d.value / total : 0;
+      const mid = a0 + slice / 2;
+      const lr = r * 0.58;
+      const lx = cx + lr * Math.cos(mid);
+      const ly = cy + lr * Math.sin(mid);
+      const inside =
+        share >= 0.05
+          ? `<text x="${lx}" y="${ly}" font-size="13" font-weight="bold" fill="#FAF6EE" stroke="#2B1E1A" stroke-width="0.4" text-anchor="middle" dominant-baseline="central">${Math.round(share * 100)}%</text>`
+          : "";
+      return `<path d="${path}" fill="${color(i)}"/>${inside}`;
     })
     .join("");
+  // Legend BELOW pie chart, horizontal/wrapped grid, full names + counts + %.
+  const legendY0 = cy + r + 14;
+  const cellW = width / legendCols;
   const legend = items
     .map((d, i) => {
-      const ly = 18 + i * 17;
-      return `<rect x="${width * 0.56}" y="${ly - 9}" width="10" height="10" fill="${color(i)}"/><text x="${width * 0.56 + 14}" y="${ly}" font-size="${FONT}" fill="${CHARCOAL}">${escapeXml(truncate(d.name, 18))} ${d.value} (${pct(d.value, total)})</text>`;
+      const col = i % legendCols;
+      const row = Math.floor(i / legendCols);
+      const lx = col * cellW + 4;
+      const ly = legendY0 + row * 18;
+      return `<rect x="${lx}" y="${ly - 9}" width="10" height="10" fill="${color(i)}"/><text x="${lx + 14}" y="${ly}" font-size="11" fill="${CHARCOAL}">${escapeXml(truncate(d.name, 18))} ${d.value} (${pct(d.value, total)})</text>`;
     })
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${total === 0 ? `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="${FONT}">No data</text>` : slices}${legend}</svg>`;
