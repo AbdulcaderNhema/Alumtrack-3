@@ -1887,7 +1887,7 @@ function AdminAlumni() {
                           <LabeledInput
                             label="Degree / Program"
                             value={wizardDegreeDetails[d]?.degree ?? ""}
-                            onChange={(value) => updateWizardDegree(d, "degree", value)}
+                            onChange={(value) => updateWizardDegree(d, "degree", titleCase(value))}
                             placeholder={
                               d === "Graduate Degree"
                                 ? "e.g. Master in English"
@@ -1900,17 +1900,17 @@ function AdminAlumni() {
                       <LabeledInput
                         label="Major"
                         value={wizardDegreeDetails[d]?.major ?? ""}
-                        onChange={(value) => updateWizardDegree(d, "major", value)}
+                        onChange={(value) => updateWizardDegree(d, "major", titleCase(value))}
                       />
                       <LabeledInput
                         label="University / school attended"
                         value={wizardDegreeDetails[d]?.school ?? ""}
-                        onChange={(value) => updateWizardDegree(d, "school", value)}
+                        onChange={(value) => updateWizardDegree(d, "school", titleCase(value))}
                       />
                       <LabeledInput
                         label="University / school address"
                         value={wizardDegreeDetails[d]?.schoolAddress ?? ""}
-                        onChange={(value) => updateWizardDegree(d, "schoolAddress", value)}
+                        onChange={(value) => updateWizardDegree(d, "schoolAddress", titleCase(value))}
                       />
                       <LabeledInput
                         label="Date graduated"
@@ -2019,17 +2019,17 @@ function AdminAlumni() {
                           <LabeledInput
                             label="Present / Past Position / Job"
                             value={employment.position}
-                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, position: value } : entry))}
+                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, position: titleCase(value) } : entry))}
                           />
                           <LabeledInput
                             label="Present / Past Company / Agency Name"
                             value={employment.company}
-                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, company: value } : entry))}
+                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, company: titleCase(value) } : entry))}
                           />
                           <LabeledInput
                             label="Company Address"
                             value={employment.companyAddress}
-                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, companyAddress: value } : entry))}
+                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, companyAddress: titleCase(value) } : entry))}
                           />
                           <label className="block">
                             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Employed</span>
@@ -2156,7 +2156,7 @@ function AdminAlumni() {
                           <LabeledInput
                             label="Group / Organization Name"
                             value={organization.name}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, name: value, organizationType: isReligiousOrganizationName(value) ? "Non-secular" : entry.organizationType } : entry))}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, name: titleCase(value), organizationType: isReligiousOrganizationName(value) ? "Non-secular" : entry.organizationType } : entry))}
                           />
                           <OrganizationTypeSelect
                             value={organization.organizationType}
@@ -2165,12 +2165,12 @@ function AdminAlumni() {
                           <LabeledInput
                             label="Group / Organization Address"
                             value={organization.address}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, address: value } : entry))}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, address: titleCase(value) } : entry))}
                           />
                           <LabeledInput
                             label="Position"
                             value={organization.position}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, position: value } : entry))}
+                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, position: titleCase(value) } : entry))}
                           />
                           <CountryPhoneInput
                             label="Contact No."

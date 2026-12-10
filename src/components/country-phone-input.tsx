@@ -119,74 +119,74 @@ export function CountryPhoneInput({
   }, [countries, query]);
 
   const selected = countries.find((c) => c.dial === dialCode) ?? FALLBACK_COUNTRIES.find((c) => c.dial === dialCode);
+  const digits = (text: string) => text.replace(/\D/g, "");
 
   return (
     <label className="block">
       <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
-      <div className="mt-1 flex gap-2">
-        <div className="relative shrink-0" ref={ref}>
+      <div className="relative mt-1" ref={ref}>
+        <div className="flex items-stretch overflow-hidden rounded-xl border border-border bg-background focus-within:border-brand">
           <button
             type="button"
             aria-haspopup="listbox"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-foreground outline-none hover:border-brand focus:border-brand"
+            className="inline-flex shrink-0 items-center gap-1.5 bg-[#7A1315]/8 px-3 py-2 text-xs font-semibold text-[#7A1315] hover:bg-[#7A1315]/15"
           >
             {selected?.flag ? <span>{selected.flag}</span> : null}
-            <span className="truncate max-w-[120px]">{selected ? `${selected.name} (${selected.dial})` : dialCode}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">{dialCode}</span>
+            {open ? <ChevronDown className="size-3.5 shrink-0 rotate-180" /> : <ChevronDown className="size-3.5 shrink-0" />}
           </button>
-          {open && (
-            <div className="absolute left-0 z-50 mt-1 w-72 rounded-lg border border-border bg-card shadow-lg">
-              <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-                <Search className="size-4 shrink-0 text-muted-foreground" />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search country or +code..."
-                  className="w-full bg-transparent text-xs outline-none"
-                />
-              </div>
-              <div className="max-h-56 overflow-y-auto py-1">
-                {filtered.map((c) => (
-                  <button
-                    key={`${c.code}-${c.dial}-${c.name}`}
-                    type="button"
-                    role="option"
-                    aria-selected={c.dial === dialCode}
-                    onClick={() => { onDialCodeChange(c.dial); setOpen(false); setQuery(""); }}
-                    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted ${c.dial === dialCode ? "font-semibold text-brand" : "text-foreground"}`}
-                  >
-                    {c.flag ? <span>{c.flag}</span> : <span className="inline-block w-4" />}
-                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                    <span className="shrink-0 font-semibold">{c.dial}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={value}
+            onChange={(event) => onChange(digits(event.target.value))}
+            onPaste={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              const pasted = event.clipboardData.getData("text").replace(/\D/g, "");
+              const target = event.currentTarget;
+              const start = target.selectionStart ?? target.value.length;
+              const end = target.selectionEnd ?? target.value.length;
+              const next = (target.value.slice(0, start) + pasted + target.value.slice(end)).replace(/\D/g, "");
+              onChange(next);
+            }}
+            placeholder={placeholder ?? "Subscriber number"}
+            required={required}
+            className="min-w-0 flex-1 border-l border-border bg-transparent px-3 py-2 text-sm text-foreground outline-none"
+          />
         </div>
-        <input
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          value={value}
-          onChange={(event) => onChange(digitsOnly(event.target.value))}
-          onPaste={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const pasted = event.clipboardData.getData("text").replace(/\D/g, "");
-            // Strictly numeric paste; replace current selection with digits-only.
-            const target = event.currentTarget;
-            const start = target.selectionStart ?? target.value.length;
-            const end = target.selectionEnd ?? target.value.length;
-            const next = (target.value.slice(0, start) + pasted + target.value.slice(end)).replace(/\D/g, "");
-            onChange(next);
-          }}
-          placeholder={placeholder ?? "9123456789"}
-          required={required}
-          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
-        />
+        {open && (
+          <div className="absolute left-0 z-50 mt-1 w-full rounded-lg border border-border bg-card shadow-lg">
+            <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+              <Search className="size-4 shrink-0 text-muted-foreground" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search country or +code..."
+                className="w-full bg-transparent text-xs outline-none"
+              />
+            </div>
+            <div className="max-h-64 overflow-y-auto py-1">
+              {filtered.map((c) => (
+                <button
+                  key={`${c.code}-${c.dial}-${c.name}`}
+                  type="button"
+                  role="option"
+                  aria-selected={c.dial === dialCode}
+                  onClick={() => { onDialCodeChange(c.dial); setOpen(false); setQuery(""); }}
+                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted ${c.dial === dialCode ? "font-semibold text-brand" : "text-foreground"}`}
+                >
+                  {c.flag ? <span>{c.flag}</span> : <span className="inline-block w-4" />}
+                  <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                  <span className="shrink-0 font-semibold">{c.dial}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </label>
   );

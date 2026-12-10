@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { nameCase, titleCase, digitsOnly } from "@/lib/input-format";
+import { CountryPhoneInput, dialCodeForCountry } from "@/components/country-phone-input";
 
 import { AddressFields } from "@/components/address-fields";
 import { RoundedSelect } from "@/components/rounded-select";
@@ -84,6 +85,14 @@ export function ProfileEditModal({
   const [form, setForm] = useState<ProfileEditInput>(initial);
   const [sameAddress, setSameAddress] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [mobileDialCode, setMobileDialCode] = useState("+63");
+  // Auto-sync mobile dial code when current address country changes.
+  const currentCountry = form.currentAddress.country;
+  useEffect(() => {
+    if (!currentCountry.trim()) return;
+    const dial = dialCodeForCountry(currentCountry);
+    if (dial) setMobileDialCode(dial);
+  }, [currentCountry]);
 
   const set = <K extends keyof ProfileEditInput>(key: K, value: ProfileEditInput[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -222,10 +231,12 @@ export function ProfileEditModal({
 
         {tab === "contact" && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextField
+            <CountryPhoneInput
               label="Active mobile number"
               value={form.mobileNumber}
-              onChange={(value) => set("mobileNumber", value)}
+              onChange={(value) => set("mobileNumber", digitsOnly(value))}
+              dialCode={mobileDialCode}
+              onDialCodeChange={setMobileDialCode}
               required
             />
             <TextField

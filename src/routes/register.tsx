@@ -733,11 +733,12 @@ function RegisterPage() {
             </Section>
             <Section title="Contact Details">
               <Grid>
-                <Field
+                <CountryPhoneInput
                   label="Active Mobile Number"
                   value={form.mobileNumber}
-                  onChange={(value) => update("mobileNumber", value)}
-                  placeholder="09XX XXX XXXX"
+                  onChange={(value) => update("mobileNumber", digitsOnly(value))}
+                  dialCode={mobileDialCode}
+                  onDialCodeChange={setMobileDialCode}
                   required
                 />
                 <Field
@@ -849,19 +850,19 @@ function RegisterPage() {
                     <Field
                       label="Major"
                       value={detail.major}
-                      onChange={(value) => updateDegree(degree, "major", value)}
+                      onChange={(value) => updateDegree(degree, "major", titleCase(value))}
                       required
                     />
                     <Field
                       label="University / School Attended"
                       value={detail.school}
-                      onChange={(value) => updateDegree(degree, "school", value)}
+                      onChange={(value) => updateDegree(degree, "school", titleCase(value))}
                       required
                     />
                     <Field
                       label="University / School Address"
                       value={detail.schoolAddress}
-                      onChange={(value) => updateDegree(degree, "schoolAddress", value)}
+                      onChange={(value) => updateDegree(degree, "schoolAddress", titleCase(value))}
                       required
                     />
                     <Field

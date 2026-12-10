@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Plus, GraduationCap, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { titleCase } from "@/lib/input-format";
+
 import { AlumniShell } from "@/components/alumni-shell";
 import { CardEditRemoveActions } from "@/components/card-edit-remove-actions";
 import { CollegeCourseSelect, CollegeOnlySelect } from "@/components/college-course-select";
@@ -121,7 +123,7 @@ function EducationFormModal({
             <LabeledInput
               label="Degree / Program"
               value={form.degree}
-              onChange={(value) => set("degree", value)}
+              onChange={(value) => set("degree", titleCase(value))}
               placeholder={
                 form.level === "Graduate Degree"
                   ? "e.g. Master in English"
@@ -136,17 +138,17 @@ function EducationFormModal({
           value={form.schoolIdNo}
           onChange={(value) => set("schoolIdNo", value)}
         />
-        <LabeledInput label="Major" value={form.major} onChange={(value) => set("major", value)} />
+        <LabeledInput label="Major" value={form.major} onChange={(value) => set("major", titleCase(value))} />
         <LabeledInput
           label="University / School Attended"
           value={form.school}
-          onChange={(value) => set("school", value)}
+          onChange={(value) => set("school", titleCase(value))}
           required
         />
         <LabeledInput
           label="University / School Address"
           value={form.schoolAddress}
-          onChange={(value) => set("schoolAddress", value)}
+          onChange={(value) => set("schoolAddress", titleCase(value))}
         />
         <LabeledInput
           label="Date Graduated"
