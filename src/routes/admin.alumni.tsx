@@ -28,6 +28,7 @@ import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { RoundedSelect } from "@/components/rounded-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
 import { OrganizationTypeSelect } from "@/components/organization-type-select";
+import { CountryPhoneInput, dialCodeForCountry } from "@/components/country-phone-input";
 import { matchesAny, matchesAnyCollege, matchesAnyCourse } from "@/lib/multi-filter";
 import { ReligionCombobox } from "@/components/religion-select";
 import { AvatarImage, ProfileAvatar } from "@/components/profile-avatar";
@@ -261,6 +262,13 @@ function AdminAlumni() {
   const [step, setStep] = useState(0);
   const [currentAddress, setCurrentAddress] = useState<AddressInput>(emptyAddress);
   const [homeAddress, setHomeAddress] = useState<AddressInput>(emptyAddress);
+  // Auto-sync mobile dial code when current address country changes.
+  useEffect(() => {
+    const country = currentAddress.country;
+    if (!country.trim()) return;
+    const dial = dialCodeForCountry(country);
+    if (dial) setMobileDialCode(dial);
+  }, [currentAddress.country]);
   const [sameAddress, setSameAddress] = useState(false);
   const [wizardGender, setWizardGender] = useState("");
   const [wizardDob, setWizardDob] = useState("");
@@ -270,6 +278,8 @@ function AdminAlumni() {
   const [wizardBirthPlace, setWizardBirthPlace] = useState("");
   const [wizardReligion, setWizardReligion] = useState("");
   const [wizardMobile, setWizardMobile] = useState("");
+  const [mobileDialCode, setMobileDialCode] = useState("+63");
+  const [orgDialCode, setOrgDialCode] = useState("+63");
   const [wizardContactEmail, setWizardContactEmail] = useState("");
   const [wizardAkanEmail, setWizardAkanEmail] = useState("");
   const [wizardFacebook, setWizardFacebook] = useState("");
@@ -1773,11 +1783,13 @@ function AdminAlumni() {
                     Contact details
                   </p>
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                    <LabeledInput
+                    <CountryPhoneInput
                       label="Active mobile number"
                       value={wizardMobile}
                       onChange={setWizardMobile}
-                      placeholder="09XX XXX XXXX"
+                      dialCode={mobileDialCode}
+                      onDialCodeChange={setMobileDialCode}
+                      placeholder="9XX XXX XXXX"
                     />
                     <LabeledInput
                       label="Active email address"
@@ -2160,10 +2172,12 @@ function AdminAlumni() {
                             value={organization.position}
                             onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, position: value } : entry))}
                           />
-                          <LabeledInput
+                          <CountryPhoneInput
                             label="Contact No."
                             value={organization.contactNo}
                             onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, contactNo: value } : entry))}
+                            dialCode={orgDialCode}
+                            onDialCodeChange={setOrgDialCode}
                           />
                           <LabeledInput
                             label="Email Address"

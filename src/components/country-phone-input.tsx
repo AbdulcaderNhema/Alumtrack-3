@@ -26,7 +26,7 @@ let cachedCountries: DialCountry[] | null = null;
 async function loadCountries(): Promise<DialCountry[]> {
   if (cachedCountries) return cachedCountries;
   try {
-    const mod = await import("@countrystatecity/countries");
+    const mod = await import("country-state-city");
     const getAllCountries = (mod as { Country?: { getAllCountries?: () => Array<Record<string, unknown>> } }).Country?.getAllCountries;
     const raw = typeof getAllCountries === "function" ? getAllCountries() : [];
     const list: DialCountry[] = raw
@@ -172,6 +172,17 @@ export function CountryPhoneInput({
           pattern="[0-9]*"
           value={value}
           onChange={(event) => onChange(digitsOnly(event.target.value))}
+          onPaste={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const pasted = event.clipboardData.getData("text").replace(/\D/g, "");
+            // Strictly numeric paste; replace current selection with digits-only.
+            const target = event.currentTarget;
+            const start = target.selectionStart ?? target.value.length;
+            const end = target.selectionEnd ?? target.value.length;
+            const next = (target.value.slice(0, start) + pasted + target.value.slice(end)).replace(/\D/g, "");
+            onChange(next);
+          }}
           placeholder={placeholder ?? "9123456789"}
           required={required}
           className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
