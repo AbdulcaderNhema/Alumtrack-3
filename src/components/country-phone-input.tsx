@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 
-import { digitsOnly } from "@/lib/input-format";
+import { formatPhoneNumber, parsePhoneNumber } from "@/lib/input-format";
 
 export type DialCountry = { name: string; code: string; dial: string; flag?: string };
 
@@ -27,7 +27,7 @@ async function loadCountries(): Promise<DialCountry[]> {
   if (cachedCountries) return cachedCountries;
   try {
     const mod = await import("country-state-city");
-    const getAllCountries = (mod as { Country?: { getAllCountries?: () => Array<Record<string, unknown>> } }).Country?.getAllCountries;
+    const getAllCountries = (mod as unknown as { Country?: { getAllCountries?: () => Array<Record<string, unknown>> } }).Country?.getAllCountries;
     const raw = typeof getAllCountries === "function" ? getAllCountries() : [];
     const list: DialCountry[] = raw
       .map((c) => {
@@ -100,6 +100,12 @@ export function CountryPhoneInput({
   const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
 
+  // If an incoming value already has a +dialCode, adopt it.
+  useEffect(() => {
+    const incoming = parsePhoneNumber(value ?? "");
+    if (incoming.dialCode && incoming.dialCode !== dialCode) onDialCodeChange(incoming.dialCode);
+  }, [value, dialCode, onDialCodeChange]);
+
   useEffect(() => { void loadCountries().then(setCountries); }, []);
 
   useEffect(() => {
@@ -119,7 +125,11 @@ export function CountryPhoneInput({
   }, [countries, query]);
 
   const selected = countries.find((c) => c.dial === dialCode) ?? FALLBACK_COUNTRIES.find((c) => c.dial === dialCode);
-  const digits = (text: string) => text.replace(/\D/g, "");
+
+
+  const safeValue = (value ?? "");
+  const parsedIncoming = parsePhoneNumber(safeValue);
+  const localDigits = parsedIncoming.local;
 
   return (
     <label className="block">
@@ -141,8 +151,8 @@ export function CountryPhoneInput({
             type="text"
             inputMode="numeric"
             pattern="[0-9]*"
-            value={value}
-            onChange={(event) => onChange(digits(event.target.value))}
+            value={localDigits}
+            onChange={(event) => onChange(formatPhoneNumber(dialCode, event.target.value))}
             onPaste={(event) => {
               event.preventDefault();
               event.stopPropagation();
@@ -151,7 +161,7 @@ export function CountryPhoneInput({
               const start = target.selectionStart ?? target.value.length;
               const end = target.selectionEnd ?? target.value.length;
               const next = (target.value.slice(0, start) + pasted + target.value.slice(end)).replace(/\D/g, "");
-              onChange(next);
+              onChange(formatPhoneNumber(dialCode, next));
             }}
             placeholder={placeholder ?? "Subscriber number"}
             required={required}
@@ -176,7 +186,7 @@ export function CountryPhoneInput({
                   type="button"
                   role="option"
                   aria-selected={c.dial === dialCode}
-                  onClick={() => { onDialCodeChange(c.dial); setOpen(false); setQuery(""); }}
+                  onClick={() => { onDialCodeChange(c.dial); onChange(formatPhoneNumber(c.dial, localDigits)); setOpen(false); setQuery(""); }}
                   className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted ${c.dial === dialCode ? "font-semibold text-brand" : "text-foreground"}`}
                 >
                   {c.flag ? <span>{c.flag}</span> : <span className="inline-block w-4" />}

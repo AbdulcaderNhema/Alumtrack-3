@@ -2308,7 +2308,7 @@ function AdminAlumni() {
             </MiniCard>
 
             <MiniCard icon={Phone} title="Contact details">
-              <Row label="Mobile number" value={viewing.mobileNumber || "-"} />
+              <Row label="Mobile number" value={viewing.mobileNumber ? formatPhoneDisplay(viewing.mobileNumber) : "-"} />
               <Row label="Email address" value={viewing.contactEmail || viewing.email} />
               <Row label="Akan email address" value={viewing.akanEmail || "-"} />
               <Row label="Facebook account" value={viewing.facebook || "-"} />

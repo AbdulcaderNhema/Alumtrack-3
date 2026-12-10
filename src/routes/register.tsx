@@ -736,7 +736,7 @@ function RegisterPage() {
                 <CountryPhoneInput
                   label="Active Mobile Number"
                   value={form.mobileNumber}
-                  onChange={(value) => update("mobileNumber", digitsOnly(value))}
+                  onChange={(value) => update("mobileNumber", value)}
                   dialCode={mobileDialCode}
                   onDialCodeChange={setMobileDialCode}
                   required
@@ -1062,7 +1062,7 @@ function RegisterPage() {
                   <CountryPhoneInput
                     label="Contact No."
                     value={form.organization.contactNo}
-                    onChange={(value) => updateOrganization("contactNo", digitsOnly(value))}
+                    onChange={(value) => updateOrganization("contactNo", value)}
                     dialCode={orgDialCode}
                     onDialCodeChange={setOrgDialCode}
                   />

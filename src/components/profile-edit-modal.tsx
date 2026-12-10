@@ -234,7 +234,7 @@ export function ProfileEditModal({
             <CountryPhoneInput
               label="Active mobile number"
               value={form.mobileNumber}
-              onChange={(value) => set("mobileNumber", digitsOnly(value))}
+              onChange={(value) => set("mobileNumber", value)}
               dialCode={mobileDialCode}
               onDialCodeChange={setMobileDialCode}
               required

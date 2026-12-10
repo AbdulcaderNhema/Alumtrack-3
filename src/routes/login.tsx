@@ -185,7 +185,7 @@ function LoginPage() {
           <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-brand" />
             <span>
-              <span className="font-semibold text-foreground">Privacy &amp; Cookie / Data Policy.</span> Signing in
+              <span className="font-semibold text-foreground">Data Privacy Notice:</span> Signing in
               means you consent to OARCC processing your alumni information under Republic Act
               No. 10173.{" "}
               <Link to="/register" className="font-semibold text-brand hover:underline">Learn more</Link>

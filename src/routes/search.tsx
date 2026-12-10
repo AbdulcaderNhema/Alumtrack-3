@@ -19,6 +19,7 @@ import { MultiCollegeCourseSelect } from "@/components/multi-college-course-sele
 import { matchesAny, matchesAnyCollege, matchesAnyCourse } from "@/lib/multi-filter";
 import { getPublicAlumni } from "@/lib/search.functions";
 import { initials } from "@/lib/profile-format";
+import { formatPhoneDisplay } from "@/lib/input-format";
 import type { PublicAlumnus } from "@/lib/search.types";
 import { AvatarImage, ProfileAvatar } from "@/components/profile-avatar";
 import { AlumniProfileModal } from "@/components/alumni-profile-modal";
@@ -458,7 +459,7 @@ function Details({ alumnus }: { alumnus: PublicAlumnus }) {
       {alumnus.mobile && (
         <div className="flex gap-2">
           <Phone className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-          <dd className="text-foreground">{alumnus.mobile}</dd>
+          <dd className="text-foreground">{formatPhoneDisplay(alumnus.mobile)}</dd>
         </div>
       )}
       {alumnus.emails.map((email) => (

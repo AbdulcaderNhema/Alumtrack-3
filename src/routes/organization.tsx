@@ -3,6 +3,10 @@ import { useState } from "react";
 import { Plus, Users, MapPin, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { titleCase, formatPhoneDisplay } from "@/lib/input-format";
+
+import { CountryPhoneInput } from "@/components/country-phone-input";
+
 import { AlumniShell } from "@/components/alumni-shell";
 import { CardEditRemoveActions } from "@/components/card-edit-remove-actions";
 import { OrganizationTypeSelect } from "@/components/organization-type-select";
@@ -129,7 +133,7 @@ function OrganizationFormModal({
         <CountryPhoneInput
           label="Contact No."
           value={form.contactNo}
-          onChange={(value) => set("contactNo", digitsOnly(value))}
+          onChange={(value) => set("contactNo", value)}
           dialCode={orgDialCode}
           onDialCodeChange={setOrgDialCode}
         />
@@ -243,7 +247,7 @@ function OrganizationPage() {
                 </p>
               )}
               <dl className="mt-3 space-y-1 text-xs text-muted-foreground">
-                {record.contactNo && <div>Contact no.: {record.contactNo}</div>}
+                {record.contactNo && <div>Contact no.: {formatPhoneDisplay(record.contactNo)}</div>}
                 {record.email && <div>Email: {record.email}</div>}
                 {record.memberSince && (
                   <div>Membership since: {formatDate(record.memberSince)}</div>

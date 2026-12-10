@@ -7,6 +7,7 @@ import { ProfileEditModal } from "@/components/profile-edit-modal";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { getMyWorkspaceData } from "@/lib/profile.functions";
 import { initials } from "@/lib/profile-format";
+import { formatPhoneDisplay } from "@/lib/input-format";
 import type { MyProfile } from "@/lib/admin.types";
 import type { AddressInput } from "@/lib/registration.types";
 
@@ -229,7 +230,7 @@ function ProfilePage() {
 
           <Card title="Contact details">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Active mobile number" value={profile.mobileNumber} />
+              <Field label="Active mobile number" value={formatPhoneDisplay(profile.mobileNumber)} />
               <Field label="Active email address" value={profile.contactEmail} />
               <Field label="Akan email address" value={profile.akanEmail} />
               <Field label="Facebook account" value={profile.facebook} />

@@ -498,7 +498,7 @@ export function CollegeCourseSelect({
             COURSE_OPTIONS.includes(canonicalCourse(course)) ? canonicalCourse(course) : (course || "")
           }
           onChange={handleCourse}
-          placeholder={allowEmpty ? "All courses" : (coursePlaceholder ?? "Search degree / course�")}
+          placeholder={allowEmpty ? "All courses" : (coursePlaceholder ?? "Search degree / course...")}
           allowEmpty={allowEmpty}
           emptyLabel="All courses"
           hideLabel={filterStyle}
