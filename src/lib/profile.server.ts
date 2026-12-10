@@ -3,6 +3,8 @@ import type { Connection, ResultSetHeader, RowDataPacket } from "mysql2/promise"
 import { getSessionUser } from "./auth.server";
 import { getPool } from "./db.server";
 import { ensureOrganizationTypeColumn } from "./organization-type.server";
+import { titleCase } from "./input-format";
+import { ensureEmploymentDateColumns } from "./employment-schema.server";
 import { savedLocation } from "./geo";
 import {
   calculateAge,
@@ -107,6 +109,8 @@ type EmploymentRow = RowDataPacket & {
   years_in_office: string | null;
   work_location: string | null;
   sector: string | null;
+  date_employed?: Date | string | null;
+  date_separated?: Date | string | null;
 };
 
 type OrganizationRow = RowDataPacket & {
@@ -225,6 +229,7 @@ async function loadProfileBundle(userId: number): Promise<ProfileBundle | null> 
   if (!row) return null;
 
   await ensureOrganizationTypeColumn();
+  await ensureEmploymentDateColumns();
   const [[education], [employment], [organizations]] = await Promise.all([
     pool.execute<EducationRow[]>(
       `SELECT id, level, school_id_no, degree, major, college, school, school_address, graduated_on
@@ -235,7 +240,7 @@ async function loadProfileBundle(userId: number): Promise<ProfileBundle | null> 
     ),
     pool.execute<EmploymentRow[]>(
       `SELECT id, is_current, position, company, company_address, length_of_employment,
-              years_in_office, work_location, sector
+              years_in_office, work_location, sector, date_employed, date_separated
          FROM alumni_employment
         WHERE user_id = ?
         ORDER BY is_current DESC, created_at DESC, id DESC`,
@@ -274,6 +279,8 @@ function mapEmployment(records: EmploymentRow[]): AdminEmploymentRecord[] {
     company: record.company ?? "",
     companyAddress: record.company_address ?? "",
     lengthOfEmployment: record.length_of_employment ?? "",
+    dateEmployed: toIsoDate(formatDate(record.date_employed ?? "")) || "",
+    dateSeparated: toIsoDate(formatDate(record.date_separated ?? "")) || "",
     yearsInOffice: record.years_in_office ?? "",
     workLocation: record.work_location ?? "",
     sector: record.sector ?? "",
@@ -442,6 +449,8 @@ export async function getMyWorkspace(): Promise<MyWorkspace> {
       company: record.company ?? "",
       companyAddress: record.company_address ?? "",
       lengthOfEmployment: record.length_of_employment ?? "",
+      dateEmployed: toIsoDate(formatDate(record.date_employed ?? "")) || "",
+      dateSeparated: toIsoDate(formatDate(record.date_separated ?? "")) || "",
       yearsInOffice: record.years_in_office ?? "",
       workLocation:
         record.work_location === "Local" || record.work_location === "Abroad"
@@ -918,9 +927,9 @@ export async function saveMyEmployment(input: EmploymentRecordInput): Promise<Sa
   const { editor } = resolved;
   const values = [
     input.isCurrent ? 1 : 0,
-    optional(input.position),
-    optional(input.company),
-    optional(input.companyAddress),
+    input.position.trim() ? titleCase(input.position.trim()) : null,
+    input.company.trim() ? titleCase(input.company.trim()) : null,
+    input.companyAddress.trim() ? titleCase(input.companyAddress.trim()) : null,
     optional(input.lengthOfEmployment),
     optional(input.yearsInOffice),
     input.workLocation === "Local" || input.workLocation === "Abroad" ? input.workLocation : null,
@@ -929,6 +938,8 @@ export async function saveMyEmployment(input: EmploymentRecordInput): Promise<Sa
     input.sector === "Freelance / Entrepreneurial"
       ? input.sector
       : null,
+    isoOrNull(input.dateEmployed ?? ""),
+    isoOrNull(input.dateSeparated ?? ""),
   ];
 
   const pool = getPool();
@@ -936,6 +947,7 @@ export async function saveMyEmployment(input: EmploymentRecordInput): Promise<Sa
 
   try {
     await connection.beginTransaction();
+    await ensureEmploymentDateColumns();
 
     if (input.isCurrent) {
       await connection.execute(
@@ -948,7 +960,8 @@ export async function saveMyEmployment(input: EmploymentRecordInput): Promise<Sa
       const [result] = await connection.execute<ResultSetHeader>(
         `UPDATE alumni_employment
             SET is_current = ?, position = ?, company = ?, company_address = ?,
-                length_of_employment = ?, years_in_office = ?, work_location = ?, sector = ?
+                length_of_employment = ?, years_in_office = ?, work_location = ?, sector = ?,
+                date_employed = ?, date_separated = ?
           WHERE id = ? AND user_id = ?`,
         [...values, input.id, editor.userId],
       );
@@ -960,8 +973,8 @@ export async function saveMyEmployment(input: EmploymentRecordInput): Promise<Sa
       await connection.execute(
         `INSERT INTO alumni_employment
            (user_id, is_current, position, company, company_address, length_of_employment,
-            years_in_office, work_location, sector)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            years_in_office, work_location, sector, date_employed, date_separated)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [editor.userId, ...values],
       );
     }
@@ -1020,11 +1033,11 @@ export async function saveMyOrganization(input: OrganizationRecordInput): Promis
 
   const { editor } = resolved;
   const values = [
-    input.name.trim(),
-    optional(input.address),
-    optional(input.position),
-    optional(input.contactNo),
-    optional(input.email.trim().toLowerCase()),
+    titleCase(input.name.trim()),
+    input.address.trim() ? titleCase(input.address.trim()) : null,
+    input.position.trim() ? titleCase(input.position.trim()) : null,
+    input.contactNo.trim() ? input.contactNo.trim() : null,
+    input.email.trim() ? input.email.trim().toLowerCase() : null,
     isoOrNull(input.memberSince),
     input.organizationType === "Non-secular" ? "Non-secular" : "Secular",
   ];

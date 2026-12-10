@@ -1,6 +1,7 @@
 import type { Connection, RowDataPacket, ResultSetHeader } from "mysql2/promise";
 
 import { hashPassword } from "./auth.server";
+import { nameCase, titleCase } from "./input-format";
 import { getPool } from "./db.server";
 import { savedLocation } from "./geo";
 import { ensureOrganizationTypeColumn } from "./organization-type.server";
@@ -73,11 +74,11 @@ async function insertEducation(
       userId,
       education.level,
       optional(education.schoolIdNo),
-      education.degree.trim(),
-      optional(education.major),
-      optional(education.college),
-      education.school.trim(),
-      optional(education.schoolAddress),
+      titleCase(education.degree.trim()),
+      education.major.trim() ? titleCase(education.major.trim()) : null,
+      education.college.trim() ? titleCase(education.college.trim()) : null,
+      titleCase(education.school.trim()),
+      education.schoolAddress.trim() ? titleCase(education.schoolAddress.trim()) : null,
       isoDate(education.graduatedOn),
     ],
   );
@@ -95,9 +96,9 @@ async function insertEmployment(
      VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
-      optional(employment.position),
-      optional(employment.company),
-      optional(employment.companyAddress),
+      employment.position.trim() ? titleCase(employment.position.trim()) : null,
+      employment.company.trim() ? titleCase(employment.company.trim()) : null,
+      employment.companyAddress.trim() ? titleCase(employment.companyAddress.trim()) : null,
       optional(employment.lengthOfEmployment),
       optional(employment.yearsInOffice),
       optional(employment.workLocation),
@@ -118,9 +119,9 @@ async function insertOrganization(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
-      organization.name.trim(),
-      optional(organization.address),
-      optional(organization.position),
+      titleCase(organization.name.trim()),
+      organization.address.trim() ? titleCase(organization.address.trim()) : null,
+      organization.position.trim() ? titleCase(organization.position.trim()) : null,
       optional(organization.contactNo),
       optional(organization.email),
       isoDate(organization.memberSince),
@@ -198,14 +199,14 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
       [
         userId,
-        input.lastName.trim(),
-        input.firstName.trim(),
-        optional(input.middleName),
+        nameCase(input.lastName),
+        nameCase(input.firstName),
+        input.middleName.trim() ? nameCase(input.middleName) : null,
         input.gender,
         input.birthDate,
         calculateAge(input.birthDate) || null,
-        input.ethnicity.trim(),
-        input.birthPlace.trim(),
+        titleCase(input.ethnicity.trim()),
+        titleCase(input.birthPlace.trim()),
         input.religion.trim(),
         input.mobileNumber.trim(),
         (input.contactEmail.trim() || email).toLowerCase(),

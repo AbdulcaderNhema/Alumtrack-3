@@ -58,6 +58,7 @@ import type {
   AdminOrganizationRecord,
 } from "@/lib/admin.types";
 import { calculateAge, toIsoDate } from "@/lib/profile-format";
+import { formatDuration, yearsAssumed } from "@/lib/employment-duration";
 import {
   primaryEducationRecord,
   priorityBatchYear,
@@ -167,6 +168,16 @@ const CSV_INSTRUCTIONS = [
 ] as const;
 
 const IMPORT_TEMPLATE_FILENAME = "alumtrack-alumni-import-template.csv";
+
+function recalcEmploymentDuration(entry: AdminEmploymentRecord): AdminEmploymentRecord {
+  const start = entry.dateEmployed;
+  if (!start) return entry;
+  const current = entry.isCurrent;
+  const end = current ? null : entry.dateSeparated;
+  const lengthOfEmployment = formatDuration(start, end, current);
+  const autoYears = current ? yearsAssumed(start, null, true) : entry.dateSeparated ? yearsAssumed(start, entry.dateSeparated, false) : "";
+  return { ...entry, lengthOfEmployment, yearsInOffice: autoYears || entry.yearsInOffice };
+}
 
 const PHASE_STEPS = [
   "Personal details",
@@ -334,6 +345,8 @@ function AdminAlumni() {
       company: entry.company ?? "",
       companyAddress: entry.companyAddress ?? "",
       lengthOfEmployment: entry.lengthOfEmployment ?? "",
+      dateEmployed: entry.dateEmployed ?? "",
+      dateSeparated: entry.dateSeparated ?? "",
       yearsInOffice: entry.yearsInOffice ?? "",
       workLocation: entry.workLocation ?? "",
       sector: entry.sector ?? "",
@@ -358,6 +371,8 @@ function AdminAlumni() {
               company: record?.company ?? "",
               companyAddress: "",
               lengthOfEmployment: "",
+              dateEmployed: "",
+              dateSeparated: "",
               yearsInOffice: "",
               workLocation: "",
               sector: "",
@@ -1972,7 +1987,7 @@ function AdminAlumni() {
                                 checked={employment.isCurrent}
                                 onChange={(event) =>
                                   setWizardEmployments((prev) =>
-                                    prev.map((entry, i) => ({ ...entry, isCurrent: i === empIndex ? event.target.checked : false })),
+                                    prev.map((entry, i) => recalcEmploymentDuration({ ...entry, isCurrent: i === empIndex ? event.target.checked : false })),
                                   )
                                 }
                               />
@@ -2003,12 +2018,41 @@ function AdminAlumni() {
                             value={employment.companyAddress}
                             onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, companyAddress: value } : entry))}
                           />
-                          <LabeledInput
-                            label="Length of Employment"
-                            value={employment.lengthOfEmployment}
-                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, lengthOfEmployment: value } : entry))}
-                            placeholder="e.g. 3 years"
-                          />
+                          <label className="block">
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Employed</span>
+                            <input
+                              type="date"
+                              value={employment.dateEmployed}
+                              onChange={(event) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? recalcEmploymentDuration({ ...entry, dateEmployed: event.target.value }) : entry))}
+                              className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
+                            />
+                          </label>
+                          {employment.isCurrent ? (
+                            <div>
+                              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Separated / End Date</p>
+                              <p className="mt-1 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">Present</p>
+                            </div>
+                          ) : (
+                            <label className="block">
+                              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Separated / End Date</span>
+                              <input
+                                type="date"
+                                value={employment.dateSeparated}
+                                onChange={(event) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? recalcEmploymentDuration({ ...entry, dateSeparated: event.target.value }) : entry))}
+                                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
+                              />
+                            </label>
+                          )}
+                          <label className="block">
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Length of Employment</span>
+                            <input
+                              type="text"
+                              readOnly
+                              value={employment.lengthOfEmployment}
+                              placeholder="Auto-computed"
+                              className="mt-1 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
+                            />
+                          </label>
                           <LabeledInput
                             label="Years Assumed in Current Office / Agency"
                             value={employment.yearsInOffice}
@@ -2041,7 +2085,7 @@ function AdminAlumni() {
                       onClick={() =>
                         setWizardEmployments((prev) => [
                           ...prev,
-                          { position: "", company: "", companyAddress: "", lengthOfEmployment: "", yearsInOffice: "", workLocation: "", sector: "", isCurrent: prev.length === 0 },
+                          { position: "", company: "", companyAddress: "", lengthOfEmployment: "", dateEmployed: "", dateSeparated: "", yearsInOffice: "", workLocation: "", sector: "", isCurrent: prev.length === 0 },
                         ])
                       }
                       className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"

@@ -48,6 +48,8 @@ export type EmploymentRecordInput = {
   company: string;
   companyAddress: string;
   lengthOfEmployment: string;
+  dateEmployed: string;
+  dateSeparated: string;
   yearsInOffice: string;
   workLocation: EmploymentInput["workLocation"];
   sector: EmploymentInput["sector"];

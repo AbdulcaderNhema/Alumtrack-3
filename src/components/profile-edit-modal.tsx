@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { nameCase, titleCase, digitsOnly } from "@/lib/input-format";
+
 import { AddressFields } from "@/components/address-fields";
 import { RoundedSelect } from "@/components/rounded-select";
 import { Modal } from "@/components/modal";
@@ -138,18 +140,18 @@ export function ProfileEditModal({
             <TextField
               label="First name"
               value={form.firstName}
-              onChange={(value) => set("firstName", value)}
+              onChange={(value) => set("firstName", nameCase(value))}
               required
             />
             <TextField
               label="Middle name"
               value={form.middleName}
-              onChange={(value) => set("middleName", value)}
+              onChange={(value) => set("middleName", nameCase(value))}
             />
             <TextField
               label="Last name"
               value={form.lastName}
-              onChange={(value) => set("lastName", value)}
+              onChange={(value) => set("lastName", nameCase(value))}
               required
             />
             <label className="block">
@@ -175,14 +177,14 @@ export function ProfileEditModal({
             <TextField
               label="Ethnicity / Tribe"
               value={form.ethnicity}
-              onChange={(value) => set("ethnicity", value)}
+              onChange={(value) => set("ethnicity", titleCase(value))}
               placeholder="e.g. Maranao"
               required
             />
             <TextField
               label="Place of birth"
               value={form.birthPlace}
-              onChange={(value) => set("birthPlace", value)}
+              onChange={(value) => set("birthPlace", titleCase(value))}
               required
             />
             <ReligionCombobox

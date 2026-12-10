@@ -94,6 +94,8 @@ const employmentSchema = z.object({
   company: requiredText(200, "Enter your company or agency."),
   companyAddress: optionalText(255),
   lengthOfEmployment: optionalText(100),
+  dateEmployed: isoDateOrEmpty,
+  dateSeparated: isoDateOrEmpty,
   yearsInOffice: optionalText(50),
   workLocation: z.enum(["Local", "Abroad", ""]),
   sector: z.enum([

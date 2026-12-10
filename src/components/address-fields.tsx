@@ -11,6 +11,7 @@ import {
 } from "@/lib/geo-data";
 import { getBarangayNames, isPhilippinesCountry } from "@/lib/ph-barangays";
 import type { AddressInput } from "@/lib/registration.types";
+import { titleCase, uppercaseClean } from "@/lib/input-format";
 
 /**
  * Address block shared by the registration form and the Edit Profile modal.
@@ -150,12 +151,12 @@ export function AddressFields({
   };
 
   const setBarangay = (name: string) => {
-    onChange({ ...value, subdivision: name });
+    onChange({ ...value, subdivision: titleCase(name) });
   };
 
   const setText =
     (key: "subdivision" | "street" | "block" | "houseNo" | "zipCode") => (text: string) =>
-      onChange({ ...value, [key]: text });
+      onChange({ ...value, [key]: key === "zipCode" ? uppercaseClean(text) : titleCase(text) });
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">

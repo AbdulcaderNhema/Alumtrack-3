@@ -1,7 +1,9 @@
-﻿import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+﻿import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { PrivacyConsentModal } from "@/components/privacy-consent-modal";
+import { CountryPhoneInput, dialCodeForCountry } from "@/components/country-phone-input";
 
 import { AddressFields } from "@/components/address-fields";
 import { CollegeCourseSelect, CollegeOnlySelect } from "@/components/college-course-select";
@@ -11,6 +13,8 @@ import { RoundedSelect } from "@/components/rounded-select";
 import { ReligionCombobox } from "@/components/religion-select";
 
 import { calculateAge } from "@/lib/profile-format";
+import { nameCase, titleCase, uppercaseClean, digitsOnly } from "@/lib/input-format";
+import { formatDuration, yearsAssumed } from "@/lib/employment-duration";
 import { registerAlumni } from "@/lib/registration.functions";
 import {
   EDUCATION_LEVELS,
@@ -54,10 +58,13 @@ const DEGREES = EDUCATION_LEVELS;
 type DegreeDetail = Omit<EducationInput, "level">;
 
 type EmploymentForm = {
+  isCurrent: boolean;
   position: string;
   company: string;
   companyAddress: string;
   lengthOfEmployment: string;
+  dateEmployed: string;
+  dateSeparated: string;
   yearsInOffice: string;
   workLocation: "" | "Local" | "Abroad";
   sector:
@@ -129,10 +136,13 @@ function emptyDegree(): DegreeDetail {
 
 function emptyEmployment(): EmploymentForm {
   return {
+    isCurrent: true,
     position: "",
     company: "",
     companyAddress: "",
     lengthOfEmployment: "",
+    dateEmployed: "",
+    dateSeparated: "",
     yearsInOffice: "",
     workLocation: "",
     sector: "",
@@ -316,7 +326,14 @@ function buildPayload(form: FormState): RegistrationInput {
 }
 
 function RegisterPage() {
+  const navigate = useNavigate();
   const [step, setStep] = useState(0);
+  const [privacyAccepted, setPrivacyAccepted] = useState<boolean>(false);
+  const [mobileDialCode, setMobileDialCode] = useState("+63");
+  const [orgDialCode, setOrgDialCode] = useState("+63");
+  useEffect(() => {
+    try { setPrivacyAccepted(window.sessionStorage.getItem("privacy_accepted") === "true"); } catch { /* ignore */ }
+  }, []);
   const [form, setForm] = useState<FormState>(initialForm);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -343,6 +360,23 @@ function RegisterPage() {
       ...previous,
       employment: { ...previous.employment, [field]: value },
     }));
+
+  // Auto-computed Length of Employment + Years Assumed from Date Employed / Date Separated.
+  const empCurrent = form.employment.isCurrent;
+  const empStart = form.employment.dateEmployed;
+  const empEnd = form.employment.dateSeparated;
+  useEffect(() => {
+    if (!empStart) return;
+    const duration = formatDuration(empStart, empCurrent ? null : empEnd, empCurrent);
+    setForm((previous) => ({ ...previous, employment: { ...previous.employment, lengthOfEmployment: duration } }));
+    if (empCurrent) {
+      const years = yearsAssumed(empStart, null, true);
+      if (years) setForm((previous) => ({ ...previous, employment: { ...previous.employment, yearsInOffice: years } }));
+    } else if (empEnd) {
+      const years = yearsAssumed(empStart, empEnd, false);
+      if (years) setForm((previous) => ({ ...previous, employment: { ...previous.employment, yearsInOffice: years } }));
+    }
+  }, [empStart, empEnd, empCurrent]);
 
   const updateOrganization = <K extends keyof OrganizationForm>(
     field: K,
@@ -500,6 +534,20 @@ function RegisterPage() {
     );
   }
 
+  if (!privacyAccepted) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-10">
+        <PrivacyConsentModal
+          onAccept={() => {
+            setPrivacyAccepted(true);
+            try { window.sessionStorage.setItem("privacy_accepted", "true"); } catch { /* ignore */ }
+          }}
+          onDecline={() => void navigate({ to: "/" })}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-10">
       <div className="flex items-center gap-3">
@@ -599,19 +647,19 @@ function RegisterPage() {
               <Field
                 label="Last Name"
                 value={form.lastName}
-                onChange={(value) => update("lastName", value)}
+                onChange={(value) => update("lastName", nameCase(value))}
                 required
               />
               <Field
                 label="First Name"
                 value={form.firstName}
-                onChange={(value) => update("firstName", value)}
+                onChange={(value) => update("firstName", nameCase(value))}
                 required
               />
               <Field
                 label="Middle Name (Optional)"
                 value={form.middleName}
-                onChange={(value) => update("middleName", value)}
+                onChange={(value) => update("middleName", nameCase(value))}
               />
               <Select
                 label="Gender"
@@ -637,14 +685,14 @@ function RegisterPage() {
               <Field
                 label="Ethnicity / Tribe"
                 value={form.ethnicity}
-                onChange={(value) => update("ethnicity", value)}
+                onChange={(value) => update("ethnicity", titleCase(value))}
                 placeholder="e.g. Maranao"
                 required
               />
               <Field
                 label="Place of Birth"
                 value={form.birthPlace}
-                onChange={(value) => update("birthPlace", value)}
+                onChange={(value) => update("birthPlace", titleCase(value))}
                 placeholder="Barangay, City/Municipality, Province"
                 required
               />
@@ -880,29 +928,58 @@ function RegisterPage() {
 
             {form.employmentStatus === "employed" && (
               <div className="mt-6 space-y-5 rounded-lg border border-border p-5">
+                <label className="mb-2 flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={form.employment.isCurrent}
+                    onChange={(event) => updateEmployment("isCurrent", event.target.checked)}
+                    className="size-4 accent-brand"
+                  />
+                  Current job
+                </label>
                 <Grid>
                   <Field
                     label="Present Position / Job"
                     value={form.employment.position}
-                    onChange={(value) => updateEmployment("position", value)}
+                    onChange={(value) => updateEmployment("position", titleCase(value))}
                     required
                   />
                   <Field
                     label="Present Company / Agency Name"
                     value={form.employment.company}
-                    onChange={(value) => updateEmployment("company", value)}
+                    onChange={(value) => updateEmployment("company", titleCase(value))}
                     required
                   />
                   <Field
                     label="Company Address"
                     value={form.employment.companyAddress}
-                    onChange={(value) => updateEmployment("companyAddress", value)}
+                    onChange={(value) => updateEmployment("companyAddress", titleCase(value))}
                   />
+                  <Field
+                    label="Date Employed"
+                    type="date"
+                    value={form.employment.dateEmployed}
+                    onChange={(value) => updateEmployment("dateEmployed", value)}
+                  />
+                  {form.employment.isCurrent ? (
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Separated / End Date</p>
+                      <p className="mt-2 rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">Present</p>
+                    </div>
+                  ) : (
+                    <Field
+                      label="Date Separated / End Date"
+                      type="date"
+                      value={form.employment.dateSeparated}
+                      onChange={(value) => updateEmployment("dateSeparated", value)}
+                    />
+                  )}
                   <Field
                     label="Length of Employment"
                     value={form.employment.lengthOfEmployment}
                     onChange={(value) => updateEmployment("lengthOfEmployment", value)}
-                    placeholder="e.g. 3 years"
+                    placeholder="Auto-computed"
+                    readOnly
                   />
                   <Field
                     label="Years Assumed in Current Office / Agency"
@@ -960,7 +1037,7 @@ function RegisterPage() {
                     label="GROUP / ORGANIZATION NAME"
                     value={form.organization.name}
                     onChange={(value) => {
-                      updateOrganization("name", value);
+                      updateOrganization("name", titleCase(value));
                       if (isReligiousOrganizationName(value)) {
                         updateOrganization("organizationType", "Non-secular");
                       }
@@ -974,17 +1051,19 @@ function RegisterPage() {
                   <Field
                     label="Group / Organization Address"
                     value={form.organization.address}
-                    onChange={(value) => updateOrganization("address", value)}
+                    onChange={(value) => updateOrganization("address", titleCase(value))}
                   />
                   <Field
                     label="Position"
                     value={form.organization.position}
-                    onChange={(value) => updateOrganization("position", value)}
+                    onChange={(value) => updateOrganization("position", titleCase(value))}
                   />
-                  <Field
+                  <CountryPhoneInput
                     label="Contact No."
                     value={form.organization.contactNo}
-                    onChange={(value) => updateOrganization("contactNo", value)}
+                    onChange={(value) => updateOrganization("contactNo", digitsOnly(value))}
+                    dialCode={orgDialCode}
+                    onDialCodeChange={setOrgDialCode}
                   />
                   <Field
                     label="Email Address"

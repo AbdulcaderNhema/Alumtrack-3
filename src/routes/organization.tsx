@@ -59,6 +59,7 @@ function OrganizationFormModal({
 }) {
   const [form, setForm] = useState<OrganizationRecordInput>(initial);
   const [saving, setSaving] = useState(false);
+  const [orgDialCode, setOrgDialCode] = useState("+63");
 
   const set = <K extends keyof OrganizationRecordInput>(
     key: K,
@@ -99,10 +100,11 @@ function OrganizationFormModal({
             label="GROUP / ORGANIZATION NAME"
             value={form.name}
             onChange={(value) => {
+              const name = titleCase(value);
               setForm((current) => ({
                 ...current,
-                name: value,
-                organizationType: isReligiousOrganizationName(value)
+                name,
+                organizationType: isReligiousOrganizationName(name)
                   ? "Non-secular"
                   : current.organizationType,
               }));
@@ -117,17 +119,19 @@ function OrganizationFormModal({
         <LabeledInput
           label="Group / Organization Address"
           value={form.address}
-          onChange={(value) => set("address", value)}
+          onChange={(value) => set("address", titleCase(value))}
         />
         <LabeledInput
           label="Position"
           value={form.position}
-          onChange={(value) => set("position", value)}
+          onChange={(value) => set("position", titleCase(value))}
         />
-        <LabeledInput
+        <CountryPhoneInput
           label="Contact No."
           value={form.contactNo}
-          onChange={(value) => set("contactNo", value)}
+          onChange={(value) => set("contactNo", digitsOnly(value))}
+          dialCode={orgDialCode}
+          onDialCodeChange={setOrgDialCode}
         />
         <LabeledInput
           label="Email Address"

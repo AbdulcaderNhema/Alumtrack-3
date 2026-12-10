@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Eye, EyeOff, Home, Loader2, Lock, Mail } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Home, Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { login } from "@/lib/auth.functions";
 import { setSession } from "@/lib/session";
@@ -181,6 +181,16 @@ function LoginPage() {
               {error}
             </p>
           )}
+
+          <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+            <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-brand" />
+            <span>
+              <span className="font-semibold text-foreground">Privacy &amp; Cookie / Data Policy.</span> Signing in
+              means you consent to OARCC processing your alumni information under Republic Act
+              No. 10173.{" "}
+              <Link to="/register" className="font-semibold text-brand hover:underline">Learn more</Link>
+            </span>
+          </p>
 
           <button
             type="submit"

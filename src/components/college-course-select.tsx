@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search } from "lucide-react";
 
+import { titleCase } from "@/lib/input-format";
+
 import {
   COLLEGE_OPTIONS,
   COURSE_OPTIONS,
@@ -15,6 +17,8 @@ import {
 } from "@/lib/msu-colleges";
 
 type SelectOption = { value: string; label: string; searchText: string };
+
+export const OTHER_VALUE = "Other (Specify)...";
 
 export function SearchableSelect({
   options,
@@ -291,29 +295,50 @@ export function CollegeOnlySelect({
   placeholder?: string;
   hideLabel?: boolean;
 }) {
+  const [specify, setSpecify] = useState(false);
   const collegeOptions = useMemo<SelectOption[]>(
     () =>
-      COLLEGE_OPTIONS.map((name) => ({
-        value: name,
-        label: name,
-        searchText: `${name} ${resolveCollege(name)?.code ?? ""} ${
-          resolveCollege(name)?.courses.join(" ") ?? ""
-        }`,
-      })),
+      [
+        ...COLLEGE_OPTIONS.map((name) => ({
+          value: name,
+          label: name,
+          searchText: `${name} ${resolveCollege(name)?.code ?? ""} ${
+            resolveCollege(name)?.courses.join(" ") ?? ""
+          }`,
+        })),
+        { value: OTHER_VALUE, label: OTHER_VALUE, searchText: "other specify custom college" },
+      ],
     [],
   );
 
   return (
-    <SearchableSelect
-      label={label}
-      options={collegeOptions}
-      value={resolveCollege(value)?.label ?? ""}
-      onChange={onChange}
-      placeholder={placeholder}
-      allowEmpty={false}
-      hideLabel={hideLabel}
-      compact={false}
-    />
+    <div className="min-w-0">
+      <SearchableSelect
+        label={label}
+        options={collegeOptions}
+        value={value === OTHER_VALUE ? OTHER_VALUE : (resolveCollege(value)?.label ?? value ?? "")}
+        onChange={(next) => {
+          if (next === OTHER_VALUE) { setSpecify(true); onChange(OTHER_VALUE); return; }
+          setSpecify(false); onChange(canonicalCollege(next));
+        }}
+        placeholder={placeholder}
+        allowEmpty={false}
+        hideLabel={hideLabel}
+        compact={false}
+      />
+      {(specify || value === OTHER_VALUE) && (
+        <label className="mt-2 block">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Specify College Name</span>
+          <input
+            type="text"
+            value={value === OTHER_VALUE ? "" : value}
+            placeholder="Specify College Name"
+            onChange={(event) => onChange(event.target.value ? titleCase(event.target.value) : OTHER_VALUE)}
+            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+          />
+        </label>
+      )}
+    </div>
   );
 }
 
@@ -347,28 +372,38 @@ export function CollegeCourseSelect({
   stacked?: boolean;
   className?: string;
 }) {
+  const [specifyCollege, setSpecifyCollege] = useState(false);
+  const [specifyCourse, setSpecifyCourse] = useState(false);
   const collegeOptions = useMemo<SelectOption[]>(
     () =>
-      COLLEGE_OPTIONS.map((name) => ({
-        value: name,
-        label: name,
-        searchText: `${name} ${resolveCollege(name)?.code ?? ""} ${
-          resolveCollege(name)?.courses.join(" ") ?? ""
-        }`,
-      })),
+      [
+        ...COLLEGE_OPTIONS.map((name) => ({
+          value: name,
+          label: name,
+          searchText: `${name} ${resolveCollege(name)?.code ?? ""} ${
+            resolveCollege(name)?.courses.join(" ") ?? ""
+          }`,
+        })),
+        { value: OTHER_VALUE, label: OTHER_VALUE, searchText: "other specify custom college" },
+      ],
     [],
   );
 
   const courseOptions = useMemo<SelectOption[]>(() => {
-    const base = college ? coursesForCollege(college) : COURSE_OPTIONS;
-    return base.map((name) => ({
-      value: name,
-      label: name,
-      searchText: `${name} ${normalizeText(name)} ${collegeForCourse(name) ?? ""}`,
-    }));
+    const base = college && college !== OTHER_VALUE ? coursesForCollege(college) : COURSE_OPTIONS;
+    return [
+      ...base.map((name) => ({
+        value: name,
+        label: name,
+        searchText: `${name} ${normalizeText(name)} ${collegeForCourse(name) ?? ""}`,
+      })),
+      { value: OTHER_VALUE, label: OTHER_VALUE, searchText: "other specify custom course" },
+    ];
   }, [college]);
 
   const handleCollege = (nextCollege: string) => {
+    if (nextCollege === OTHER_VALUE) { setSpecifyCollege(true); onChange({ college: OTHER_VALUE, course }); return; }
+    setSpecifyCollege(false);
     const canonicalNextCollege = canonicalCollege(nextCollege);
     const courses = canonicalNextCollege ? coursesForCollege(canonicalNextCollege) : COURSE_OPTIONS;
     const courseStillValid = courses.some((item) => sameCourse(item, course));
@@ -383,6 +418,8 @@ export function CollegeCourseSelect({
       onChange({ college, course: "" });
       return;
     }
+    if (nextCourse === OTHER_VALUE) { setSpecifyCourse(true); onChange({ college, course: OTHER_VALUE }); return; }
+    setSpecifyCourse(false);
     const canonicalNextCourse = canonicalCourse(nextCourse);
     onChange({ college: collegeForCourse(canonicalNextCourse) ?? college, course: canonicalNextCourse });
   };
@@ -398,7 +435,7 @@ export function CollegeCourseSelect({
       <SearchableSelect
         label={collegeLabel}
         options={collegeOptions}
-        value={resolveCollege(college)?.label ?? ""}
+        value={college === OTHER_VALUE ? OTHER_VALUE : (resolveCollege(college)?.label ?? college ?? "")}
         onChange={handleCollege}
         placeholder={allowEmpty ? "All colleges" : (collegePlaceholder ?? "Search college…")}
         allowEmpty={allowEmpty}
@@ -407,10 +444,28 @@ export function CollegeCourseSelect({
         compact={filterStyle}
         {...(controlClassName ? { controlClassName } : {})}
       />
+      {(specifyCollege || college === OTHER_VALUE) && (
+        <label className="block sm:col-span-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Specify College Name</span>
+          <input
+            type="text"
+            value={college === OTHER_VALUE ? "" : college}
+            placeholder="Specify College Name"
+            onChange={(event) => onChange({ college: event.target.value ? titleCase(event.target.value) : OTHER_VALUE, course })}
+            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+          />
+        </label>
+      )}
       <SearchableSelect
         label={courseLabel}
         options={courseOptions}
-        value={COURSE_OPTIONS.includes(canonicalCourse(course)) ? canonicalCourse(course) : ""}
+        value={
+          course === OTHER_VALUE
+            ? OTHER_VALUE
+            : COURSE_OPTIONS.includes(canonicalCourse(course))
+              ? canonicalCourse(course)
+              : (course || "")
+        }
         onChange={handleCourse}
         placeholder={allowEmpty ? "All courses" : (coursePlaceholder ?? "Search degree / course…")}
         allowEmpty={allowEmpty}
@@ -419,6 +474,18 @@ export function CollegeCourseSelect({
         compact={filterStyle}
         {...(controlClassName ? { controlClassName } : {})}
       />
+      {(specifyCourse || course === OTHER_VALUE) && (
+        <label className="block sm:col-span-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Specify Degree / Course / Major</span>
+          <input
+            type="text"
+            value={course === OTHER_VALUE ? "" : course}
+            placeholder="Specify Degree / Course / Major"
+            onChange={(event) => onChange({ college, course: event.target.value ? titleCase(event.target.value) : OTHER_VALUE })}
+            className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+          />
+        </label>
+      )}
     </div>
   );
 }

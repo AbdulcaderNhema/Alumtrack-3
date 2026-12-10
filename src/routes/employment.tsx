@@ -3,6 +3,9 @@ import { useState } from "react";
 import { Plus, MapPin, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { titleCase } from "@/lib/input-format";
+import { formatDuration, yearsAssumed } from "@/lib/employment-duration";
+
 import { AlumniShell } from "@/components/alumni-shell";
 import { CardEditRemoveActions } from "@/components/card-edit-remove-actions";
 import { Modal, LabeledInput, PrimaryButton } from "@/components/modal";
@@ -47,6 +50,8 @@ function emptyRecord(): EmploymentRecordInput {
     company: "",
     companyAddress: "",
     lengthOfEmployment: "",
+    dateEmployed: "",
+    dateSeparated: "",
     yearsInOffice: "",
     workLocation: "",
     sector: "",
@@ -93,19 +98,19 @@ function EmploymentFormModal({
         <LabeledInput
           label="Job / Position"
           value={form.position}
-          onChange={(value) => set("position", value)}
+          onChange={(value) => set("position", titleCase(value))}
           required
         />
         <LabeledInput
           label="Company/Agency Name"
           value={form.company}
-          onChange={(value) => set("company", value)}
+          onChange={(value) => set("company", titleCase(value))}
           required
         />
         <LabeledInput
           label="Company/Agency Address"
           value={form.companyAddress}
-          onChange={(value) => set("companyAddress", value)}
+          onChange={(value) => set("companyAddress", titleCase(value))}
         />
 
         <div>
@@ -153,15 +158,28 @@ function EmploymentFormModal({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <LabeledInput
-            label="Length of employment"
-            placeholder="e.g. 1 year, 5 months"
-            value={form.lengthOfEmployment}
-            onChange={(value) => set("lengthOfEmployment", value)}
-          />
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Employed</span>
+            <input type="date" value={form.dateEmployed} onChange={(event) => set("dateEmployed", event.target.value)} className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand rounded-xl" />
+          </label>
+          {form.isCurrent ? (
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Separated / End Date</p>
+              <p className="mt-1 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">Present</p>
+            </div>
+          ) : (
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Separated / End Date</span>
+              <input type="date" value={form.dateSeparated} onChange={(event) => set("dateSeparated", event.target.value)} className="mt-1 w-full border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand rounded-xl" />
+            </label>
+          )}
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Length of employment</span>
+            <input type="text" readOnly value={form.lengthOfEmployment} placeholder="Auto-computed" className="mt-1 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground" />
+          </label>
           <LabeledInput
             label="Years in current office"
-            placeholder="e.g. 1 year"
+            placeholder="Auto-computed"
             value={form.yearsInOffice}
             onChange={(value) => set("yearsInOffice", value)}
           />

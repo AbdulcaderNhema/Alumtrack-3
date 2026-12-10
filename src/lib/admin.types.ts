@@ -102,6 +102,8 @@ export type AdminEmploymentRecord = {
   company: string;
   companyAddress: string;
   lengthOfEmployment: string;
+  dateEmployed: string;
+  dateSeparated: string;
   yearsInOffice: string;
   workLocation: string;
   sector: string;

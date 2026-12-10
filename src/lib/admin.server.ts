@@ -4,6 +4,7 @@ import { getSessionUser, hashPassword, type AuthUser } from "./auth.server";
 import { getPool } from "./db.server";
 import { manilaClock, manilaDate } from "./manila-time";
 import { ensureOrganizationTypeColumn } from "./organization-type.server";
+import { ensureEmploymentDateColumns } from "./employment-schema.server";
 import { formatAddress, formatDate, fullName, calculateAge, relativeTime, toIsoDate } from "./profile-format";
 import { formatLocationLabel, savedLocation } from "./geo";
 import { isAdminRole, type AdminRole } from "./session";
@@ -149,6 +150,8 @@ type EmploymentRow = RowDataPacket & {
   years_in_office: string | null;
   work_location: string | null;
   sector: string | null;
+  date_employed?: Date | string | null;
+  date_separated?: Date | string | null;
 };
 
 type OrganizationRow = RowDataPacket & {
@@ -432,7 +435,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
       ),
       pool.query<EmploymentRow[]>(
         `SELECT user_id, is_current, position, company, company_address,
-                length_of_employment, years_in_office, work_location, sector
+                length_of_employment, years_in_office, work_location, sector, date_employed, date_separated
            FROM alumni_employment
           WHERE user_id IN (?)
           ORDER BY is_current DESC, created_at DESC, id DESC`,
@@ -471,6 +474,8 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
         company: row.company ?? "",
         companyAddress: row.company_address ?? "",
         lengthOfEmployment: row.length_of_employment ?? "",
+        dateEmployed: toIsoDate(formatDate(row.date_employed ?? "")) || "",
+        dateSeparated: toIsoDate(formatDate(row.date_separated ?? "")) || "",
         yearsInOffice: row.years_in_office ?? "",
         workLocation: row.work_location ?? "",
         sector: row.sector ?? "",
@@ -792,12 +797,14 @@ async function saveEmployment(
       employment.yearsInOffice.trim() || null,
       employment.workLocation.trim() || null,
       employment.sector.trim() || null,
+      toIsoDate(employment.dateEmployed ?? "") || null,
+      toIsoDate(employment.dateSeparated ?? "") || null,
     ];
     if (typeof employment.id === "number" && employment.id > 0) {
       await connection.execute(
         `UPDATE alumni_employment
             SET is_current = ?, position = ?, company = ?, company_address = ?, length_of_employment = ?,
-                years_in_office = ?, work_location = ?, sector = ?
+                years_in_office = ?, work_location = ?, sector = ?, date_employed = ?, date_separated = ?
           WHERE id = ? AND user_id = ?`,
         [...values, Number(employment.id), userId],
       );
@@ -805,8 +812,8 @@ async function saveEmployment(
       await connection.execute(
         `INSERT INTO alumni_employment
            (user_id, is_current, position, company, company_address, length_of_employment,
-            years_in_office, work_location, sector)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            years_in_office, work_location, sector, date_employed, date_separated)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [userId, ...values],
       );
     }
@@ -1020,6 +1027,7 @@ export async function updateAlumniRecord(
     await upsertAddressRow(connection, userId, "current", input.currentAddress);
     await upsertAddressRow(connection, userId, "home", input.homeAddress);
     await saveEducation(connection, userId, input.education);
+    await ensureEmploymentDateColumns();
     await saveEmployment(connection, userId, fields.employment);
     await saveOrganization(connection, userId, input.organization);
 
@@ -1121,6 +1129,7 @@ export async function createAlumniRecord(input: AdminAlumniSaveInput): Promise<A
     await upsertAddressRow(connection, userId, "current", input.currentAddress);
     await upsertAddressRow(connection, userId, "home", input.homeAddress);
     await saveEducation(connection, userId, input.education);
+    await ensureEmploymentDateColumns();
     await saveEmployment(connection, userId, fields.employment);
     await saveOrganization(connection, userId, input.organization);
 
