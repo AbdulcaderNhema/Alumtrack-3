@@ -23,6 +23,7 @@ import {
   matchesAnyReligion,
 } from "@/lib/multi-filter";
 import { PHILIPPINE_RELIGIONS } from "@/lib/religions";
+import { normalizeCollegeName, normalizeCourseName } from "@/lib/msu-colleges";
 import { renderOfficialDocx } from "@/lib/office-docx-render";
 import { triggerDownload } from "@/lib/office-docx";
 import { svgToPng, type ChartDatum } from "@/lib/office-docx";
@@ -293,8 +294,8 @@ function AdminReports() {
       batches: [...new Set(all.map((r) => r.batch).filter((b) => /^\d{4}$/.test(b)))].sort(
         (a, b) => Number(b) - Number(a),
       ),
-      colleges: uniqueSorted(all.map((r) => r.college)),
-      courses: uniqueSorted(all.map((r) => r.course)),
+      colleges: uniqueSorted(all.map((r) => normalizeCollegeName(r.college, r.course))),
+      courses: uniqueSorted(all.map((r) => normalizeCourseName(r.course))),
       education: ["Baccalaureate", "Graduated", "Post-graduate"],
       genders: uniqueSorted(all.map((r) => r.gender)),
       affiliations: ["Secular", "Non-secular", "No affiliation"].filter((label) =>
@@ -329,8 +330,8 @@ function AdminReports() {
     () =>
       all.filter((r) => {
         if (!matchesAny(r.batch, filters.batch)) return false;
-        if (!matchesAnyCollege(r.college, filters.college)) return false;
-        if (!matchesAnyCourse(r.course, filters.course)) return false;
+        if (!matchesAnyCollege(normalizeCollegeName(r.college, r.course), filters.college)) return false;
+        if (!matchesAnyCourse(normalizeCourseName(r.course), filters.course)) return false;
         if (
           filters.education.length > 0 &&
           !filters.education.some((level) => r.educationLevels.includes(level))

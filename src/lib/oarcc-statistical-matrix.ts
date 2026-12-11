@@ -1,3 +1,4 @@
+import { normalizeCollegeName, normalizeCourseName } from "./msu-colleges";
 import type { ReportRecord } from "./reports.types";
 
 export type OfficialCounts = {
@@ -95,9 +96,9 @@ export function buildOfficialMatrix(records: ReportRecord[]): OfficialMatrix {
   // Group by college, then degree level, then course/degree.
   const collegeMap = new Map<string, Map<string, Map<string, OfficialCounts & { degreeLevel: string; course: string }>>>();
   for (const r of records) {
-    const college = (r.college?.trim() || "Not provided");
+    const college = normalizeCollegeName(r.college, r.course);
     const degreeLevel = degreeLevelOf(r);
-    const course = (r.course?.trim() || "Not provided");
+    const course = normalizeCourseName(r.course) || "Not provided";
     const courses = collegeMap.get(college) ?? new Map();
     const levels = courses.get(degreeLevel) ?? new Map();
     const key = course;

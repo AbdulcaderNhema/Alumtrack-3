@@ -159,6 +159,42 @@ const COURSE_ALIASES: Record<string, string> = {
   "bachelor of early childhood education": "Bachelor of Early Childhood Education (BECEd)",
   btled: "Bachelor of Technology and Livelihood Education (BTLEd)",
   btvted: "Bachelor of Technical-Vocational Teacher Education (BTVTEd)",
+  bsit: "BS Information Technology",
+  "bachelor of science in information technology": "BS Information Technology",
+  "bachelor of information technology": "BS Information Technology",
+  "bachelor of science in computer science": "BS Computer Science",
+  "bachelor in computer science": "BS Computer Science",
+  "bachelor of science in agribusiness": "BS Agribusiness Management",
+  "bachelor of science in agribusiness management": "BS Agribusiness Management",
+  "bs agribusiness": "BS Agribusiness Management",
+  "bachelor of science in accountancy": "BS Accountancy",
+  "bachelor in accountancy": "BS Accountancy",
+  bsa: "BS Accountancy",
+  "bs business administration": "BS Business Administration (BSBA)",
+  "bachelor of science in business administration": "BS Business Administration (BSBA)",
+  "bachelor of science in business administration (bsba)": "BS Business Administration (BSBA)",
+  bsba: "BS Business Administration (BSBA)",
+  "bachelor of elementary education": "Bachelor of Elementary Education (BEEd)",
+  "bachelor of elementary education (beed)": "Bachelor of Elementary Education (BEEd)",
+  beed: "Bachelor of Elementary Education (BEEd)",
+  "bachelor of secondary education": "Bachelor of Secondary Education (BSEd)",
+  "bachelor of secondary education (bsed)": "Bachelor of Secondary Education (BSEd)",
+  "bs secondary education": "Bachelor of Secondary Education (BSEd)",
+  bsed: "Bachelor of Secondary Education (BSEd)",
+  "bachelor of science in civil engineering": "BS Civil Engineering",
+  "bachelor in civil engineering": "BS Civil Engineering",
+  "bachelor of science in nursing": "BS Nursing",
+  "bachelor in nursing": "BS Nursing",
+  "bachelor of science in hospitality management": "BS Hospitality Management",
+  "bachelor in hospitality management": "BS Hospitality Management",
+  "bachelor of science in biology": "BS Biology",
+  "bachelor in biology": "BS Biology",
+  "bachelor of arts in political science": "AB Political Science",
+  law: "Bachelor of Laws (LLB) / Juris Doctor",
+  llb: "Bachelor of Laws (LLB) / Juris Doctor",
+  "juris doctor": "Bachelor of Laws (LLB) / Juris Doctor",
+  "bachelor of laws": "Bachelor of Laws (LLB) / Juris Doctor",
+  "bachelor of laws (llb)": "Bachelor of Laws (LLB) / Juris Doctor"
 };
 
 /** Canonical course label, or the trimmed legacy value if unmatched. */
@@ -180,4 +216,57 @@ export function sameCollege(a: string, b: string): boolean {
 export function sameCourse(a: string, b: string): boolean {
   if (!a || !b) return false;
   return normalizeText(canonicalCourse(a)) === normalizeText(canonicalCourse(b));
+}
+
+
+
+
+
+
+function aliasKey(value: string): string {
+  return normalizeText(value).replace(/\s+/g, " ").trim();
+}
+
+/** Normalize a course/degree to canonical display name, merging synonyms. */
+export function normalizeCourseName(rawCourse: string | null | undefined): string {
+  const raw = (rawCourse ?? "").trim();
+  if (!raw) return "";
+  const key = aliasKey(raw);
+  const aliased = COURSE_ALIASES[key];
+  if (aliased) return aliased;
+  const stripped = aliasKey(raw.replace(/\s*\([^)]*\)\s*$/, ""));
+  const aliasedStripped = COURSE_ALIASES[stripped];
+  if (aliasedStripped) return aliasedStripped;
+  return canonicalCourse(raw);
+}
+
+/**
+ * Normalize raw college + course into one of the 14 official MSU-Main colleges.
+ * Empty / "College not provided" / legacy variants are merged; known courses
+ * infer their official college when college is missing or unknown.
+ */
+export function normalizeCollegeName(rawCollege: string | null | undefined, rawCourse: string | null | undefined): string {
+  const raw = (rawCollege ?? "").trim();
+  const course = normalizeCourseName(rawCourse);
+
+  // Canonical raw name including legacy suffix / codes / aliases.
+  const known = raw ? resolveCollege(raw) : undefined;
+  if (known) return known.label;
+
+  const rawKey = raw ? normalizeText(raw) : "";
+  const missing =
+    raw === "" ||
+    /^(college|course|program) not provided$/i.test(raw) ||
+    /^not provided$/i.test(raw) ||
+    /^unknown$/i.test(raw) ||
+    /^n\/?a$/i.test(raw) ||
+    rawKey === "college not provided" ||
+    rawKey === "not provided";
+
+  if (missing || !known) {
+    const inferred = collegeForCourse(course);
+    if (inferred) return inferred;
+  }
+
+  return raw || "College not provided";
 }
