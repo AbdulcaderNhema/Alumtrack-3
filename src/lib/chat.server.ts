@@ -581,7 +581,7 @@ export async function handoffAlumniChatToAgent(): Promise<AlumniChatResult> {
   }
 }
 
-/** Head and Standard Admins may access inbox data; Viewer Admins are denied. */
+/** Head Admin and Head OARCC may access inbox data; Staff OARCC are denied. */
 export async function getAdminChatInbox(): Promise<AdminChatInboxResult> {
   const access = await requireAdmin("standard");
   if (!access.ok) return { ok: false, message: access.message };

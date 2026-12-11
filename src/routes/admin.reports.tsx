@@ -4,6 +4,7 @@ import * as XLSX from "xlsx";
 import { ChevronDown, Download, FileSpreadsheet, Printer } from "lucide-react";
 import type { FlexibleChartType } from "@/lib/flexible-chart";
 import { AdminShell } from "@/components/admin-shell";
+import { OfficialReportHeader } from "@/components/official-report-header";
 import { useAdminRole } from "@/hooks/use-session";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { MultiCollegeCourseSelect } from "@/components/multi-college-course-select";
@@ -688,12 +689,7 @@ function AdminReports() {
         </div>
 
         {/* Printed header */}
-        <div className="print-only print-page-header">
-          <p className="text-lg font-bold">MINDANAO STATE UNIVERSITY - MAIN CAMPUS</p>
-          <p>Office of Alumni Relations and Career Center (OARCC)</p>
-          <p className="mt-1 text-sm font-semibold">Reports &amp; Graduate Statistics</p>
-          <p className="text-xs">Date generated: {new Date().toLocaleString("en-PH")}</p>
-        </div>
+        <OfficialReportHeader title="Reports & Graduate Statistics" />
 
         {reportView === "chart" ? (
           <div className="grid w-full max-w-full min-w-0 gap-3.5 md:grid-cols-2">

@@ -130,8 +130,8 @@ export async function listRecycleBin(): Promise<RecycleBinResult> {
           row.admin_role === "head"
             ? "Head Admin"
             : row.admin_role === "viewer"
-              ? "Viewer Admin"
-              : "Standard Admin";
+              ? "Staff OARCC"
+              : "Head OARCC";
         return {
           key: `admin-${row.id}`,
           kind: "admin" as const,

@@ -37,7 +37,7 @@ const ADMIN_RANK: Record<AdminRole, number> = { viewer: 0, standard: 1, head: 2 
 function forbiddenMessage(minimum: AdminRole): string {
   if (minimum === "head") return "Only the Head Admin can manage administrator accounts.";
   if (minimum === "standard") {
-    return "Your admin account is read-only. Ask a Head Admin or Standard Admin to make this change.";
+    return "Your admin account is read-only. Ask a Head Admin or Head OARCC to make this change.";
   }
   return UNAUTHORIZED;
 }
@@ -372,7 +372,7 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
 export async function listAdminAlumni(): Promise<AdminAlumniList> {
   // Role-based visibility: admin surface returns FULL details for every
   // record - no privacy filter (gis_show_workplace / public_show_* are
-  // ignored) for Head, Standard, and Viewer admins alike.
+  // ignored) for Head Admin, Head OARCC, and Staff OARCC alike.
   const access = await requireAdmin("viewer");
   if (!access.ok) return { ok: false, message: access.message };
 
@@ -1157,8 +1157,8 @@ export async function createAlumniRecord(input: AdminAlumniSaveInput): Promise<A
 
 const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   head: "Head Admin",
-  standard: "Standard Admin",
-  viewer: "Viewer Admin",
+  standard: "Head OARCC",
+  viewer: "Staff OARCC",
 };
 
 function adminRoleLabel(role: AdminRole): string {

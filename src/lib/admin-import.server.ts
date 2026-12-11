@@ -1295,7 +1295,7 @@ export async function importAlumniCsv(
     return {
       ok: false,
       message:
-        "Your admin account is read-only. Ask a Head Admin or Standard Admin to import alumni records.",
+        "Your admin account is read-only. Ask a Head Admin or Head OARCC to import alumni records.",
       errors: [],
     };
   }

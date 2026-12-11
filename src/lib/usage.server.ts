@@ -29,7 +29,7 @@ type LogRow = RowDataPacket & {
  * "View All Access Logs" modal shows full history while the summary card
  * locally slices a short preview.
  *
- * Access control: detailed rows are Head Admin only. Standard/Viewer admins
+ * Access control: detailed rows are Head Admin only. Head OARCC / Staff OARCC
  * get the aggregate counters but no log rows leave the server.
  */
 export async function getSystemUsage(): Promise<SystemUsageResult> {

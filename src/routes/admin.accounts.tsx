@@ -46,13 +46,13 @@ const ROLES: Array<{ value: AdminAccountRole; name: string; description: string 
   },
   {
     value: "standard",
-    name: "Standard Admin",
+    name: "Head OARCC",
     description:
       "Full alumni management - import, export, verify, add, and edit records - but no access to Admin Accounts.",
   },
   {
     value: "viewer",
-    name: "Viewer Admin",
+    name: "Staff OARCC",
     description:
       "Read-only access to the alumni directory, GIS map, and tracer reports. Cannot change any record.",
   },
@@ -60,8 +60,8 @@ const ROLES: Array<{ value: AdminAccountRole; name: string; description: string 
 
 const ROLE_LABEL: Record<AdminAccountRole, string> = {
   head: "Head Admin",
-  standard: "Standard Admin",
-  viewer: "Viewer Admin",
+  standard: "Head OARCC",
+  viewer: "Staff OARCC",
 };
 
 const ROLE_BADGE: Record<AdminAccountRole, string> = {
@@ -246,7 +246,7 @@ function AdminAccounts() {
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">{data.message}</p>
           <p className="mt-2 text-xs text-muted-foreground">
-            Standard and Viewer admins cannot open this page. Sign in with a Head Admin account to
+            Head OARCC and Staff OARCC cannot open this page. Sign in with a Head Admin account to
             add, edit, deactivate, or delete administrators.
           </p>
         </div>

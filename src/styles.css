@@ -418,6 +418,87 @@ a.bg-destructive {
     margin-bottom: 1rem;
     text-align: center;
   }
+  .official-report-header {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    border-spacing: 0;
+    margin: 0 0 1rem;
+    background: transparent;
+  }
+  .official-report-header,
+  .official-report-header tbody,
+  .official-report-header tr,
+  .official-report-header td,
+  .official-report-cell {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+  }
+  .official-report-header td {
+    padding: 4px 8px !important;
+    vertical-align: middle !important;
+  }
+  .official-report-cell-logo {
+    width: 76px;
+    text-align: center !important;
+  }
+  .official-report-cell-center {
+    text-align: center;
+  }
+  .official-report-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 50%;
+    padding: 4px;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .official-report-logo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 90%;
+    max-height: 90%;
+    object-fit: contain;
+  }
+  .orange-circle {
+    background: #f59e0b !important;
+  }
+  .violet-circle {
+    background: #7c3aed !important;
+  }
+  .official-report-school {
+    margin: 0 0 2px;
+    color: #5a0012 !important;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.25;
+    text-transform: uppercase;
+  }
+  .official-report-office {
+    margin: 0 0 4px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .official-report-title {
+    margin: 3px 0;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .official-report-date {
+    margin: 3px 0 0;
+    color: #555555 !important;
+    font-size: 10px;
+    line-height: 1.25;
+  }
   table {
     width: 100%;
     border-collapse: collapse;

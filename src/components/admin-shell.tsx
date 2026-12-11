@@ -20,8 +20,8 @@ const ADMIN_RANK: Record<AdminRole, number> = { viewer: 0, standard: 1, head: 2 
 
 const ROLE_LABEL: Record<AdminRole, string> = {
   head: "Head Admin",
-  standard: "Standard Admin",
-  viewer: "Viewer Admin",
+  standard: "Head OARCC",
+  viewer: "Staff OARCC",
 };
 
 type NavLink = {

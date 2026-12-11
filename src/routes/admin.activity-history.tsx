@@ -7,6 +7,7 @@ import { renderOfficialDocx } from "@/lib/office-docx-render";
 import { triggerDownload } from "@/lib/office-docx";
 
 import { AdminShell } from "@/components/admin-shell";
+import { OfficialReportHeader } from "@/components/official-report-header";
 import { MultiFilterSelect } from "@/components/multi-filter-select";
 import { useAdminRole } from "@/hooks/use-session";
 import { getAdminDashboardData } from "@/lib/admin.functions";
@@ -40,8 +41,16 @@ const ACTION_OPTIONS = [
   "Logout",
 ];
 
+function renameAdminRoleLabels(value: string): string {
+  return value
+    .replace(/\bStandard Admins\b/g, "Head OARCC")
+    .replace(/\bViewer Admins\b/g, "Staff OARCC")
+    .replace(/\bStandard Admin\b/g, "Head OARCC")
+    .replace(/\bViewer Admin\b/g, "Staff OARCC");
+}
+
 function actionLabel(item: { kind: string; text: string }): string {
-  if (item.kind === "login") return item.text;
+  if (item.kind === "login") return renameAdminRoleLabels(item.text);
   return ACTION_LABELS[item.kind] ?? item.kind;
 }
 
@@ -109,7 +118,7 @@ function ActivityHistoryPage() {
     item.actorName,
     item.actorRole,
     actionLabel(item),
-    item.text,
+    renameAdminRoleLabels(item.text),
   ]);
   const filterSummary = [
     `Users: ${userFilter.length === 0 ? "All users" : userFilter.join(", ")}${
@@ -183,12 +192,7 @@ function ActivityHistoryPage() {
         </p>
       )}
       {/* Printable / Downloadable filtered output toolbar */}
-      <div className="print-only print-page-header">
-        <p className="text-lg font-bold">MINDANAO STATE UNIVERSITY - MAIN CAMPUS</p>
-        <p>Office of Alumni Relations and Career Center (OARCC)</p>
-        <p className="mt-1 text-sm font-semibold">Activity History Report</p>
-        <p className="text-xs">Date generated: {new Date().toLocaleString("en-PH")}</p>
-      </div>
+      <OfficialReportHeader title="Activity History Report" />
 
       <div className="rounded-lg border border-border bg-card p-4">
         <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -326,7 +330,7 @@ function ActivityHistoryPage() {
                       {actionLabel(item)}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-xs">{item.text}</td>
+                  <td className="px-3 py-2 text-xs">{renameAdminRoleLabels(item.text)}</td>
                 </tr>
               ))}
               {filtered.length === 0 && (

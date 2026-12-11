@@ -1,5 +1,6 @@
 import {
   AlignmentType,
+  BorderStyle,
   Document,
   HeadingLevel,
   ImageRun,
@@ -20,20 +21,149 @@ export type DocxSection =
   | { kind: "table"; title?: string; headers: string[]; rows: string[][] }
   | { kind: "image"; title?: string; data: Uint8Array; width?: number; height?: number };
 
-function headerParagraphs(title: string): Paragraph[] {
+const NO_BORDER = { style: BorderStyle.NONE } as const;
+const LOGO_SIZE = 128;
+const LOGO_ARTWORK_SIZE = 104;
+
+async function fetchLogoBytes(sourceUrl: string): Promise<Uint8Array> {
+  const response = await fetch(sourceUrl);
+  if (!response.ok) throw new Error(`Could not load report logo: ${sourceUrl}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+function loadImage(sourceUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error(`Could not decode report logo: ${sourceUrl}`));
+    image.src = sourceUrl;
+  });
+}
+
+function canvasPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        reject(new Error("Could not render report logo circle."));
+        return;
+      }
+      try {
+        resolve(new Uint8Array(await blob.arrayBuffer()));
+      } catch (error) {
+        reject(error);
+      }
+    }, "image/png");
+  });
+}
+
+/** Embed a logo inside an orange/violet circular badge; output remains a self-contained PNG. */
+async function logoCircle(sourceUrl: string, backgroundColor: string): Promise<Uint8Array> {
+  try {
+    const image = await loadImage(sourceUrl);
+    const canvas = document.createElement("canvas");
+    canvas.width = LOGO_SIZE;
+    canvas.height = LOGO_SIZE;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable for report logos.");
+
+    context.clearRect(0, 0, LOGO_SIZE, LOGO_SIZE);
+    context.beginPath();
+    context.arc(LOGO_SIZE / 2, LOGO_SIZE / 2, LOGO_SIZE / 2, 0, Math.PI * 2);
+    context.fillStyle = backgroundColor;
+    context.fill();
+
+    const sourceWidth = image.naturalWidth || image.width || LOGO_ARTWORK_SIZE;
+    const sourceHeight = image.naturalHeight || image.height || LOGO_ARTWORK_SIZE;
+    const scale = Math.min(LOGO_ARTWORK_SIZE / sourceWidth, LOGO_ARTWORK_SIZE / sourceHeight);
+    const width = sourceWidth * scale;
+    const height = sourceHeight * scale;
+    context.drawImage(image, (LOGO_SIZE - width) / 2, (LOGO_SIZE - height) / 2, width, height);
+    return await canvasPng(canvas);
+  } catch {
+    // Raw PNG bytes are still embedded in the DOCX; no external image links are used.
+    return fetchLogoBytes(sourceUrl);
+  }
+}
+
+function headerCell(children: Paragraph[], width?: number): TableCell {
+  return new TableCell({
+    children,
+    borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+    ...(width === undefined ? {} : { width: { size: width, type: WidthType.PERCENTAGE } }),
+  });
+}
+
+async function headerChildren(title: string): Promise<(Paragraph | Table)[]> {
+  const [msuLogo, oarccLogo] = await Promise.all([
+    logoCircle("/assets/msu-logo.png", "#F59E0B"),
+    logoCircle("/assets/oarcc-logo.png", "#7C3AED"),
+  ]);
+  const imageParagraph = (data: Uint8Array, altText: string): Paragraph =>
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [
+        new ImageRun({
+          type: "png",
+          data,
+          transformation: { width: 64, height: 64 },
+          altText: { title: altText, description: altText, name: altText },
+        }),
+      ],
+    });
+
   return [
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: "MINDANAO STATE UNIVERSITY - MAIN CAMPUS", bold: true, size: 24, color: "5A0012" })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: "Office of Alumni Relations and Career Center (OARCC)", size: 20 })],
-    }),
-    new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: title, bold: true, size: 28 })] }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: `Date generated: ${new Date().toLocaleString("en-PH")}`, size: 18, color: "555555" })],
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: NO_BORDER,
+        bottom: NO_BORDER,
+        left: NO_BORDER,
+        right: NO_BORDER,
+        insideHorizontal: NO_BORDER,
+        insideVertical: NO_BORDER,
+      },
+      rows: [
+        new TableRow({
+          children: [
+            headerCell([imageParagraph(msuLogo, "MINDANAO STATE UNIVERSITY - MAIN CAMPUS Logo")], 22),
+            headerCell(
+              [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [
+                    new TextRun({
+                      text: "MINDANAO STATE UNIVERSITY - MAIN CAMPUS",
+                      bold: true,
+                      size: 22,
+                      color: "5A0012",
+                    }),
+                  ],
+                }),
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [new TextRun({ text: "Office of Alumni Relations and Career Center (OARCC)", size: 18 })],
+                }),
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [new TextRun({ text: title, bold: true, size: 24 })],
+                }),
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [
+                    new TextRun({
+                      text: `Date generated: ${new Date().toLocaleString("en-PH")}`,
+                      size: 18,
+                      color: "555555",
+                    }),
+                  ],
+                }),
+              ],
+              56,
+            ),
+            headerCell([imageParagraph(oarccLogo, "Office of Alumni Relations and Career Center (OARCC) Logo")], 22),
+          ],
+        }),
+      ],
     }),
     new Paragraph({ children: [] }),
   ];
@@ -72,7 +202,7 @@ export async function renderOfficialDocx(opts: {
   sections: DocxSection[];
   filename: string;
 }): Promise<void> {
-  const children: (Paragraph | Table)[] = [...headerParagraphs(opts.title)];
+  const children: (Paragraph | Table)[] = [...(await headerChildren(opts.title))];
   if (opts.subtitle) children.push(new Paragraph({ children: [new TextRun({ text: opts.subtitle, italics: true })] }));
   if (opts.filterSummary && opts.filterSummary.length > 0) {
     children.push(new Paragraph({ children: [new TextRun({ text: "Active filters", bold: true })] }));
