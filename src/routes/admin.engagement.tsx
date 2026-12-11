@@ -8,7 +8,7 @@ import { useAdminRole } from "@/hooks/use-session";
 import { getHomepageBanner, saveHomepageBanner } from "@/lib/site-settings.functions";
 
 const DEFAULT_BANNER = "/assets/hero-bg.jpg";
-const MAX_BANNER_BYTES = 10 * 1024 * 1024; // 10 MB max per image
+const MAX_BANNER_BYTES = 30 * 1024 * 1024; // 30 MB max per image
 
 export const Route = createFileRoute("/admin/engagement")({
   head: () => ({
@@ -35,7 +35,7 @@ function AdminEngagementPage() {
   const onPickFile = async (file: File | null) => {
     if (!file) return;
     if (file.size > MAX_BANNER_BYTES) {
-      toast.error("Maximum of 10 MB per image. Choose a smaller JPG, PNG, or WEBP file.");
+      toast.error("Maximum of 30 MB per image. Choose a smaller JPG, PNG, or WEBP file.");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -122,7 +122,7 @@ function AdminEngagementPage() {
                 className="w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-brand file:bg-brand/5 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand"
               />
               <p className="text-[11px] text-muted-foreground">
-                Accepted formats: JPG, PNG, WEBP · Max size: 10 MB
+                Accepted formats: JPG, PNG, WEBP · Max size: 30 MB
               </p>
               {uploading && (
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">

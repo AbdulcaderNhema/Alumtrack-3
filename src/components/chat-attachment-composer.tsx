@@ -4,7 +4,7 @@ import type { ChatAttachment } from "@/lib/chat.types";
 
 export type PendingAttachment = { id: string; attachment: ChatAttachment };
 const MAX_IMAGES = 5;
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 30 * 1024 * 1024;
 const FILE_EXTENSIONS = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip";
 
 async function uploadChatAttachment(file: File): Promise<ChatAttachment> {
@@ -38,7 +38,7 @@ export function ChatAttachmentComposer({
     if (files.length > remaining) setWarning("Maximum of 5 pictures per send");
     else setWarning("");
     const selected = files.filter((file) => file.size <= MAX_FILE_BYTES).slice(0, Math.max(0, remaining));
-    if (files.some((file) => file.size > MAX_FILE_BYTES)) setWarning("Maximum of 10 MB per file");
+    if (files.some((file) => file.size > MAX_FILE_BYTES)) setWarning("Maximum of 30 MB per file");
     if (selected.length === 0) return;
     setUploading(true);
     try {
@@ -55,7 +55,7 @@ export function ChatAttachmentComposer({
 
   const addFile = async (file: File) => {
     if (file.size > MAX_FILE_BYTES) {
-      setWarning("Maximum of 10 MB per file");
+      setWarning("Maximum of 30 MB per file");
       return;
     }
     setWarning("");
@@ -98,58 +98,40 @@ export function ChatAttachmentComposer({
           <p className="text-[10px] text-muted-foreground">{imageCount}/5 photos</p>
         </div>
       )}
-      <p className="text-[10px] text-muted-foreground">Max 10 MB</p>
+      
       {warning && (
         <p role="alert" className="rounded-lg bg-red-50 px-2 py-1 text-[11px] text-red-700">
           {warning}
         </p>
       )}
+
       <div className="flex items-center gap-2">
-        <input
-          ref={imageInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          disabled={disabled || uploading || imageCount >= MAX_IMAGES}
-          onChange={(e) => {
-            void addImages(Array.from(e.target.files ?? []));
-            e.target.value = "";
-          }}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={FILE_EXTENSIONS}
-          className="hidden"
-          disabled={disabled || uploading}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void addFile(file);
-            e.target.value = "";
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => imageInputRef.current?.click()}
-          disabled={disabled || uploading || imageCount >= MAX_IMAGES}
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-brand hover:border-brand disabled:opacity-40"
-          aria-label="Attach Image"
-          title="Attach Image · Max 10 MB"
-        >
-          <ImagePlus className="size-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={disabled || uploading}
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-brand hover:border-brand disabled:opacity-40"
-          aria-label="Attach File"
-          title="Attach File · Max 10 MB"
-        >
-          <Paperclip className="size-4" />
-        </button>
         {children}
+        <div className="flex shrink-0 flex-col items-center gap-1">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => imageInputRef.current?.click()}
+              disabled={disabled || uploading || imageCount >= MAX_IMAGES}
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-brand hover:border-brand disabled:opacity-40"
+              aria-label="Attach Image"
+              title="Attach Image · Max 30 MB"
+            >
+              <ImagePlus className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={disabled || uploading}
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-brand hover:border-brand disabled:opacity-40"
+              aria-label="Attach File"
+              title="Attach File · Max 30 MB"
+            >
+              <Paperclip className="size-4" />
+            </button>
+          </div>
+          <span className="text-[8px] leading-none text-muted-foreground">Max: 30 MB</span>
+        </div>
       </div>
     </div>
   );

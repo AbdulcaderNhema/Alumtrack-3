@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/admin.server";
 import { getSessionUser } from "@/lib/auth.server";
 import type { ChatAttachment } from "@/lib/chat.types";
 
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024;
 const FILE_EXTENSIONS = new Set(["pdf", "doc", "docx", "xls", "xlsx", "csv", "txt", "zip"]);
 
 function extensionFor(name: string): string {
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/api/messages/upload")({
         try { formData = await request.formData(); } catch { return Response.json({ ok: false, message: "Upload a file." }, { status: 400 }); }
         const file = formData.get("file");
         if (!(file instanceof File) || file.size === 0) return Response.json({ ok: false, message: "Upload a file." }, { status: 400 });
-        if (file.size > MAX_ATTACHMENT_BYTES) return Response.json({ ok: false, message: "Maximum of 10 MB per file" }, { status: 400 });
+        if (file.size > MAX_ATTACHMENT_BYTES) return Response.json({ ok: false, message: "Maximum of 30 MB per file" }, { status: 400 });
 
         const name = file.name || "attachment";
         const ext = extensionFor(name);

@@ -102,7 +102,7 @@ function renderBar(data: FlexibleChartDatum[], width: number, height: number): s
 
 function renderHBar(data: FlexibleChartDatum[], width: number, height: number): string {
   const items = [...data].sort((a, b) => b.value - a.value).slice(0, 12);
-  const padLeft = 92;
+  const padLeft = 72;
   const padRight = 48; // room for value + percentage labels at right edge
   const padTop = 12;
   const padBottom = 12;
@@ -151,18 +151,23 @@ function renderScatterFull(data: FlexibleChartDatum[], width: number, height: nu
 }
 
 
+
 function renderPie(data: FlexibleChartDatum[], width: number, height: number, donut: boolean): string {
   const items = data.filter((d) => d.value > 0).slice(0, 12);
   const total = items.reduce((s, d) => s + d.value, 0);
-  const padTop = 10;
-  const legendCols = 2;
-  const legendRows = Math.max(1, Math.ceil(items.length / legendCols));
-  const legendSpace = legendRows * 18 + 14;
-  const pieAreaH = Math.max(60, height - padTop - legendSpace);
-  const r = Math.min(width * 0.46, pieAreaH / 2, height * 0.30); // larger pie
+  // Side-by-side: LARGER pie/donut on LEFT, comfortable legend panel on RIGHT.
+  const pad = 8;
+  const pieDiameter = Math.min(width * 0.46, height - pad * 2, 240); // ~190-220px+ diameter
+  const pieDiameterClamped = Math.max(190, pieDiameter);
+  const r = pieDiameterClamped / 2;
   const inner = donut ? r * 0.55 : 0;
-  const cx = width / 2;
-  const cy = padTop + pieAreaH / 2;
+  const cx = pad + r;
+  const cy = height / 2;
+  const legendX = pad + pieDiameterClamped + 16; // pl-4 separation from pie edge
+  const legendW = Math.max(80, width - legendX - pad);
+  const legendCols = legendW > 220 ? 2 : 1;
+  const legendRows = Math.max(1, Math.ceil(items.length / legendCols));
+  const rowH = Math.max(16, (height - pad * 2) / legendRows); // comfortable gap
   let angle = -Math.PI / 2;
   const slices = items
     .map((d, i) => {
@@ -184,29 +189,27 @@ function renderPie(data: FlexibleChartDatum[], width: number, height: number, do
       } else {
         path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
       }
-      // bold white percentage inside each slice (>= 5%)
+      // white percentage inside slices only when >= 6%
       const share = total > 0 ? d.value / total : 0;
       const mid = a0 + slice / 2;
       const lr = r * 0.58;
       const lx = cx + lr * Math.cos(mid);
       const ly = cy + lr * Math.sin(mid);
       const inside =
-        share >= 0.05
+        share >= 0.06
           ? `<text x="${lx}" y="${ly}" font-size="13" font-weight="bold" fill="#FAF6EE" stroke="#2B1E1A" stroke-width="0.4" text-anchor="middle" dominant-baseline="central">${Math.round(share * 100)}%</text>`
           : "";
-      return `<path d="${path}" fill="${color(i)}"/>${inside}`;
+      return `<path d="${path}" fill="${color(i)}" stroke="#FAF6EE" stroke-width="2"/>${inside}`;
     })
     .join("");
-  // Legend BELOW pie chart, horizontal/wrapped grid, full names + counts + %.
-  const legendY0 = cy + r + 14;
-  const cellW = width / legendCols;
+  const cellW = legendW / legendCols;
   const legend = items
     .map((d, i) => {
       const col = i % legendCols;
       const row = Math.floor(i / legendCols);
-      const lx = col * cellW + 4;
-      const ly = legendY0 + row * 18;
-      return `<rect x="${lx}" y="${ly - 9}" width="10" height="10" fill="${color(i)}"/><text x="${lx + 14}" y="${ly}" font-size="11" fill="${CHARCOAL}">${escapeXml(truncate(d.name, 18))} ${d.value} (${pct(d.value, total)})</text>`;
+      const lx = legendX + col * cellW;
+      const ly = pad + row * rowH + rowH / 2;
+      return `<rect x="${lx}" y="${ly - 5}" width="10" height="10" fill="${color(i)}"/><text x="${lx + 14}" y="${ly}" font-size="11" fill="${CHARCOAL}">${escapeXml(truncate(d.name, 18))} ${d.value} (${pct(d.value, total)})</text>`;
     })
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${total === 0 ? `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="${FONT}">No data</text>` : slices}${legend}</svg>`;

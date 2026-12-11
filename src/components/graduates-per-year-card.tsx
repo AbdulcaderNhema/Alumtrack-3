@@ -140,7 +140,7 @@ export function GraduatesPerYearCard({
         </div>
       )}
 
-      <p className="mt-1.5 text-[11px] text-muted-foreground">2026 may be incomplete (partial year)</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">2026 may be incomplete (partial year)</p>
     </div>
   );
 }

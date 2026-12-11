@@ -19,6 +19,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
+import { AdminRenderBoundary } from "@/components/render-error-boundary";
 import {
   CollegeCourseSelect,
   CollegeOnlySelect,
@@ -316,7 +317,7 @@ function AdminAlumni() {
     setWizardContactEmail(record?.contactEmail ?? "");
     setWizardAkanEmail(record?.akanEmail ?? "");
     setWizardFacebook(record?.facebook ?? "");
-    const education = record?.education ?? [];
+    const education = Array.isArray(record?.education) ? record.education : [];
     setDegreeTypes(education.map((entry) => entry.level));
     const details: Partial<Record<string, DegreeDetail>> = {};
     for (const entry of education) {
@@ -350,7 +351,7 @@ function AdminAlumni() {
     setWizardCollege(primaryEducation?.college.trim() || record?.college || "");
     setWizardBatch(syncedBatch || record?.batch || "");
     setWizardRegion(record?.region ?? "");
-    const employmentRecords = (record?.employment ?? []).map((entry, index) => ({
+    const employmentRecords = (Array.isArray(record?.employment) ? record.employment : []).map((entry, index) => ({
       ...entry,
       position: entry.position ?? "",
       company: entry.company ?? "",
@@ -391,7 +392,7 @@ function AdminAlumni() {
             }]
           : [],
     );
-    const organizationRecords = (record?.organizations ?? []).map((organization) => ({
+    const organizationRecords = (Array.isArray(record?.organizations) ? record.organizations : []).map((organization) => ({
       ...organization,
       name: organization.name ?? "",
       address: organization.address ?? "",
@@ -2239,6 +2240,7 @@ function AdminAlumni() {
       )}
 
       {viewing && (
+        <AdminRenderBoundary resetKey={viewing.id} onReset={() => setViewing(null)} fallbackTitle="Could not render this alumni record.">
         <Modal wide title="Alumni Profile Details" onClose={() => setViewing(null)}>
           <div className="space-y-4">
             <div className="md:col-span-2 flex items-center gap-3 rounded-lg border-t-4 border-brand bg-card p-4">
@@ -2438,6 +2440,7 @@ function AdminAlumni() {
             </div>
           </div>
         </Modal>
+        </AdminRenderBoundary>
       )}
       {verificationTarget && (
         <VerificationConfirmationModal

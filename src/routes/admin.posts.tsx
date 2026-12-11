@@ -118,7 +118,7 @@ function toForm(post: PostRecord): PostInput {
 /** Resize + re-encode in the browser so uploads stay far below the function body limit. */
 async function compressImage(file: File, maxSize = 1600, quality = 0.78): Promise<string> {
   if (!file.type.startsWith("image/")) throw new Error("Only image files can be attached.");
-  if (file.size > 15 * 1024 * 1024) throw new Error("Choose an image smaller than 15 MB.");
+  if (file.size > 30 * 1024 * 1024) throw new Error("Choose an image smaller than 30 MB.");
 
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -788,7 +788,7 @@ function AdminPosts() {
 
             <div>
               <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Photos <span className="font-normal normal-case">(up to {MAX_IMAGES})</span>
+                PHOTOS <span className="font-normal normal-case">(up to {MAX_IMAGES})</span> <span className="font-normal normal-case text-[11px]">� Max size: 30 MB per photo</span>
               </label>
 
               {composing.images.length > 0 && (
