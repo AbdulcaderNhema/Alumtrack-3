@@ -5,6 +5,7 @@ function toDateParts(value: Date | string | null | undefined): [number, number, 
     if (Number.isNaN(value.getTime())) return null;
     return [value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate()];
   }
+  if (typeof value !== "string") return null;
 
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!match) return null;
@@ -20,7 +21,8 @@ export function formatDate(value: Date | string | null | undefined): string {
 
 /** Convert a display date (DD-MM-YYYY) or ISO date back to YYYY-MM-DD for form inputs. */
 export function toIsoDate(value: string | null | undefined): string {
-  const trimmed = (value ?? "").trim();
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
   if (!trimmed) return "";
 
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);

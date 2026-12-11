@@ -1,7 +1,7 @@
 /** Employment duration + years-assumed auto-computation (Asia/Manila dates). */
 
 function parseIso(value: string | null | undefined): { y: number; m: number; d: number } | null {
-  if (!value) return null;
+  if (!value || typeof value !== "string") return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
   if (!match) return null;
   const y = Number(match[1]);

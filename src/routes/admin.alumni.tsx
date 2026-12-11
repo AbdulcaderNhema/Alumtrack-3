@@ -91,6 +91,158 @@ export const Route = createFileRoute("/admin/alumni")({
 const idNumber = (a: Alumnus) => `${a.batch}-${30000 + a.id * 137}`;
 const ALUMNI_PAGE_SIZE = 25;
 
+export function sanitizeAlumniRecord(raw: unknown): Alumnus {
+  const source = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const pick = (...keys: string[]): unknown => {
+    for (const key of keys) {
+      if (source[key] !== null && source[key] !== undefined) return source[key];
+    }
+    return undefined;
+  };
+  const text = (value: unknown, fallback = ""): string => {
+    if (typeof value === "string") return value;
+    if (typeof value === "number" || typeof value === "bigint") return String(value);
+    return fallback;
+  };
+  const numberValue = (value: unknown, fallback = 0): number => {
+    const parsed = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+  const isoDate = (value: unknown): string => {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+    return toIsoDate(text(value));
+  };
+  const arrayValue = (value: unknown): unknown[] => {
+    if (Array.isArray(value)) return value;
+    if (typeof value === "string") {
+      try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+  const objectValue = (value: unknown): Record<string, unknown> =>
+    value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const addressValue = (value: unknown): AddressInput => {
+    const item = objectValue(value);
+    const result: AddressInput = {
+      building: text(item["building"]),
+      houseNo: text(item["houseNo"] ?? item["house_no"]),
+      block: text(item["block"]),
+      street: text(item["street"]),
+      subdivision: text(item["subdivision"]),
+      city: text(item["city"]),
+      province: text(item["province"] ?? item["province_or_state"]),
+      country: text(item["country"]),
+      zipCode: text(item["zipCode"] ?? item["zip_code"]),
+    };
+    const latitude = Number(item["latitude"]);
+    const longitude = Number(item["longitude"]);
+    if (Number.isFinite(latitude)) result.latitude = latitude;
+    if (Number.isFinite(longitude)) result.longitude = longitude;
+    return result;
+  };
+
+  const education = arrayValue(pick("education", "education_records", "educationHistory")).map((entry, index) => {
+    const item = objectValue(entry);
+    return {
+      ...(Number.isFinite(Number(item["id"])) ? { id: numberValue(item["id"], index + 1) } : {}),
+      level: text(item["level"], "Baccalaureate Degree"),
+      schoolIdNo: text(item["schoolIdNo"] ?? item["school_id_no"]),
+      degree: text(item["degree"]),
+      major: text(item["major"]),
+      college: text(item["college"]),
+      school: text(item["school"]),
+      schoolAddress: text(item["schoolAddress"] ?? item["school_address"]),
+      graduatedOn: isoDate(item["graduatedOn"] ?? item["date_graduated"] ?? item["graduated_on"]),
+    };
+  });
+
+  const employment = arrayValue(pick("employment", "employment_records", "employmentRecords")).map((entry, index) => {
+    const item = objectValue(entry);
+    return {
+      ...(Number.isFinite(Number(item["id"])) ? { id: numberValue(item["id"], index + 1) } : {}),
+      position: text(item["position"]),
+      company: text(item["company"]),
+      companyAddress: text(item["companyAddress"] ?? item["company_address"]),
+      lengthOfEmployment: text(item["lengthOfEmployment"] ?? item["length_of_employment"]),
+      dateEmployed: isoDate(item["dateEmployed"] ?? item["date_hired"] ?? item["date_employed"]),
+      dateSeparated: isoDate(item["dateSeparated"] ?? item["date_assumed"] ?? item["date_separated"] ?? item["date_separated"]),
+      yearsInOffice: text(item["yearsInOffice"] ?? item["years_in_office"]),
+      workLocation: text(item["workLocation"] ?? item["work_location"]),
+      sector: text(item["sector"]),
+      isCurrent: item["isCurrent"] === true || item["isCurrent"] === 1 || item["isCurrent"] === "1" || item["isCurrent"] === "true" || item["is_current"] === true || item["is_current"] === 1,
+    };
+  });
+
+  const organizations = arrayValue(pick("organizations", "organization_records", "organization")).map((entry, index) => {
+    const item = objectValue(entry);
+    return {
+      ...(Number.isFinite(Number(item["id"])) ? { id: numberValue(item["id"], index + 1) } : {}),
+      name: text(item["name"]),
+      address: text(item["address"]),
+      position: text(item["position"]),
+      contactNo: text(item["contactNo"] ?? item["contact_no"]),
+      email: text(item["email"]),
+      memberSince: isoDate(item["memberSince"] ?? item["member_since"] ?? item["date_assumed"] ?? item["date_hired"]),
+      organizationType: (item["organizationType"] === "Non-secular" || item["organization_type"] === "Non-secular" ? "Non-secular" : "Secular") as OrganizationType,
+    };
+  });
+
+  const rawEmploymentStatus = text(pick("employmentStatus", "employment_status"), "unknown");
+  const employmentStatus =
+    rawEmploymentStatus === "employed" || rawEmploymentStatus === "unemployed" || rawEmploymentStatus === "unknown"
+      ? rawEmploymentStatus
+      : "unknown";
+  const rawVerificationStatus = text(pick("verificationStatus", "verification_status"), "pending");
+  const verificationStatus =
+    rawVerificationStatus === "verified" || rawVerificationStatus === "rejected" || rawVerificationStatus === "pending"
+      ? rawVerificationStatus
+      : "pending";
+
+  return {
+    id: numberValue(pick("id"), 0),
+    userId: numberValue(pick("userId", "user_id"), 0),
+    avatarUrl: pick("avatarUrl", "avatar_url") ? text(pick("avatarUrl", "avatar_url")) : null,
+    name: text(pick("name", "full_name")),
+    firstName: text(pick("firstName", "first_name")),
+    middleName: text(pick("middleName", "middle_name")),
+    lastName: text(pick("lastName", "last_name")),
+    gender: text(pick("gender")),
+    birthDate: isoDate(pick("birthDate", "birth_date")),
+    age: text(pick("age")),
+    ethnicity: text(pick("ethnicity")),
+    birthPlace: text(pick("birthPlace", "birth_place")),
+    religion: text(pick("religion")),
+    email: text(pick("email")),
+    mobileNumber: text(pick("mobileNumber", "mobile", "mobile_number")),
+    contactEmail: text(pick("contactEmail", "contact_email")),
+    akanEmail: text(pick("akanEmail", "akan_email")),
+    facebook: text(pick("facebook")),
+    course: text(pick("course")),
+    college: text(pick("college")),
+    batch: text(pick("batch", "batch_year")),
+    status: text(pick("status")),
+    employmentStatus,
+    job: text(pick("job")),
+    company: text(pick("company")),
+    region: text(pick("region")),
+    verificationStatus,
+    verified: pick("verified") === true || pick("verified") === 1 || pick("verified") === "1",
+    createdAt: text(pick("createdAt", "created_at")),
+    currentAddress: text(pick("currentAddress", "current_address")),
+    homeAddress: text(pick("homeAddress", "home_address")),
+    currentAddressParts: addressValue(pick("currentAddressParts", "current_address_parts", "currentAddress")),
+    homeAddressParts: addressValue(pick("homeAddressParts", "home_address_parts", "homeAddress")),
+    education,
+    employment,
+    organizations,
+  };
+}
+
 function emptyAddress(): AddressInput {
   return {
     building: "",
@@ -1099,7 +1251,7 @@ function AdminAlumni() {
                       <button
                         type="button"
                         aria-label={`View ${a.name}'s details`}
-                        onClick={() => setViewing(a)}
+                        onClick={() => setViewing(sanitizeAlumniRecord(a))}
                         className="cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-brand"
                       >
                         <AvatarImage
@@ -1114,7 +1266,7 @@ function AdminAlumni() {
                       <div className="min-w-0 break-words">
                         <button
                           type="button"
-                          onClick={() => setViewing(a)}
+                          onClick={() => setViewing(sanitizeAlumniRecord(a))}
                           className="cursor-pointer break-words text-left font-semibold text-foreground hover:text-brand hover:underline"
                         >
                           {a.name}
@@ -1214,7 +1366,7 @@ function AdminAlumni() {
                 <button
                   type="button"
                   aria-label={`View ${a.name}'s details`}
-                  onClick={() => setViewing(a)}
+                  onClick={() => setViewing(sanitizeAlumniRecord(a))}
                   className="shrink-0 cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-brand"
                 >
                   <AvatarImage
@@ -1229,7 +1381,7 @@ function AdminAlumni() {
                 <div className="min-w-0 flex-1">
                   <button
                     type="button"
-                    onClick={() => setViewing(a)}
+                    onClick={() => setViewing(sanitizeAlumniRecord(a))}
                     className="cursor-pointer break-words text-left font-semibold text-foreground hover:text-brand hover:underline"
                   >
                     {a.name}
@@ -1667,6 +1819,11 @@ function AdminAlumni() {
             setEditing(null);
           }}
         >
+          <AdminRenderBoundary
+            resetKey={editing?.id ?? "add"}
+            onReset={() => { setAdding(false); setEditing(null); }}
+            fallbackTitle="Could not render this alumni record."
+          >
           <form
             className="space-y-4"
             onSubmit={(e) => {
@@ -2236,6 +2393,7 @@ function AdminAlumni() {
               )}
             </div>
           </form>
+          </AdminRenderBoundary>
         </Modal>
       )}
 
@@ -2429,7 +2587,7 @@ function AdminAlumni() {
                   onClick={() => {
                     setStep(0);
                     initWizard(viewing);
-                    setEditing(viewing);
+                    setEditing(sanitizeAlumniRecord(viewing));
                     setViewing(null);
                   }}
                   className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[140px] px-4 sm:px-6 py-2.5 whitespace-nowrap gap-1.5 rounded-md bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"

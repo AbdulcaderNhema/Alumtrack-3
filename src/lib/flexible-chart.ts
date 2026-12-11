@@ -67,26 +67,29 @@ function renderLineOrArea(data: FlexibleChartDatum[], width: number, height: num
   const pts = items.map((d, i) => ({ x: padLeft + i * stepX, y: padTop + chartH - (d.value / max) * chartH, name: d.name, value: d.value }));
   const pathD = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
   const areaD = pts.length > 0 ? `${pathD} L ${(pts.at(-1)?.x ?? padLeft).toFixed(1)} ${padTop + chartH} L ${padLeft} ${padTop + chartH} Z` : "";
-  const everyNth = Math.ceil(items.length / 8);
+  const maxTicks = Math.max(2, Math.floor(chartW / 72));
+  const everyNth = Math.max(1, Math.ceil(items.length / maxTicks));
   const dots = pts
     .map((p, i) => {
-      const showTick = i % everyNth === 0 || i === pts.length - 1;
-      return `<circle cx="${p.x}" cy="${p.y}" r="4" fill="${color(0)}"/><text x="${p.x}" y="${p.y - 6}" font-size="${FONT}" font-weight="bold" fill="${CHARCOAL}" text-anchor="middle">${p.value}</text>${showTick ? `<text x="${p.x}" y="${padTop + chartH + 16}" font-size="${FONT}" fill="${CHARCOAL}" text-anchor="middle">${escapeXml(truncate(p.name, 8))}</text>` : ""}`;
+      const showTick = i % everyNth === 0;
+      return `<circle class="chart-point" data-chart-point="true" data-label="${escapeXml(p.name)}" data-value="${p.value}" cx="${p.x}" cy="${p.y}" r="4" fill="${color(0)}"/>${showTick ? `<text x="${p.x}" y="${padTop + chartH + 17}" font-size="11" fill="${CHARCOAL}" text-anchor="middle">${escapeXml(p.name)}</text>` : ""}`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${renderGrid(padLeft, padTop, chartW, chartH, max)}${area ? `<path d="${areaD}" fill="${color(0)}" fill-opacity="0.25" stroke="none"/>` : ""}<path d="${pathD}" fill="none" stroke="${color(0)}" stroke-width="2.5"/>${dots}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><!-- transparent glassmorphism surface -->${renderGrid(padLeft, padTop, chartW, chartH, max)}${area ? `<path d="${areaD}" fill="${color(0)}" fill-opacity="0.25" stroke="none"/>` : ""}<path d="${pathD}" fill="none" stroke="${color(0)}" stroke-width="2.5"/>${dots}</svg>`;
 }
 
 function renderBar(data: FlexibleChartDatum[], width: number, height: number): string {
   const items = data.slice(0, 16);
-  const padLeft = 34;
+  const padLeft = 38;
   const padRight = 18;
   const padTop = 24;
-  const padBottom = 44;
+  const padBottom = 56;
   const chartW = width - padLeft - padRight;
   const chartH = height - padTop - padBottom;
   const max = Math.max(1, ...items.map((d) => d.value));
   const barW = items.length > 0 ? chartW / items.length : chartW;
+  const maxTicks = Math.max(2, Math.floor(chartW / 72));
+  const everyNth = Math.max(1, Math.ceil(items.length / maxTicks));
   const bars = items
     .map((d, i) => {
       const h = (d.value / max) * chartH;
@@ -94,10 +97,11 @@ function renderBar(data: FlexibleChartDatum[], width: number, height: number): s
       const y = padTop + chartH - h;
       const w = barW * 0.7;
       const labelX = x + w / 2;
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color(i)}"/><text x="${labelX}" y="${y - 4}" font-size="${FONT}" font-weight="bold" fill="${CHARCOAL}" text-anchor="middle">${d.value}</text><text x="${labelX}" y="${padTop + chartH + 15}" font-size="${FONT}" fill="${CHARCOAL}" text-anchor="end" transform="rotate(-32 ${labelX} ${padTop + chartH + 15})">${escapeXml(truncate(d.name, 10))}</text>`;
+      const showTick = i % everyNth === 0;
+      return `<rect class="chart-point" data-chart-point="true" data-label="${escapeXml(d.name)}" data-value="${d.value}" x="${x}" y="${y}" width="${w}" height="${h}" fill="${color(i)}"/>${showTick ? `<text x="${labelX}" y="${padTop + chartH + 17}" font-size="10" fill="${CHARCOAL}" text-anchor="end" transform="rotate(-32 ${labelX} ${padTop + chartH + 17})">${escapeXml(truncate(d.name, 12))}</text>` : ""}`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${renderGrid(padLeft, padTop, chartW, chartH, max)}${bars}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><!-- transparent glassmorphism surface -->${renderGrid(padLeft, padTop, chartW, chartH, max)}${bars}</svg>`;
 }
 
 function renderHBar(data: FlexibleChartDatum[], width: number, height: number): string {
@@ -116,10 +120,10 @@ function renderHBar(data: FlexibleChartDatum[], width: number, height: number): 
       const w = (d.value / max) * chartW;
       const y = padTop + i * rowH + rowH * 0.15;
       const h = rowH * 0.7;
-      return `<text x="${padLeft - 6}" y="${y + h / 2 + 4}" font-size="${FONT}" fill="${CHARCOAL}" text-anchor="end">${escapeXml(truncate(d.name, 14))}</text><rect x="${padLeft}" y="${y}" width="${w}" height="${h}" fill="${color(i)}"/><text x="${padLeft + w + 4}" y="${y + h / 2 + 4}" font-size="${FONT}" font-weight="bold" fill="${CHARCOAL}">${d.value} (${pct(d.value, total)})</text>`;
+      return `<text x="${padLeft - 6}" y="${y + h / 2 + 4}" font-size="${FONT}" fill="${CHARCOAL}" text-anchor="end">${escapeXml(truncate(d.name, 14))}</text><rect class="chart-point" data-chart-point="true" data-label="${escapeXml(d.name)}" data-value="${d.value}" data-percentage="${(total > 0 ? (d.value / total) * 100 : 0).toFixed(1)}" x="${padLeft}" y="${y}" width="${w}" height="${h}" fill="${color(i)}"/><text x="${padLeft + w + 4}" y="${y + h / 2 + 4}" font-size="${FONT}" font-weight="bold" fill="${CHARCOAL}">${d.value} (${pct(d.value, total)})</text>`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${bars}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><!-- transparent glassmorphism surface -->${bars}</svg>`;
 }
 
 function renderScatterFull(data: FlexibleChartDatum[], width: number, height: number): string {
@@ -136,7 +140,7 @@ function renderScatterFull(data: FlexibleChartDatum[], width: number, height: nu
   const dots = pts
     .map(
       (p, i) =>
-        `<circle cx="${p.x}" cy="${p.y}" r="6" fill="${color(i)}" fill-opacity="0.85" stroke="white" stroke-width="1.5"/><text x="${p.x}" y="${p.y - 9}" font-size="${FONT}" font-weight="bold" fill="${CHARCOAL}" text-anchor="middle">${p.value}</text>`,
+        `<circle class="chart-point" data-chart-point="true" data-label="${escapeXml(p.name)}" data-value="${p.value}" cx="${p.x}" cy="${p.y}" r="6" fill="${color(i)}" fill-opacity="0.85" stroke="white" stroke-width="1.5"/>`,
     )
     .join("");
   const legend = items
@@ -147,7 +151,7 @@ function renderScatterFull(data: FlexibleChartDatum[], width: number, height: nu
       return `<circle cx="${lx}" cy="${ly - 4}" r="4" fill="${color(i)}" stroke="white" stroke-width="1"/><text x="${lx + 8}" y="${ly}" font-size="${FONT}" fill="${CHARCOAL}">${escapeXml(truncate(d.name, 12))} ${d.value}</text>`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${renderGrid(padLeft, padTop, chartW, chartH, max)}${dots}${legend}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><!-- transparent glassmorphism surface -->${renderGrid(padLeft, padTop, chartW, chartH, max)}${dots}${legend}</svg>`;
 }
 
 
@@ -165,8 +169,8 @@ function renderPie(data: FlexibleChartDatum[], width: number, height: number, do
   const cy = height / 2;
   const legendX = pad + pieDiameterClamped + 16; // pl-4 separation from pie edge
   const legendW = Math.max(80, width - legendX - pad);
-  const legendCols = legendW > 220 ? 2 : 1;
-  const legendRows = Math.max(1, Math.ceil(items.length / legendCols));
+  const legendCols = 1; // vertical stacked legend, never colliding inline labels
+  const legendRows = Math.max(1, items.length);
   const rowH = Math.max(16, (height - pad * 2) / legendRows); // comfortable gap
   let angle = -Math.PI / 2;
   const slices = items
@@ -199,7 +203,7 @@ function renderPie(data: FlexibleChartDatum[], width: number, height: number, do
         share >= 0.06
           ? `<text x="${lx}" y="${ly}" font-size="13" font-weight="bold" fill="#FAF6EE" stroke="#2B1E1A" stroke-width="0.4" text-anchor="middle" dominant-baseline="central">${Math.round(share * 100)}%</text>`
           : "";
-      return `<path d="${path}" fill="${color(i)}" stroke="#FAF6EE" stroke-width="2"/>${inside}`;
+      return `<path class="chart-point" data-chart-point="true" data-label="${escapeXml(d.name)}" data-value="${d.value}" data-percentage="${(share * 100).toFixed(1)}" d="${path}" fill="${color(i)}" stroke="#FAF6EE" stroke-width="2"/>${inside}`;
     })
     .join("");
   const cellW = legendW / legendCols;
@@ -209,10 +213,10 @@ function renderPie(data: FlexibleChartDatum[], width: number, height: number, do
       const row = Math.floor(i / legendCols);
       const lx = legendX + col * cellW;
       const ly = pad + row * rowH + rowH / 2;
-      return `<rect x="${lx}" y="${ly - 5}" width="10" height="10" fill="${color(i)}"/><text x="${lx + 14}" y="${ly}" font-size="11" fill="${CHARCOAL}">${escapeXml(truncate(d.name, 18))} ${d.value} (${pct(d.value, total)})</text>`;
+      return `<rect x="${lx}" y="${ly - 5}" width="10" height="10" fill="${color(i)}"/><text x="${lx + 14}" y="${ly}" font-size="11" fill="${CHARCOAL}">${escapeXml(d.name)} ${d.value} (${pct(d.value, total)})</text>`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${total === 0 ? `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="${FONT}">No data</text>` : slices}${legend}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><!-- transparent glassmorphism surface -->${total === 0 ? `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="${FONT}">No data</text>` : slices}${legend}</svg>`;
 }
 
 function renderTreemap(data: FlexibleChartDatum[], width: number, height: number): string {
@@ -246,10 +250,10 @@ function renderTreemap(data: FlexibleChartDatum[], width: number, height: number
   const blocks = rects
     .map((r) => {
       const showText = r.w > 48 && r.h > 26;
-      return `<rect x="${r.x}" y="${r.y}" width="${Math.max(0, r.w)}" height="${Math.max(0, r.h)}" fill="${color(r.i)}" stroke="#FAF6EE" stroke-width="2"/>${showText ? `<text x="${r.x + 6}" y="${r.y + 15}" font-size="13" font-weight="bold" fill="#FAF6EE">${escapeXml(truncate(r.name, Math.floor(r.w / 7)))}</text><text x="${r.x + 6}" y="${r.y + 30}" font-size="13" font-weight="bold" fill="#FAF6EE">${r.value} (${pct(r.value, total)})</text>` : ""}`;
+      return `<rect class="chart-point" data-chart-point="true" data-label="${escapeXml(r.name)}" data-value="${r.value}" data-percentage="${(total > 0 ? (r.value / total) * 100 : 0).toFixed(1)}" x="${r.x}" y="${r.y}" width="${Math.max(0, r.w)}" height="${Math.max(0, r.h)}" fill="${color(r.i)}" stroke="#FAF6EE" stroke-width="2"/>${showText ? `<text x="${r.x + 6}" y="${r.y + 15}" font-size="13" font-weight="bold" fill="#FAF6EE">${escapeXml(truncate(r.name, Math.floor(r.w / 7)))}</text><text x="${r.x + 6}" y="${r.y + 30}" font-size="13" font-weight="bold" fill="#FAF6EE">${r.value} (${pct(r.value, total)})</text>` : ""}`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="white"/>${total === 0 ? `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-size="${FONT}">No data</text>` : blocks}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><!-- transparent glassmorphism surface -->${total === 0 ? `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-size="${FONT}">No data</text>` : blocks}</svg>`;
 }
 
 export function renderFlexibleChartSvg(type: FlexibleChartType, _title: string, data: FlexibleChartDatum[], width = 460, height = 220): string {

@@ -59,7 +59,8 @@ export function formatPhoneDisplay(value: string | null | undefined, fallbackDia
 
 /** Split an incoming phone into dialCode + local digits (leaves local digits untouched). */
 export function parsePhoneNumber(value: string | null | undefined): { dialCode?: string; local: string } {
-  const raw = (value ?? "").trim();
+  if (typeof value !== "string") return { local: "" };
+  const raw = value.trim();
   if (!raw) return { local: "" };
   const intl = /^(\+\d+)\s*(.*)$/.exec(raw);
   if (intl) return { dialCode: intl[1], local: (intl[2] ?? "").replace(/\D/g, "") };
@@ -68,6 +69,7 @@ export function parsePhoneNumber(value: string | null | undefined): { dialCode?:
 
 /** Combine a dialCode + local digits into a stored international phone. */
 export function formatPhoneNumber(dialCode: string, localDigits: string | null | undefined): string {
-  const local = (localDigits ?? "").replace(/\D/g, "");
+  if (typeof localDigits !== "string") return "";
+  const local = localDigits.replace(/\D/g, "");
   return local ? `${dialCode} ${local}` : "";
 }

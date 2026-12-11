@@ -788,7 +788,7 @@ function AdminPosts() {
 
             <div>
               <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                PHOTOS <span className="font-normal normal-case">(up to {MAX_IMAGES})</span> <span className="font-normal normal-case text-[11px]">� Max size: 30 MB per photo</span>
+                PHOTOS <span className="font-normal normal-case">(up to {MAX_IMAGES})</span> <span className="font-normal normal-case text-[11px]">· Max size: 30 MB per photo</span>
               </label>
 
               {composing.images.length > 0 && (

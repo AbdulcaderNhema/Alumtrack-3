@@ -386,6 +386,14 @@ a.bg-destructive {
 
 
 /* ---------- Printable official reports (Activity History + Reports) ---------- */
+.report-chart .chart-point {
+  transition: filter 150ms ease, stroke-width 150ms ease, transform 150ms ease;
+}
+.report-chart .chart-point-active {
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
+  stroke-width: 3;
+}
+
 @media print {
   /* Hide admin chrome, navigation, filters, and controls. */
   aside,
@@ -428,6 +436,25 @@ a.bg-destructive {
   }
   .print-keep-together {
     break-inside: avoid;
+  }
+  /* Charts, SVG slices, percentages, and legends print in full color without clipping. */
+  .report-chart,
+  .report-chart *,
+  .report-chart svg,
+  .report-chart svg * {
+    overflow: visible !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+  .report-chart {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    min-height: 0 !important;
+  }
+  .report-chart svg {
+    max-width: 100% !important;
+    max-height: none !important;
   }
   @page {
     margin: 12mm;

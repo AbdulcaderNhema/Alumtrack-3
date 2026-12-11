@@ -74,7 +74,7 @@ export function TracerPieChartCard({
         </div>
       </div>
 
-      <div className="mt-1.5 w-full min-w-0 overflow-hidden">
+      <div className="mt-1.5 w-full min-w-0 overflow-visible print:overflow-visible">
         {view === "chart" ? (
           <div className="h-[200px] w-full" role="img" aria-label={title}>
             <FlexibleChart type={chartType} title={title} data={items.map((i) => ({ name: i.name, value: i.value }))} />
