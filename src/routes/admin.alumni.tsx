@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { AdminRenderBoundary } from "@/components/render-error-boundary";
+import { AlumniProfileDetailsErrorBoundary } from "@/components/alumni-profile-error-boundary";
 import {
   CollegeCourseSelect,
   CollegeOnlySelect,
@@ -60,7 +61,7 @@ import type {
   AdminOrganizationRecord,
 } from "@/lib/admin.types";
 import { calculateAge, toIsoDate } from "@/lib/profile-format";
-import { nameCase, titleCase, uppercaseClean } from "@/lib/input-format";
+import { formatPhoneDisplay, nameCase, titleCase, uppercaseClean } from "@/lib/input-format";
 import { formatDuration, yearsAssumed } from "@/lib/employment-duration";
 import {
   primaryEducationRecord,
@@ -88,129 +89,343 @@ export const Route = createFileRoute("/admin/alumni")({
   component: AdminAlumni,
 });
 
-const idNumber = (a: Alumnus) => `${a.batch}-${30000 + a.id * 137}`;
+function safeString(value: unknown, fallback = ""): string {
+  if (value === null || value === undefined) return fallback;
+  try {
+    return String(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function safeObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function safeField(item: Record<string, unknown>, key: string): unknown {
+  try {
+    return item[key];
+  } catch {
+    return undefined;
+  }
+}
+
+function safeArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function safeNumber(value: unknown, fallback = 0): number {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (typeof value === "string" && value.trim() === "") return fallback;
+  try {
+    const parsed = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeIsoDate(value: unknown): string {
+  try {
+    if (value instanceof Date) {
+      return Number.isNaN(value.getTime()) ? "" : value.toISOString().slice(0, 10);
+    }
+    const normalized = toIsoDate(safeString(value).trim());
+    if (!normalized) return "";
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalized);
+    if (!match) return "";
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    return probe.getUTCFullYear() === year &&
+      probe.getUTCMonth() + 1 === month &&
+      probe.getUTCDate() === day
+      ? normalized
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+function safeFormatDate(value: unknown): string {
+  if (value === null || value === undefined || safeString(value).trim() === "") return "-";
+  try {
+    if (value instanceof Date)
+      return Number.isNaN(value.getTime()) ? "-" : formatDateSafeInput(value);
+    const raw = safeString(value).trim();
+    if (!raw || raw === "Invalid Date") return "-";
+    const normalized = safeIsoDate(raw);
+    if (normalized) return formatDateSafeInput(normalized);
+    // `toIsoDate` recognizes DD-MM-YYYY / US dates; `safeIsoDate` validates
+    // already-normalized ISO dates. Accept any other native date only after
+    // verifying its timestamp, never letting `RangeError` reach rendering.
+    const converted = toIsoDate(raw);
+    if (converted) return safeIsoDate(converted) ? formatDateSafeInput(converted) : "-";
+    const parsed = typeof value === "number" ? new Date(value) : new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? "-" : formatDateSafeInput(parsed);
+  } catch {
+    return "-";
+  }
+}
+
+function formatDateSafeInput(value: Date | string): string {
+  try {
+    let date: Date;
+    if (value instanceof Date) {
+      date = value;
+    } else {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+      if (!match) return "-";
+      date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    }
+    if (Number.isNaN(date.getTime())) return "-";
+    const day = String(date.getUTCDate()).padStart(2, "0");
+    const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+    const year = String(date.getUTCFullYear());
+    return `${day}-${month}-${year}`;
+  } catch {
+    return "-";
+  }
+}
+
+function idNumber(a: Alumnus): string {
+  try {
+    const source = safeObject(a);
+    const explicitId = safeString(
+      safeField(source, "idNo") ??
+        safeField(source, "id_no") ??
+        safeField(source, "idNumber") ??
+        "",
+    ).trim();
+    if (explicitId) return explicitId;
+    const batch = safeString(a?.batch ?? "").trim() || "-";
+    const numericId = safeNumber(a?.id, 0);
+    return `${batch}-${30000 + numericId * 137}`;
+  } catch {
+    return "-";
+  }
+}
+
 const ALUMNI_PAGE_SIZE = 25;
 
-export function sanitizeAlumniRecord(raw: unknown): Alumnus {
-  const source = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+function sanitizeAlumniRecordInner(raw: unknown): Alumnus {
+  const source =
+    raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const pick = (...keys: string[]): unknown => {
     for (const key of keys) {
-      if (source[key] !== null && source[key] !== undefined) return source[key];
+      let value: unknown;
+      try {
+        value = source[key];
+      } catch {
+        continue;
+      }
+      if (value !== null && value !== undefined) return value;
     }
     return undefined;
   };
-  const text = (value: unknown, fallback = ""): string => {
-    if (typeof value === "string") return value;
-    if (typeof value === "number" || typeof value === "bigint") return String(value);
-    return fallback;
+  const pickValue = (...values: unknown[]): unknown => {
+    for (const value of values) if (value !== null && value !== undefined) return value;
+    return undefined;
   };
-  const numberValue = (value: unknown, fallback = 0): number => {
-    try {
-      const parsed = typeof value === "number" ? value : Number(value);
-      return Number.isFinite(parsed) ? parsed : fallback;
-    } catch {
-      return fallback;
-    }
-  };
-  const isoDate = (value: unknown): string => {
-    if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
-    return toIsoDate(text(value));
-  };
-  const arrayValue = (value: unknown): unknown[] => {
-    if (Array.isArray(value)) return value;
-    if (typeof value === "string") {
+  const text = (value: unknown, fallback = ""): string => safeString(value, fallback);
+  const numberValue = safeNumber;
+  const isoDate = safeIsoDate;
+  const arrayValue = safeArray;
+  const objectValue = safeObject;
+  const addressValue = (value: unknown): AddressInput => {
+    let item = objectValue(value);
+    if (typeof value === "string" && value.trim()) {
       try {
-        const parsed = JSON.parse(value);
-        return Array.isArray(parsed) ? parsed : [];
+        item = objectValue(JSON.parse(value));
       } catch {
-        return [];
+        item = {};
       }
     }
-    return [];
-  };
-  const objectValue = (value: unknown): Record<string, unknown> =>
-    value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  const addressValue = (value: unknown): AddressInput => {
-    const item = objectValue(value);
     const result: AddressInput = {
-      building: text(item["building"]),
-      houseNo: text(item["houseNo"] ?? item["house_no"]),
-      block: text(item["block"]),
-      street: text(item["street"]),
-      subdivision: text(item["subdivision"]),
-      city: text(item["city"]),
-      province: text(item["province"] ?? item["province_or_state"]),
-      country: text(item["country"]),
-      zipCode: text(item["zipCode"] ?? item["zip_code"]),
+      building: text(safeField(item, "building")),
+      houseNo: text(pickValue(safeField(item, "houseNo"), safeField(item, "house_no"))),
+      block: text(safeField(item, "block")),
+      street: text(safeField(item, "street")),
+      subdivision: text(pickValue(safeField(item, "subdivision"), safeField(item, "barangay"))),
+      city: text(safeField(item, "city")),
+      province: text(
+        pickValue(
+          safeField(item, "province"),
+          safeField(item, "province_or_state"),
+          safeField(item, "state"),
+        ),
+      ),
+      country: text(safeField(item, "country")),
+      zipCode: text(
+        pickValue(
+          safeField(item, "zipCode"),
+          safeField(item, "zip_code"),
+          safeField(item, "postal_code"),
+        ),
+      ),
     };
-    const latitude = Number(item["latitude"]);
-    const longitude = Number(item["longitude"]);
-    if (Number.isFinite(latitude)) result.latitude = latitude;
-    if (Number.isFinite(longitude)) result.longitude = longitude;
+    if (
+      safeField(item, "latitude") !== null &&
+      safeField(item, "latitude") !== undefined &&
+      safeField(item, "latitude") !== ""
+    ) {
+      const latitude = numberValue(safeField(item, "latitude"), Number.NaN);
+      if (Number.isFinite(latitude)) result.latitude = latitude;
+    }
+    if (
+      safeField(item, "longitude") !== null &&
+      safeField(item, "longitude") !== undefined &&
+      safeField(item, "longitude") !== ""
+    ) {
+      const longitude = numberValue(safeField(item, "longitude"), Number.NaN);
+      if (Number.isFinite(longitude)) result.longitude = longitude;
+    }
     return result;
   };
 
-  const education = arrayValue(pick("education", "education_records", "educationHistory")).map((entry, index) => {
-    const item = objectValue(entry);
-    return {
-      ...(Number.isFinite(Number(item["id"])) ? { id: numberValue(item["id"], index + 1) } : {}),
-      level: text(item["level"], "Baccalaureate Degree"),
-      schoolIdNo: text(item["schoolIdNo"] ?? item["school_id_no"]),
-      degree: text(item["degree"]),
-      major: text(item["major"]),
-      college: text(item["college"]),
-      school: text(item["school"]),
-      schoolAddress: text(item["schoolAddress"] ?? item["school_address"]),
-      graduatedOn: isoDate(item["graduatedOn"] ?? item["date_graduated"] ?? item["graduated_on"]),
-    };
-  });
+  const education = arrayValue(pick("education", "education_records", "educationHistory")).map(
+    (entry, index) => {
+      const item = objectValue(entry);
+      const numericId = numberValue(safeField(item, "id"), Number.NaN);
+      return {
+        ...(Number.isFinite(numericId) ? { id: numericId } : {}),
+        level: text(safeField(item, "level"), "Baccalaureate Degree") || "Baccalaureate Degree",
+        schoolIdNo: text(pickValue(safeField(item, "schoolIdNo"), safeField(item, "school_id_no"))),
+        degree: text(safeField(item, "degree")),
+        major: text(safeField(item, "major")),
+        college: text(safeField(item, "college")),
+        school: text(safeField(item, "school")),
+        schoolAddress: text(
+          pickValue(safeField(item, "schoolAddress"), safeField(item, "school_address")),
+        ),
+        graduatedOn: isoDate(
+          pickValue(
+            safeField(item, "graduatedOn"),
+            safeField(item, "date_graduated"),
+            safeField(item, "graduated_on"),
+          ),
+        ),
+      };
+    },
+  );
 
-  const employment = arrayValue(pick("employment", "employment_records", "employmentRecords")).map((entry, index) => {
-    const item = objectValue(entry);
-    return {
-      ...(Number.isFinite(Number(item["id"])) ? { id: numberValue(item["id"], index + 1) } : {}),
-      position: text(item["position"]),
-      company: text(item["company"]),
-      companyAddress: text(item["companyAddress"] ?? item["company_address"]),
-      lengthOfEmployment: text(item["lengthOfEmployment"] ?? item["length_of_employment"]),
-      dateEmployed: isoDate(item["dateEmployed"] ?? item["date_hired"] ?? item["date_employed"]),
-      dateSeparated: isoDate(item["dateSeparated"] ?? item["date_assumed"] ?? item["date_separated"] ?? item["date_separated"]),
-      yearsInOffice: text(item["yearsInOffice"] ?? item["years_in_office"]),
-      workLocation: text(item["workLocation"] ?? item["work_location"]),
-      sector: text(item["sector"]),
-      isCurrent: item["isCurrent"] === true || item["isCurrent"] === 1 || item["isCurrent"] === "1" || item["isCurrent"] === "true" || item["is_current"] === true || item["is_current"] === 1,
-    };
-  });
+  const employment = arrayValue(pick("employment", "employment_records", "employmentRecords")).map(
+    (entry, index) => {
+      const item = objectValue(entry);
+      const numericId = numberValue(safeField(item, "id"), Number.NaN);
+      return {
+        ...(Number.isFinite(numericId) ? { id: numericId } : {}),
+        position: text(safeField(item, "position")),
+        company: text(safeField(item, "company")),
+        companyAddress: text(
+          pickValue(safeField(item, "companyAddress"), safeField(item, "company_address")),
+        ),
+        lengthOfEmployment: text(
+          pickValue(safeField(item, "lengthOfEmployment"), safeField(item, "length_of_employment")),
+        ),
+        dateEmployed: isoDate(
+          pickValue(
+            safeField(item, "dateEmployed"),
+            safeField(item, "date_hired"),
+            safeField(item, "date_employed"),
+          ),
+        ),
+        dateSeparated: isoDate(
+          pickValue(
+            safeField(item, "dateSeparated"),
+            safeField(item, "date_assumed"),
+            safeField(item, "date_separated"),
+            safeField(item, "date_separated"),
+          ),
+        ),
+        yearsInOffice: text(
+          pickValue(safeField(item, "yearsInOffice"), safeField(item, "years_in_office")),
+        ),
+        workLocation: text(
+          pickValue(safeField(item, "workLocation"), safeField(item, "work_location")),
+        ),
+        sector: text(safeField(item, "sector")),
+        isCurrent:
+          safeField(item, "isCurrent") === true ||
+          safeField(item, "isCurrent") === 1 ||
+          safeField(item, "isCurrent") === "1" ||
+          safeField(item, "isCurrent") === "true" ||
+          safeField(item, "is_current") === true ||
+          safeField(item, "is_current") === 1 ||
+          safeField(item, "is_current") === "1" ||
+          safeField(item, "is_current") === "true",
+      };
+    },
+  );
 
-  const organizations = arrayValue(pick("organizations", "organization_records", "organization")).map((entry, index) => {
+  const organizations = arrayValue(
+    pick("organizations", "organization_records", "organization"),
+  ).map((entry, index) => {
     const item = objectValue(entry);
+    const numericId = numberValue(safeField(item, "id"), Number.NaN);
     return {
-      ...(Number.isFinite(Number(item["id"])) ? { id: numberValue(item["id"], index + 1) } : {}),
-      name: text(item["name"]),
-      address: text(item["address"]),
-      position: text(item["position"]),
-      contactNo: text(item["contactNo"] ?? item["contact_no"]),
-      email: text(item["email"]),
-      memberSince: isoDate(item["memberSince"] ?? item["member_since"] ?? item["date_assumed"] ?? item["date_hired"]),
-      organizationType: (item["organizationType"] === "Non-secular" || item["organization_type"] === "Non-secular" ? "Non-secular" : "Secular") as OrganizationType,
+      ...(Number.isFinite(numericId) ? { id: numericId } : {}),
+      name: text(safeField(item, "name")),
+      address: text(safeField(item, "address")),
+      position: text(safeField(item, "position")),
+      contactNo: text(pickValue(safeField(item, "contactNo"), safeField(item, "contact_no"))),
+      email: text(safeField(item, "email")),
+      memberSince: isoDate(
+        pickValue(
+          safeField(item, "memberSince"),
+          safeField(item, "member_since"),
+          safeField(item, "date_assumed"),
+          safeField(item, "date_hired"),
+        ),
+      ),
+      organizationType:
+        safeField(item, "organizationType") === "Non-secular" ||
+        safeField(item, "organization_type") === "Non-secular"
+          ? ("Non-secular" as OrganizationType)
+          : ("Secular" as OrganizationType),
     };
   });
 
   const rawEmploymentStatus = text(pick("employmentStatus", "employment_status"), "unknown");
   const employmentStatus =
-    rawEmploymentStatus === "employed" || rawEmploymentStatus === "unemployed" || rawEmploymentStatus === "unknown"
+    rawEmploymentStatus === "employed" ||
+    rawEmploymentStatus === "unemployed" ||
+    rawEmploymentStatus === "unknown"
       ? rawEmploymentStatus
       : "unknown";
   const rawVerificationStatus = text(pick("verificationStatus", "verification_status"), "pending");
   const verificationStatus =
-    rawVerificationStatus === "verified" || rawVerificationStatus === "rejected" || rawVerificationStatus === "pending"
+    rawVerificationStatus === "verified" ||
+    rawVerificationStatus === "rejected" ||
+    rawVerificationStatus === "pending"
       ? rawVerificationStatus
       : "pending";
+  const verifiedFlag = pick("verified");
+  const verified =
+    verifiedFlag === true ||
+    verifiedFlag === 1 ||
+    verifiedFlag === "1" ||
+    verifiedFlag === "true" ||
+    verificationStatus === "verified";
+  const avatarUrl = text(pick("avatarUrl", "avatar_url", "avatar")).trim();
 
   return {
     id: numberValue(pick("id"), 0),
     userId: numberValue(pick("userId", "user_id"), 0),
-    avatarUrl: pick("avatarUrl", "avatar_url") ? text(pick("avatarUrl", "avatar_url")) : null,
+    idNo: text(pick("idNo", "id_no", "idNumber", "id_number", "msu_id_no")),
+    avatarUrl: avatarUrl || null,
     name: text(pick("name", "full_name")),
     firstName: text(pick("firstName", "first_name")),
     middleName: text(pick("middleName", "middle_name")),
@@ -221,7 +436,7 @@ export function sanitizeAlumniRecord(raw: unknown): Alumnus {
     ethnicity: text(pick("ethnicity")),
     birthPlace: text(pick("birthPlace", "birth_place")),
     religion: text(pick("religion")),
-    email: text(pick("email")),
+    email: text(pick("email", "account_email", "email_address")),
     mobileNumber: text(pick("mobileNumber", "mobile", "mobile_number")),
     contactEmail: text(pick("contactEmail", "contact_email")),
     akanEmail: text(pick("akanEmail", "akan_email")),
@@ -234,17 +449,39 @@ export function sanitizeAlumniRecord(raw: unknown): Alumnus {
     job: text(pick("job")),
     company: text(pick("company")),
     region: text(pick("region")),
-    verificationStatus,
-    verified: pick("verified") === true || pick("verified") === 1 || pick("verified") === "1",
+    verificationStatus:
+      verified && verificationStatus === "pending" ? "verified" : verificationStatus,
+    verified,
     createdAt: text(pick("createdAt", "created_at")),
-    currentAddress: text(pick("currentAddress", "current_address")),
+    currentAddress: text(
+      pick("currentAddress", "current_address", "present_address", "presentAddress"),
+    ),
     homeAddress: text(pick("homeAddress", "home_address")),
-    currentAddressParts: addressValue(pick("currentAddressParts", "current_address_parts", "currentAddress")),
-    homeAddressParts: addressValue(pick("homeAddressParts", "home_address_parts", "homeAddress")),
+    currentAddressParts: addressValue(
+      pick(
+        "currentAddressParts",
+        "current_address_parts",
+        "present_address",
+        "current_address",
+        "currentAddress",
+      ),
+    ),
+    homeAddressParts: addressValue(
+      pick("homeAddressParts", "home_address_parts", "home_address", "homeAddress"),
+    ),
     education,
     employment,
     organizations,
   };
+}
+
+/** Public hardened boundary: malformed/null/legacy records can never crash a row click. */
+export function sanitizeAlumniRecord(raw: unknown): Alumnus {
+  try {
+    return sanitizeAlumniRecordInner(raw);
+  } catch {
+    return sanitizeAlumniRecordInner({});
+  }
 }
 
 function emptyAddress(): AddressInput {
@@ -334,7 +571,11 @@ function recalcEmploymentDuration(entry: AdminEmploymentRecord): AdminEmployment
   const current = entry.isCurrent;
   const end = current ? null : entry.dateSeparated;
   const lengthOfEmployment = formatDuration(start, end, current);
-  const autoYears = current ? yearsAssumed(start, null, true) : entry.dateSeparated ? yearsAssumed(start, entry.dateSeparated, false) : "";
+  const autoYears = current
+    ? yearsAssumed(start, null, true)
+    : entry.dateSeparated
+      ? yearsAssumed(start, entry.dateSeparated, false)
+      : "";
   return { ...entry, lengthOfEmployment, yearsInOffice: autoYears || entry.yearsInOffice };
 }
 
@@ -458,33 +699,41 @@ function AdminAlumni() {
     text: string;
   } | null>(null);
 
-  const initWizard = (record: Alumnus | null) => {
-    setCurrentAddress(record?.currentAddressParts ?? emptyAddress());
-    setHomeAddress(record?.homeAddressParts ?? emptyAddress());
+  const initWizard = (input: Alumnus | null) => {
+    // Re-sanitize at the Edit boundary; legacy rows, JSON records, null fields,
+    // invalid dates, and malformed nested lists all receive safe defaults.
+    const record = input ? sanitizeAlumniRecord(input) : null;
+    const currentAddressParts = { ...emptyAddress(), ...(record?.currentAddressParts ?? {}) };
+    const homeAddressParts = { ...emptyAddress(), ...(record?.homeAddressParts ?? {}) };
+    setCurrentAddress(currentAddressParts);
+    setHomeAddress(homeAddressParts);
     setSameAddress(false);
-    setWizardGender(record?.gender ?? "");
-    setWizardDob(record?.birthDate ? toIsoDate(record.birthDate) : "");
-    setWizardAge(record?.age ?? "");
-    setWizardFullName(record?.name ?? "");
-    setWizardEthnicity(record?.ethnicity ?? "");
-    setWizardBirthPlace(record?.birthPlace ?? "");
-    setWizardReligion(record?.religion ?? "");
-    setWizardMobile(record?.mobileNumber ?? "");
-    setWizardContactEmail(record?.contactEmail ?? "");
-    setWizardAkanEmail(record?.akanEmail ?? "");
-    setWizardFacebook(record?.facebook ?? "");
+    setWizardGender(safeString(record?.gender ?? ""));
+    setWizardDob(record?.birthDate ? safeIsoDate(record.birthDate) : "");
+    setWizardAge(safeString(record?.age ?? ""));
+    setWizardFullName(safeString(record?.name ?? ""));
+    setWizardEthnicity(safeString(record?.ethnicity ?? ""));
+    setWizardBirthPlace(safeString(record?.birthPlace ?? ""));
+    setWizardReligion(safeString(record?.religion ?? ""));
+    setWizardMobile(safeString(record?.mobileNumber ?? ""));
+    setWizardContactEmail(safeString(record?.contactEmail ?? ""));
+    setWizardAkanEmail(safeString(record?.akanEmail ?? ""));
+    setWizardFacebook(safeString(record?.facebook ?? ""));
     const education = Array.isArray(record?.education) ? record.education : [];
-    setDegreeTypes(education.map((entry) => entry.level));
+    setDegreeTypes(
+      education.map((entry) => safeString(entry.level).trim() || "Baccalaureate Degree"),
+    );
     const details: Partial<Record<string, DegreeDetail>> = {};
     for (const entry of education) {
-      details[entry.level] = {
-        schoolIdNo: entry.schoolIdNo ?? "",
-        degree: entry.degree ?? "",
-        major: entry.major ?? "",
-        college: entry.college ?? "",
-        school: entry.school ?? "",
-        schoolAddress: entry.schoolAddress ?? "",
-        graduatedOn: entry.graduatedOn ? toIsoDate(entry.graduatedOn) : "",
+      const level = safeString(entry.level).trim() || "Baccalaureate Degree";
+      details[level] = {
+        schoolIdNo: safeString(entry.schoolIdNo ?? ""),
+        degree: safeString(entry.degree ?? ""),
+        major: safeString(entry.major ?? ""),
+        college: safeString(entry.college ?? ""),
+        school: safeString(entry.school ?? ""),
+        schoolAddress: safeString(entry.schoolAddress ?? ""),
+        graduatedOn: entry.graduatedOn ? safeIsoDate(entry.graduatedOn) : "",
       };
     }
     setWizardDegreeDetails(details);
@@ -503,23 +752,25 @@ function AdminAlumni() {
     const syncedBatch = priorityBatchYear(educationForSync);
     // New records start completely blank; existing records keep their saved
     // values. Nothing is pre-filled until the admin actually enters data.
-    setWizardCourse(primaryEducation?.degree.trim() || record?.course || "");
-    setWizardCollege(primaryEducation?.college.trim() || record?.college || "");
-    setWizardBatch(syncedBatch || record?.batch || "");
-    setWizardRegion(record?.region ?? "");
-    const employmentRecords = (Array.isArray(record?.employment) ? record.employment : []).map((entry, index) => ({
-      ...entry,
-      position: entry.position ?? "",
-      company: entry.company ?? "",
-      companyAddress: entry.companyAddress ?? "",
-      lengthOfEmployment: entry.lengthOfEmployment ?? "",
-      dateEmployed: entry.dateEmployed ?? "",
-      dateSeparated: entry.dateSeparated ?? "",
-      yearsInOffice: entry.yearsInOffice ?? "",
-      workLocation: entry.workLocation ?? "",
-      sector: entry.sector ?? "",
-      isCurrent: entry.isCurrent ?? false,
-    }));
+    setWizardCourse(primaryEducation?.degree.trim() || safeString(record?.course ?? "") || "");
+    setWizardCollege(primaryEducation?.college.trim() || safeString(record?.college ?? "") || "");
+    setWizardBatch(syncedBatch || safeString(record?.batch ?? "") || "");
+    setWizardRegion(safeString(record?.region ?? ""));
+    const employmentRecords = (Array.isArray(record?.employment) ? record.employment : []).map(
+      (entry, index) => ({
+        ...entry,
+        position: safeString(entry.position ?? ""),
+        company: safeString(entry.company ?? ""),
+        companyAddress: safeString(entry.companyAddress ?? ""),
+        lengthOfEmployment: safeString(entry.lengthOfEmployment ?? ""),
+        dateEmployed: safeIsoDate(entry.dateEmployed ?? ""),
+        dateSeparated: safeIsoDate(entry.dateSeparated ?? ""),
+        yearsInOffice: safeString(entry.yearsInOffice ?? ""),
+        workLocation: safeString(entry.workLocation ?? ""),
+        sector: safeString(entry.sector ?? ""),
+        isCurrent: entry.isCurrent === true,
+      }),
+    );
     if (employmentRecords.length > 0 && !employmentRecords.some((entry) => entry.isCurrent)) {
       const first = employmentRecords[0];
       if (first) employmentRecords[0] = { ...first, isCurrent: true };
@@ -534,29 +785,35 @@ function AdminAlumni() {
       employmentRecords.length > 0
         ? employmentRecords
         : record?.employmentStatus === "employed"
-          ? [{
-              position: record?.job ?? "",
-              company: record?.company ?? "",
-              companyAddress: "",
-              lengthOfEmployment: "",
-              dateEmployed: "",
-              dateSeparated: "",
-              yearsInOffice: "",
-              workLocation: "",
-              sector: "",
-              isCurrent: true,
-            }]
+          ? [
+              {
+                position: safeString(record?.job ?? ""),
+                company: safeString(record?.company ?? ""),
+                companyAddress: "",
+                lengthOfEmployment: "",
+                dateEmployed: "",
+                dateSeparated: "",
+                yearsInOffice: "",
+                workLocation: "",
+                sector: "",
+                isCurrent: true,
+              },
+            ]
           : [],
     );
-    const organizationRecords = (Array.isArray(record?.organizations) ? record.organizations : []).map((organization) => ({
+    const organizationRecords = (
+      Array.isArray(record?.organizations) ? record.organizations : []
+    ).map((organization) => ({
       ...organization,
-      name: organization.name ?? "",
-      address: organization.address ?? "",
-      position: organization.position ?? "",
-      contactNo: organization.contactNo ?? "",
-      email: organization.email ?? "",
-      memberSince: organization.memberSince ? toIsoDate(organization.memberSince) : "",
-      organizationType: (organization.organizationType === "Non-secular" ? "Non-secular" : "Secular") as OrganizationType,
+      name: safeString(organization.name ?? ""),
+      address: safeString(organization.address ?? ""),
+      position: safeString(organization.position ?? ""),
+      contactNo: safeString(organization.contactNo ?? ""),
+      email: safeString(organization.email ?? ""),
+      memberSince: organization.memberSince ? safeIsoDate(organization.memberSince) : "",
+      organizationType: (organization.organizationType === "Non-secular"
+        ? "Non-secular"
+        : "Secular") as OrganizationType,
     }));
     setAffiliated(organizationRecords.length > 0 ? "yes" : "");
     setWizardOrganizations(organizationRecords);
@@ -721,9 +978,17 @@ function AdminAlumni() {
   const handleSave = async () => {
     setSaving(true);
     try {
+      if (wizardGender !== "Male" && wizardGender !== "Female") {
+        setActionMessage({ tone: "error", text: "Select Male or Female." });
+        setSaving(false);
+        return;
+      }
+      const payloadGender: "Male" | "Female" = wizardGender === "Female" ? "Female" : "Male";
+      const payloadEmploymentStatus: "employed" | "unemployed" | "unknown" =
+        employed === "employed" ? "employed" : employed === "unemployed" ? "unemployed" : "unknown";
       const payload = {
         fullName: wizardFullName,
-        gender: wizardGender,
+        gender: payloadGender,
         birthDate: wizardDob,
         ethnicity: wizardEthnicity,
         birthPlace: wizardBirthPlace,
@@ -741,15 +1006,14 @@ function AdminAlumni() {
               DEGREE_TYPES.indexOf(b as (typeof DEGREE_TYPES)[number]),
           )
           .map((level) => ({
-            level,
+            level: DEGREE_TYPES.find((candidate) => candidate === level) ?? "Baccalaureate Degree",
             ...(wizardDegreeDetails[level] ?? emptyDegreeDetail()),
           })),
         course: wizardCourse,
         college: wizardCollege,
         batch: wizardBatch,
         region: wizardRegion,
-        employmentStatus:
-          employed === "employed" || employed === "unemployed" ? employed : "unknown",
+        employmentStatus: payloadEmploymentStatus,
         employment: employed === "employed" ? wizardEmployments : [],
         organization:
           affiliated === "yes"
@@ -1345,121 +1609,148 @@ function AdminAlumni() {
           Showing {pageStart}–{pageEnd} of {rows.length.toLocaleString()}
         </p>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => changePage(currentPage - 1)} disabled={currentPage <= 1} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50">
+          <button
+            type="button"
+            onClick={() => changePage(currentPage - 1)}
+            disabled={currentPage <= 1}
+            className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+          >
             Prev
           </button>
-          <span className="text-xs text-muted-foreground">Page {currentPage} of {pageCount}</span>
-          <button type="button" onClick={() => changePage(currentPage + 1)} disabled={currentPage >= pageCount} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50">
+          <span className="text-xs text-muted-foreground">
+            Page {currentPage} of {pageCount}
+          </span>
+          <button
+            type="button"
+            onClick={() => changePage(currentPage + 1)}
+            disabled={currentPage >= pageCount}
+            className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted disabled:opacity-50"
+          >
             Next
           </button>
         </div>
       </div>
 
       <div className="mt-3 rounded-2xl border border-[#7A1C1C]/12 bg-white/60 p-2.5 md:hidden">
-        <div ref={alumniListRef} className="max-h-[65vh] space-y-3 overflow-y-auto overscroll-contain pr-1.5 custom-scrollbar">
-        {rows.length === 0 && (
-          <p className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
-            No alumni records match your filters yet.
-          </p>
-        )}
-        {pagedRows.map((a) => {
-          const verified = a.verified;
-          return (
-            <div key={a.id} className="rounded-lg border border-border bg-card p-4">
-              <div className="flex items-start gap-3">
-                <button
-                  type="button"
-                  aria-label={`View ${a.name}'s details`}
-                  onClick={() => setViewing(sanitizeAlumniRecord(a))}
-                  className="shrink-0 cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-brand"
-                >
-                  <AvatarImage
-                    userId={a.userId}
-                    name={a.name}
-                    initials={initials(a.name)}
-                    avatarUrl={a.avatarUrl}
-                    sizeClassName="size-11"
-                    textClassName="text-[11px]"
-                  />
-                </button>
-                <div className="min-w-0 flex-1">
+        <div
+          ref={alumniListRef}
+          className="max-h-[65vh] space-y-3 overflow-y-auto overscroll-contain pr-1.5 custom-scrollbar"
+        >
+          {rows.length === 0 && (
+            <p className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+              No alumni records match your filters yet.
+            </p>
+          )}
+          {pagedRows.map((a) => {
+            const verified = a.verified;
+            return (
+              <div key={a.id} className="rounded-lg border border-border bg-card p-4">
+                <div className="flex items-start gap-3">
                   <button
                     type="button"
+                    aria-label={`View ${a.name}'s details`}
                     onClick={() => setViewing(sanitizeAlumniRecord(a))}
-                    className="cursor-pointer break-words text-left font-semibold text-foreground hover:text-brand hover:underline"
+                    className="shrink-0 cursor-pointer rounded-full transition-shadow hover:ring-2 hover:ring-brand"
                   >
-                    {a.name}
+                    <AvatarImage
+                      userId={a.userId}
+                      name={a.name}
+                      initials={initials(a.name)}
+                      avatarUrl={a.avatarUrl}
+                      sizeClassName="size-11"
+                      textClassName="text-[11px]"
+                    />
                   </button>
-                  <p className="break-words text-xs text-muted-foreground">ID No. {idNumber(a)}</p>
-                  <p className="break-words text-xs text-muted-foreground">{a.region}</p>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setViewing(sanitizeAlumniRecord(a))}
+                      className="cursor-pointer break-words text-left font-semibold text-foreground hover:text-brand hover:underline"
+                    >
+                      {a.name}
+                    </button>
+                    <p className="break-words text-xs text-muted-foreground">
+                      ID No. {idNumber(a)}
+                    </p>
+                    <p className="break-words text-xs text-muted-foreground">{a.region}</p>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+                  <p className="break-words">
+                    {a.course}
+                    <br />
+                    Batch {a.batch}
+                  </p>
+                  <p className="break-words">
+                    {a.job}
+                    <br />
+                    {a.company}
+                  </p>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#7A121C]/10 pt-3">
+                  {canManage ? (
+                    <button
+                      type="button"
+                      onClick={() => setVerificationTarget(a)}
+                      disabled={busyId === a.id}
+                      title={verified ? "Click to unverify" : "Click to verify"}
+                      aria-label={verified ? "Click to unverify" : "Click to verify"}
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-all hover:brightness-110 hover:ring-2 hover:ring-brand disabled:cursor-not-allowed disabled:opacity-50 ${
+                        verified
+                          ? "bg-success text-success-foreground"
+                          : "bg-highlight text-highlight-foreground"
+                      }`}
+                    >
+                      <BadgeCheck className="size-3" />
+                      {verified ? "Verified" : "For verification"}
+                    </button>
+                  ) : (
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                        verified
+                          ? "bg-success text-success-foreground"
+                          : "bg-highlight text-highlight-foreground"
+                      }`}
+                    >
+                      <BadgeCheck className="size-3" />
+                      {verified ? "Verified" : "For verification"}
+                    </span>
+                  )}
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(a)}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 px-2 text-xs font-semibold text-muted-foreground hover:text-brand hover:underline"
+                    >
+                      <Trash2 className="size-3" /> Delete
+                    </button>
+                  )}
                 </div>
               </div>
-
-              <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-                <p className="break-words">
-                  {a.course}
-                  <br />
-                  Batch {a.batch}
-                </p>
-                <p className="break-words">
-                  {a.job}
-                  <br />
-                  {a.company}
-                </p>
-              </div>
-
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#7A121C]/10 pt-3">
-                {canManage ? (
-                  <button
-                    type="button"
-                    onClick={() => setVerificationTarget(a)}
-                    disabled={busyId === a.id}
-                    title={verified ? "Click to unverify" : "Click to verify"}
-                    aria-label={verified ? "Click to unverify" : "Click to verify"}
-                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-all hover:brightness-110 hover:ring-2 hover:ring-brand disabled:cursor-not-allowed disabled:opacity-50 ${
-                      verified
-                        ? "bg-success text-success-foreground"
-                        : "bg-highlight text-highlight-foreground"
-                    }`}
-                  >
-                    <BadgeCheck className="size-3" />
-                    {verified ? "Verified" : "For verification"}
-                  </button>
-                ) : (
-                  <span
-                    className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                      verified
-                        ? "bg-success text-success-foreground"
-                        : "bg-highlight text-highlight-foreground"
-                    }`}
-                  >
-                    <BadgeCheck className="size-3" />
-                    {verified ? "Verified" : "For verification"}
-                  </span>
-                )}
-                {canManage && (
-                  <button
-                    type="button"
-                    onClick={() => setDeleting(a)}
-                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 px-2 text-xs font-semibold text-muted-foreground hover:text-brand hover:underline"
-                  >
-                    <Trash2 className="size-3" /> Delete
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
         </div>
         <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#7A1C1C]/12 pt-2.5">
           <p className="text-[11px] text-muted-foreground">
             Showing {pageStart}–{pageEnd} of {rows.length.toLocaleString()}
           </p>
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => changePage(currentPage - 1)} disabled={currentPage <= 1} className="rounded-xl border border-border px-2.5 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
+            <button
+              type="button"
+              onClick={() => changePage(currentPage - 1)}
+              disabled={currentPage <= 1}
+              className="rounded-xl border border-border px-2.5 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50"
+            >
               Prev
             </button>
-            <button type="button" onClick={() => changePage(currentPage + 1)} disabled={currentPage >= pageCount} className="rounded-xl border border-border px-2.5 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
+            <button
+              type="button"
+              onClick={() => changePage(currentPage + 1)}
+              disabled={currentPage >= pageCount}
+              className="rounded-xl border border-border px-2.5 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50"
+            >
               Next
             </button>
           </div>
@@ -1825,795 +2116,1020 @@ function AdminAlumni() {
         >
           <AdminRenderBoundary
             resetKey={editing?.id ?? "add"}
-            onReset={() => { setAdding(false); setEditing(null); }}
+            onReset={() => {
+              setAdding(false);
+              setEditing(null);
+            }}
             fallbackTitle="Could not render this alumni record."
           >
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!saving) void handleSave();
-            }}
-          >
-            <ol className="flex flex-wrap gap-1.5">
-              {PHASE_STEPS.map((s, i) => (
-                <li key={s}>
-                  <button
-                    type="button"
-                    onClick={() => setStep(i)}
-                    className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors ${
-                      i === step
-                        ? "border-brand bg-brand text-brand-foreground"
-                        : i < step
-                          ? "border-success bg-success/10 text-success"
-                          : "border-border text-muted-foreground hover:border-brand"
-                    }`}
-                  >
-                    {i + 1}. {s}
-                  </button>
-                </li>
-              ))}
-            </ol>
-
-            {step === 0 && (
-              <div className="space-y-4">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
-                  Phase 1 - Personal details
-                </p>
-                <LabeledInput
-                  label="Full name"
-                  value={wizardFullName}
-                  onChange={(value) => setWizardFullName(nameCase(value))}
-                />
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="block">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      Gender
-                    </span>
-                    <RoundedSelect
-                      value={wizardGender}
-                      onChange={setWizardGender}
-                      hideLabel
-                      ariaLabel="Gender"
-                      placeholder="Select..."
-                      options={[
-                        { value: "", label: "Select..." },
-                        { value: "Male", label: "Male" },
-                        { value: "Female", label: "Female" },
-                      ]}
-                    />
-                  </div>
-                  <LabeledInput
-                    label="Date of birth"
-                    type="date"
-                    value={wizardDob}
-                    onChange={setWizardDob}
-                  />
-                  <LabeledInput label="Age" value={wizardAge} disabled />
-                  <LabeledInput
-                    label="Ethnicity / Tribe"
-                    value={wizardEthnicity}
-                    onChange={(value) => setWizardEthnicity(titleCase(value))}
-                    placeholder="e.g. Maranao"
-                  />
-                </div>
-                <LabeledInput
-                  label="Place of birth"
-                  value={wizardBirthPlace}
-                  onChange={(value) => setWizardBirthPlace(titleCase(value))}
-                  placeholder="Barangay, City/Municipality, Province"
-                />
-                <ReligionCombobox
-                  label="Religious affiliation"
-                  value={wizardReligion}
-                  onChange={setWizardReligion}
-                />
-              </div>
-            )}
-
-            {step === 1 && (
-              <div className="space-y-6">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
-                  Phase 2 - Address and contact details
-                </p>
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-foreground">
-                    Current address
-                  </p>
-                  <AddressFields value={currentAddress} onChange={setCurrentAddress} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-foreground">
-                    Home address
-                  </p>
-                  <label className="mt-2 flex items-center gap-2 text-sm text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={sameAddress}
-                      onChange={(e) => {
-                        setSameAddress(e.target.checked);
-                        if (e.target.checked) setHomeAddress(currentAddress);
-                      }}
-                      className="size-4 accent-brand"
-                    />
-                    Same as current address
-                  </label>
-                  {!sameAddress && <AddressFields value={homeAddress} onChange={setHomeAddress} />}
-                </div>
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-foreground">
-                    Contact details
-                  </p>
-                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                    <CountryPhoneInput
-                      label="Active mobile number"
-                      value={wizardMobile}
-                      onChange={setWizardMobile}
-                      dialCode={mobileDialCode}
-                      onDialCodeChange={setMobileDialCode}
-                      placeholder="9XX XXX XXXX"
-                    />
-                    <LabeledInput
-                      label="Active email address"
-                      type="email"
-                      value={wizardContactEmail}
-                      onChange={setWizardContactEmail}
-                    />
-                    <LabeledInput
-                      label="Akan email address"
-                      type="email"
-                      value={wizardAkanEmail}
-                      onChange={setWizardAkanEmail}
-                      placeholder="you@msumain.edu.ph"
-                    />
-                    <LabeledInput
-                      label="Facebook account"
-                      value={wizardFacebook}
-                      onChange={setWizardFacebook}
-                      placeholder="facebook.com/username"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {step === 2 && (
-              <div className="space-y-4">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
-                  Phase 3 - Educational background
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Select every degree earned. Details are requested per degree. Baccalaureate Degree
-                  is the primary (default) degree; Graduate and Post Graduate are used only when
-                  Baccalaureate is not selected. School ID No. stays here in Phase 3 only - there is
-                  no separate ID Number field in Phase 1.
-                </p>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {DEGREE_TYPES.map((d) => (
-                    <label
-                      key={d}
-                      className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-3 text-xs font-semibold transition-colors ${
-                        degreeTypes.includes(d)
-                          ? "border-brand bg-brand/5 text-brand"
-                          : "border-border text-foreground hover:border-brand"
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!saving) void handleSave();
+              }}
+            >
+              <ol className="flex flex-wrap gap-1.5">
+                {PHASE_STEPS.map((s, i) => (
+                  <li key={s}>
+                    <button
+                      type="button"
+                      onClick={() => setStep(i)}
+                      className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                        i === step
+                          ? "border-brand bg-brand text-brand-foreground"
+                          : i < step
+                            ? "border-success bg-success/10 text-success"
+                            : "border-border text-muted-foreground hover:border-brand"
                       }`}
                     >
+                      {i + 1}. {s}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+
+              {step === 0 && (
+                <div className="space-y-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                    Phase 1 - Personal details
+                  </p>
+                  <LabeledInput
+                    label="Full name"
+                    value={wizardFullName}
+                    onChange={(value) => setWizardFullName(nameCase(value))}
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="block">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Gender
+                      </span>
+                      <RoundedSelect
+                        value={wizardGender}
+                        onChange={setWizardGender}
+                        hideLabel
+                        ariaLabel="Gender"
+                        placeholder="Select..."
+                        options={[
+                          { value: "", label: "Select..." },
+                          { value: "Male", label: "Male" },
+                          { value: "Female", label: "Female" },
+                        ]}
+                      />
+                    </div>
+                    <LabeledInput
+                      label="Date of birth"
+                      type="date"
+                      value={wizardDob}
+                      onChange={setWizardDob}
+                    />
+                    <LabeledInput label="Age" value={wizardAge} disabled />
+                    <LabeledInput
+                      label="Ethnicity / Tribe"
+                      value={wizardEthnicity}
+                      onChange={(value) => setWizardEthnicity(titleCase(value))}
+                      placeholder="e.g. Maranao"
+                    />
+                  </div>
+                  <LabeledInput
+                    label="Place of birth"
+                    value={wizardBirthPlace}
+                    onChange={(value) => setWizardBirthPlace(titleCase(value))}
+                    placeholder="Barangay, City/Municipality, Province"
+                  />
+                  <ReligionCombobox
+                    label="Religious affiliation"
+                    value={wizardReligion}
+                    onChange={setWizardReligion}
+                  />
+                </div>
+              )}
+
+              {step === 1 && (
+                <div className="space-y-6">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                    Phase 2 - Address and contact details
+                  </p>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-foreground">
+                      Current address
+                    </p>
+                    <AddressFields value={currentAddress} onChange={setCurrentAddress} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-foreground">
+                      Home address
+                    </p>
+                    <label className="mt-2 flex items-center gap-2 text-sm text-foreground">
                       <input
                         type="checkbox"
-                        checked={degreeTypes.includes(d)}
-                        onChange={() => toggleDegreeType(d)}
+                        checked={sameAddress}
+                        onChange={(e) => {
+                          setSameAddress(e.target.checked);
+                          if (e.target.checked) setHomeAddress(currentAddress);
+                        }}
                         className="size-4 accent-brand"
                       />
-                      {d}
+                      Same as current address
                     </label>
-                  ))}
-                </div>
-
-                {degreeTypes.length === 0 && (
-                  <p className="rounded-md bg-muted px-4 py-3 text-xs text-muted-foreground">
-                    Check at least one degree to continue.
-                  </p>
-                )}
-
-                {DEGREE_TYPES.filter((d) => degreeTypes.includes(d)).map((d) => (
-                  <div key={d} className="rounded-md border border-border p-4">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-brand">{d}</p>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      <LabeledInput
-                        label="School ID No."
-                        value={wizardDegreeDetails[d]?.schoolIdNo ?? ""}
-                        onChange={(value) => updateWizardDegree(d, "schoolIdNo", value)}
-                        placeholder="e.g. 2020-30124"
-                      />
-                      {d === "Baccalaureate Degree" ? (
-                        <CollegeCourseSelect
-                          className="sm:col-span-2"
-                          college={wizardDegreeDetails[d]?.college ?? ""}
-                          course={wizardDegreeDetails[d]?.degree ?? ""}
-                          onChange={({ college, course }) =>
-                            updateWizardDegreeCollegeCourse(d, college, course)
-                          }
-                          collegeLabel="Name of College"
-                          courseLabel="Degree / Course"
-                          collegePlaceholder="Select college..."
-                          coursePlaceholder="Select degree / course..."
-                        />
-                      ) : (
-                        <div className="grid grid-cols-1 gap-4 sm:col-span-2 md:grid-cols-2">
-                          <CollegeOnlySelect
-                            label="Name of College"
-                            value={wizardDegreeDetails[d]?.college ?? ""}
-                            onChange={(value) => updateWizardDegree(d, "college", value)}
-                            placeholder="Select college..."
-                          />
-                          <LabeledInput
-                            label="Degree / Program"
-                            value={wizardDegreeDetails[d]?.degree ?? ""}
-                            onChange={(value) => updateWizardDegree(d, "degree", titleCase(value))}
-                            placeholder={
-                              d === "Graduate Degree"
-                                ? "e.g. Master in English"
-                                : "e.g. Doctor of Philosophy"
-                            }
-                            inputClassName="rounded-xl"
-                          />
-                        </div>
-                      )}
-                      <LabeledInput
-                        label="Major"
-                        value={wizardDegreeDetails[d]?.major ?? ""}
-                        onChange={(value) => updateWizardDegree(d, "major", titleCase(value))}
+                    {!sameAddress && (
+                      <AddressFields value={homeAddress} onChange={setHomeAddress} />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-foreground">
+                      Contact details
+                    </p>
+                    <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                      <CountryPhoneInput
+                        label="Active mobile number"
+                        value={wizardMobile}
+                        onChange={setWizardMobile}
+                        dialCode={mobileDialCode}
+                        onDialCodeChange={setMobileDialCode}
+                        placeholder="9XX XXX XXXX"
                       />
                       <LabeledInput
-                        label="University / school attended"
-                        value={wizardDegreeDetails[d]?.school ?? ""}
-                        onChange={(value) => updateWizardDegree(d, "school", titleCase(value))}
+                        label="Active email address"
+                        type="email"
+                        value={wizardContactEmail}
+                        onChange={setWizardContactEmail}
                       />
                       <LabeledInput
-                        label="University / school address"
-                        value={wizardDegreeDetails[d]?.schoolAddress ?? ""}
-                        onChange={(value) => updateWizardDegree(d, "schoolAddress", titleCase(value))}
+                        label="Akan email address"
+                        type="email"
+                        value={wizardAkanEmail}
+                        onChange={setWizardAkanEmail}
+                        placeholder="you@msumain.edu.ph"
                       />
                       <LabeledInput
-                        label="Date graduated"
-                        type="date"
-                        value={wizardDegreeDetails[d]?.graduatedOn ?? ""}
-                        onChange={(value) => updateWizardDegree(d, "graduatedOn", value)}
+                        label="Facebook account"
+                        value={wizardFacebook}
+                        onChange={setWizardFacebook}
+                        placeholder="facebook.com/username"
                       />
                     </div>
                   </div>
-                ))}
-
-                <div className="rounded-md border-l-4 border-brand bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
-                  Course, College, and Batch Year below are auto-synced from the primary degree
-                  above - Baccalaureate first, then Graduate, then Post Graduate. Editing either
-                  side updates the other; Batch Year is the year of that Date Graduated (e.g. 2015).
                 </div>
+              )}
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <CollegeCourseSelect
-                    className="sm:col-span-2"
-                    college={wizardCollege}
-                    course={wizardCourse}
-                    onChange={handleWizardCollegeCourse}
-                    collegeLabel="Name of College"
-                    courseLabel="Degree / Course"
-                    collegePlaceholder="Select college..."
-                    coursePlaceholder="Select degree / course..."
-                  />
-                  <div>
-                    <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      Batch year
-                    </label>
-                    <RoundedSelect
-                      value={wizardBatch}
-                      onChange={setWizardBatch}
-                      hideLabel
-                      ariaLabel="Batch year"
-                      placeholder="Select batch year..."
-                      options={[
-                        { value: "", label: "Select batch year..." },
-                        ...wizardBatchOptions.map((b) => ({ value: b, label: b })),
-                      ]}
+              {step === 2 && (
+                <div className="space-y-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                    Phase 3 - Educational background
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Select every degree earned. Details are requested per degree. Baccalaureate
+                    Degree is the primary (default) degree; Graduate and Post Graduate are used only
+                    when Baccalaureate is not selected. School ID No. stays here in Phase 3 only -
+                    there is no separate ID Number field in Phase 1.
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {DEGREE_TYPES.map((d) => (
+                      <label
+                        key={d}
+                        className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-3 text-xs font-semibold transition-colors ${
+                          degreeTypes.includes(d)
+                            ? "border-brand bg-brand/5 text-brand"
+                            : "border-border text-foreground hover:border-brand"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={degreeTypes.includes(d)}
+                          onChange={() => toggleDegreeType(d)}
+                          className="size-4 accent-brand"
+                        />
+                        {d}
+                      </label>
+                    ))}
+                  </div>
+
+                  {degreeTypes.length === 0 && (
+                    <p className="rounded-md bg-muted px-4 py-3 text-xs text-muted-foreground">
+                      Check at least one degree to continue.
+                    </p>
+                  )}
+
+                  {DEGREE_TYPES.filter((d) => degreeTypes.includes(d)).map((d) => (
+                    <div key={d} className="rounded-md border border-border p-4">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                        {d}
+                      </p>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <LabeledInput
+                          label="School ID No."
+                          value={wizardDegreeDetails[d]?.schoolIdNo ?? ""}
+                          onChange={(value) => updateWizardDegree(d, "schoolIdNo", value)}
+                          placeholder="e.g. 2020-30124"
+                        />
+                        {d === "Baccalaureate Degree" ? (
+                          <CollegeCourseSelect
+                            className="sm:col-span-2"
+                            college={wizardDegreeDetails[d]?.college ?? ""}
+                            course={wizardDegreeDetails[d]?.degree ?? ""}
+                            onChange={({ college, course }) =>
+                              updateWizardDegreeCollegeCourse(d, college, course)
+                            }
+                            collegeLabel="Name of College"
+                            courseLabel="Degree / Course"
+                            collegePlaceholder="Select college..."
+                            coursePlaceholder="Select degree / course..."
+                          />
+                        ) : (
+                          <div className="grid grid-cols-1 gap-4 sm:col-span-2 md:grid-cols-2">
+                            <CollegeOnlySelect
+                              label="Name of College"
+                              value={wizardDegreeDetails[d]?.college ?? ""}
+                              onChange={(value) => updateWizardDegree(d, "college", value)}
+                              placeholder="Select college..."
+                            />
+                            <LabeledInput
+                              label="Degree / Program"
+                              value={wizardDegreeDetails[d]?.degree ?? ""}
+                              onChange={(value) =>
+                                updateWizardDegree(d, "degree", titleCase(value))
+                              }
+                              placeholder={
+                                d === "Graduate Degree"
+                                  ? "e.g. Master in English"
+                                  : "e.g. Doctor of Philosophy"
+                              }
+                              inputClassName="rounded-xl"
+                            />
+                          </div>
+                        )}
+                        <LabeledInput
+                          label="Major"
+                          value={wizardDegreeDetails[d]?.major ?? ""}
+                          onChange={(value) => updateWizardDegree(d, "major", titleCase(value))}
+                        />
+                        <LabeledInput
+                          label="University / school attended"
+                          value={wizardDegreeDetails[d]?.school ?? ""}
+                          onChange={(value) => updateWizardDegree(d, "school", titleCase(value))}
+                        />
+                        <LabeledInput
+                          label="University / school address"
+                          value={wizardDegreeDetails[d]?.schoolAddress ?? ""}
+                          onChange={(value) =>
+                            updateWizardDegree(d, "schoolAddress", titleCase(value))
+                          }
+                        />
+                        <LabeledInput
+                          label="Date graduated"
+                          type="date"
+                          value={wizardDegreeDetails[d]?.graduatedOn ?? ""}
+                          onChange={(value) => updateWizardDegree(d, "graduatedOn", value)}
+                        />
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="rounded-md border-l-4 border-brand bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
+                    Course, College, and Batch Year below are auto-synced from the primary degree
+                    above - Baccalaureate first, then Graduate, then Post Graduate. Editing either
+                    side updates the other; Batch Year is the year of that Date Graduated (e.g.
+                    2015).
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <CollegeCourseSelect
+                      className="sm:col-span-2"
+                      college={wizardCollege}
+                      course={wizardCourse}
+                      onChange={handleWizardCollegeCourse}
+                      collegeLabel="Name of College"
+                      courseLabel="Degree / Course"
+                      collegePlaceholder="Select college..."
+                      coursePlaceholder="Select degree / course..."
                     />
+                    <div>
+                      <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Batch year
+                      </label>
+                      <RoundedSelect
+                        value={wizardBatch}
+                        onChange={setWizardBatch}
+                        hideLabel
+                        ariaLabel="Batch year"
+                        placeholder="Select batch year..."
+                        options={[
+                          { value: "", label: "Select batch year..." },
+                          ...wizardBatchOptions.map((b) => ({ value: b, label: b })),
+                        ]}
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {step === 3 && (
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
-                  Phase 4 - Employment (optional)
-                </p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <Radio
-                    name="employment"
-                    label="Currently unemployed"
-                    checked={employed === "unemployed"}
-                    onChange={() => setEmployed("unemployed")}
-                  />
-                  <Radio
-                    name="employment"
-                    label="Currently employed"
-                    checked={employed === "employed"}
-                    onChange={() => setEmployed("employed")}
-                  />
-                </div>
-
-                {employed === "" && (
-                  <p className="mt-3 rounded-md bg-muted px-4 py-3 text-xs text-muted-foreground">
-                    Select an employment status to continue.
+              {step === 3 && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                    Phase 4 - Employment (optional)
                   </p>
-                )}
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <Radio
+                      name="employment"
+                      label="Currently unemployed"
+                      checked={employed === "unemployed"}
+                      onChange={() => setEmployed("unemployed")}
+                    />
+                    <Radio
+                      name="employment"
+                      label="Currently employed"
+                      checked={employed === "employed"}
+                      onChange={() => setEmployed("employed")}
+                    />
+                  </div>
 
-                {employed === "employed" && (
-                  <div className="mt-4 space-y-4">
-                    {wizardEmployments.map((employment, empIndex) => (
-                      <div key={employment.id ?? `emp-${empIndex}`} className="space-y-3 rounded-md border border-border p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
-                            Employment record {empIndex + 1}
-                          </p>
-                          <div className="flex items-center gap-3">
-                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                              <input
-                                type="checkbox"
-                                checked={employment.isCurrent}
-                                onChange={(event) =>
+                  {employed === "" && (
+                    <p className="mt-3 rounded-md bg-muted px-4 py-3 text-xs text-muted-foreground">
+                      Select an employment status to continue.
+                    </p>
+                  )}
+
+                  {employed === "employed" && (
+                    <div className="mt-4 space-y-4">
+                      {wizardEmployments.map((employment, empIndex) => (
+                        <div
+                          key={employment.id ?? `emp-${empIndex}`}
+                          className="space-y-3 rounded-md border border-border p-4"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                              Employment record {empIndex + 1}
+                            </p>
+                            <div className="flex items-center gap-3">
+                              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                <input
+                                  type="checkbox"
+                                  checked={employment.isCurrent}
+                                  onChange={(event) =>
+                                    setWizardEmployments((prev) =>
+                                      prev.map((entry, i) =>
+                                        recalcEmploymentDuration({
+                                          ...entry,
+                                          isCurrent: i === empIndex ? event.target.checked : false,
+                                        }),
+                                      ),
+                                    )
+                                  }
+                                />
+                                Current job
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() =>
                                   setWizardEmployments((prev) =>
-                                    prev.map((entry, i) => recalcEmploymentDuration({ ...entry, isCurrent: i === empIndex ? event.target.checked : false })),
+                                    prev.filter((_, i) => i !== empIndex),
                                   )
                                 }
+                                className="rounded-md border border-destructive px-2 py-1 text-[11px] font-semibold text-destructive hover:bg-destructive/10"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <LabeledInput
+                              label="Present / Past Position / Job"
+                              value={employment.position}
+                              onChange={(value) =>
+                                setWizardEmployments((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === empIndex
+                                      ? { ...entry, position: titleCase(value) }
+                                      : entry,
+                                  ),
+                                )
+                              }
+                            />
+                            <LabeledInput
+                              label="Present / Past Company / Agency Name"
+                              value={employment.company}
+                              onChange={(value) =>
+                                setWizardEmployments((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === empIndex
+                                      ? { ...entry, company: titleCase(value) }
+                                      : entry,
+                                  ),
+                                )
+                              }
+                            />
+                            <LabeledInput
+                              label="Company Address"
+                              value={employment.companyAddress}
+                              onChange={(value) =>
+                                setWizardEmployments((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === empIndex
+                                      ? { ...entry, companyAddress: titleCase(value) }
+                                      : entry,
+                                  ),
+                                )
+                              }
+                            />
+                            <label className="block">
+                              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                Date Employed
+                              </span>
+                              <input
+                                type="date"
+                                value={employment.dateEmployed}
+                                onChange={(event) =>
+                                  setWizardEmployments((prev) =>
+                                    prev.map((entry, i) =>
+                                      i === empIndex
+                                        ? recalcEmploymentDuration({
+                                            ...entry,
+                                            dateEmployed: event.target.value,
+                                          })
+                                        : entry,
+                                    ),
+                                  )
+                                }
+                                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
                               />
-                              Current job
                             </label>
+                            {employment.isCurrent ? (
+                              <div>
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                  Date Separated / End Date
+                                </p>
+                                <p className="mt-1 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                                  Present
+                                </p>
+                              </div>
+                            ) : (
+                              <label className="block">
+                                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                  Date Separated / End Date
+                                </span>
+                                <input
+                                  type="date"
+                                  value={employment.dateSeparated}
+                                  onChange={(event) =>
+                                    setWizardEmployments((prev) =>
+                                      prev.map((entry, i) =>
+                                        i === empIndex
+                                          ? recalcEmploymentDuration({
+                                              ...entry,
+                                              dateSeparated: event.target.value,
+                                            })
+                                          : entry,
+                                      ),
+                                    )
+                                  }
+                                  className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
+                                />
+                              </label>
+                            )}
+                            <label className="block">
+                              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                Length of Employment
+                              </span>
+                              <input
+                                type="text"
+                                readOnly
+                                value={employment.lengthOfEmployment}
+                                placeholder="Auto-computed"
+                                className="mt-1 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
+                              />
+                            </label>
+                            <LabeledInput
+                              label="Years Assumed in Current Office / Agency"
+                              value={employment.yearsInOffice}
+                              onChange={(value) =>
+                                setWizardEmployments((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === empIndex ? { ...entry, yearsInOffice: value } : entry,
+                                  ),
+                                )
+                              }
+                              placeholder="e.g. 2"
+                            />
+                          </div>
+                          <CheckRow
+                            label="Location of Employment"
+                            name={`location-${empIndex}`}
+                            options={["Local", "Abroad"]}
+                            value={employment.workLocation}
+                            onChange={(value) =>
+                              setWizardEmployments((prev) =>
+                                prev.map((entry, i) =>
+                                  i === empIndex ? { ...entry, workLocation: value } : entry,
+                                ),
+                              )
+                            }
+                          />
+                          <CheckRow
+                            label="Present Employment Sector"
+                            name={`sector-${empIndex}`}
+                            options={[
+                              "Government",
+                              "Non-Government / Private Institution",
+                              "Freelance / Entrepreneurial",
+                            ]}
+                            value={employment.sector}
+                            onChange={(value) =>
+                              setWizardEmployments((prev) =>
+                                prev.map((entry, i) =>
+                                  i === empIndex ? { ...entry, sector: value } : entry,
+                                ),
+                              )
+                            }
+                          />
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWizardEmployments((prev) => [
+                            ...prev,
+                            {
+                              position: "",
+                              company: "",
+                              companyAddress: "",
+                              lengthOfEmployment: "",
+                              dateEmployed: "",
+                              dateSeparated: "",
+                              yearsInOffice: "",
+                              workLocation: "",
+                              sector: "",
+                              isCurrent: prev.length === 0,
+                            },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
+                      >
+                        <Plus className="size-3.5" /> Add employment record
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {step === 4 && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                    Phase 5 - Organization / group affiliation (optional)
+                  </p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <Radio
+                      name="affiliation"
+                      label="Not involved in any organization"
+                      checked={affiliated === "no"}
+                      onChange={() => setAffiliated("no")}
+                    />
+                    <Radio
+                      name="affiliation"
+                      label="Involved in an organization / group"
+                      checked={affiliated === "yes"}
+                      onChange={() => setAffiliated("yes")}
+                    />
+                  </div>
+
+                  {affiliated === "" && (
+                    <p className="mt-3 rounded-md bg-muted px-4 py-3 text-xs text-muted-foreground">
+                      Select an option to continue.
+                    </p>
+                  )}
+
+                  {affiliated === "yes" && (
+                    <div className="mt-4 space-y-4">
+                      {wizardOrganizations.map((organization, orgIndex) => (
+                        <div
+                          key={organization.id ?? `org-${orgIndex}`}
+                          className="space-y-3 rounded-md border border-border p-4"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
+                              Organization {orgIndex + 1}
+                            </p>
                             <button
                               type="button"
-                              onClick={() => setWizardEmployments((prev) => prev.filter((_, i) => i !== empIndex))}
+                              onClick={() =>
+                                setWizardOrganizations((prev) =>
+                                  prev.filter((_, i) => i !== orgIndex),
+                                )
+                              }
                               className="rounded-md border border-destructive px-2 py-1 text-[11px] font-semibold text-destructive hover:bg-destructive/10"
                             >
                               Remove
                             </button>
                           </div>
-                        </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <LabeledInput
-                            label="Present / Past Position / Job"
-                            value={employment.position}
-                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, position: titleCase(value) } : entry))}
-                          />
-                          <LabeledInput
-                            label="Present / Past Company / Agency Name"
-                            value={employment.company}
-                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, company: titleCase(value) } : entry))}
-                          />
-                          <LabeledInput
-                            label="Company Address"
-                            value={employment.companyAddress}
-                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, companyAddress: titleCase(value) } : entry))}
-                          />
-                          <label className="block">
-                            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Employed</span>
-                            <input
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                            <LabeledInput
+                              label="Group / Organization Name"
+                              value={organization.name}
+                              onChange={(value) =>
+                                setWizardOrganizations((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === orgIndex
+                                      ? {
+                                          ...entry,
+                                          name: titleCase(value),
+                                          organizationType: isReligiousOrganizationName(value)
+                                            ? "Non-secular"
+                                            : entry.organizationType,
+                                        }
+                                      : entry,
+                                  ),
+                                )
+                              }
+                            />
+                            <OrganizationTypeSelect
+                              value={organization.organizationType}
+                              onChange={(value) =>
+                                setWizardOrganizations((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === orgIndex ? { ...entry, organizationType: value } : entry,
+                                  ),
+                                )
+                              }
+                            />
+                            <LabeledInput
+                              label="Group / Organization Address"
+                              value={organization.address}
+                              onChange={(value) =>
+                                setWizardOrganizations((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === orgIndex
+                                      ? { ...entry, address: titleCase(value) }
+                                      : entry,
+                                  ),
+                                )
+                              }
+                            />
+                            <LabeledInput
+                              label="Position"
+                              value={organization.position}
+                              onChange={(value) =>
+                                setWizardOrganizations((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === orgIndex
+                                      ? { ...entry, position: titleCase(value) }
+                                      : entry,
+                                  ),
+                                )
+                              }
+                            />
+                            <CountryPhoneInput
+                              label="Contact No."
+                              value={organization.contactNo}
+                              onChange={(value) =>
+                                setWizardOrganizations((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === orgIndex ? { ...entry, contactNo: value } : entry,
+                                  ),
+                                )
+                              }
+                              dialCode={orgDialCode}
+                              onDialCodeChange={setOrgDialCode}
+                            />
+                            <LabeledInput
+                              label="Email Address"
+                              type="email"
+                              value={organization.email}
+                              onChange={(value) =>
+                                setWizardOrganizations((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === orgIndex ? { ...entry, email: value } : entry,
+                                  ),
+                                )
+                              }
+                            />
+                            <LabeledInput
+                              label="Membership Since"
                               type="date"
-                              value={employment.dateEmployed}
-                              onChange={(event) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? recalcEmploymentDuration({ ...entry, dateEmployed: event.target.value }) : entry))}
-                              className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
+                              value={organization.memberSince}
+                              onChange={(value) =>
+                                setWizardOrganizations((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === orgIndex ? { ...entry, memberSince: value } : entry,
+                                  ),
+                                )
+                              }
                             />
-                          </label>
-                          {employment.isCurrent ? (
-                            <div>
-                              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Separated / End Date</p>
-                              <p className="mt-1 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">Present</p>
-                            </div>
-                          ) : (
-                            <label className="block">
-                              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Date Separated / End Date</span>
-                              <input
-                                type="date"
-                                value={employment.dateSeparated}
-                                onChange={(event) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? recalcEmploymentDuration({ ...entry, dateSeparated: event.target.value }) : entry))}
-                                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand"
-                              />
-                            </label>
-                          )}
-                          <label className="block">
-                            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Length of Employment</span>
-                            <input
-                              type="text"
-                              readOnly
-                              value={employment.lengthOfEmployment}
-                              placeholder="Auto-computed"
-                              className="mt-1 w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
-                            />
-                          </label>
-                          <LabeledInput
-                            label="Years Assumed in Current Office / Agency"
-                            value={employment.yearsInOffice}
-                            onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, yearsInOffice: value } : entry))}
-                            placeholder="e.g. 2"
-                          />
+                          </div>
                         </div>
-                        <CheckRow
-                          label="Location of Employment"
-                          name={`location-${empIndex}`}
-                          options={["Local", "Abroad"]}
-                          value={employment.workLocation}
-                          onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, workLocation: value } : entry))}
-                        />
-                        <CheckRow
-                          label="Present Employment Sector"
-                          name={`sector-${empIndex}`}
-                          options={[
-                            "Government",
-                            "Non-Government / Private Institution",
-                            "Freelance / Entrepreneurial",
-                          ]}
-                          value={employment.sector}
-                          onChange={(value) => setWizardEmployments((prev) => prev.map((entry, i) => i === empIndex ? { ...entry, sector: value } : entry))}
-                        />
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setWizardEmployments((prev) => [
-                          ...prev,
-                          { position: "", company: "", companyAddress: "", lengthOfEmployment: "", dateEmployed: "", dateSeparated: "", yearsInOffice: "", workLocation: "", sector: "", isCurrent: prev.length === 0 },
-                        ])
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
-                    >
-                      <Plus className="size-3.5" /> Add employment record
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {step === 4 && (
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
-                  Phase 5 - Organization / group affiliation (optional)
-                </p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <Radio
-                    name="affiliation"
-                    label="Not involved in any organization"
-                    checked={affiliated === "no"}
-                    onChange={() => setAffiliated("no")}
-                  />
-                  <Radio
-                    name="affiliation"
-                    label="Involved in an organization / group"
-                    checked={affiliated === "yes"}
-                    onChange={() => setAffiliated("yes")}
-                  />
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWizardOrganizations((prev) => [
+                            ...prev,
+                            {
+                              name: "",
+                              address: "",
+                              position: "",
+                              contactNo: "",
+                              email: "",
+                              memberSince: "",
+                              organizationType: "Secular",
+                            },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
+                      >
+                        <Plus className="size-3.5" /> Add another organization
+                      </button>
+                    </div>
+                  )}
                 </div>
+              )}
 
-                {affiliated === "" && (
-                  <p className="mt-3 rounded-md bg-muted px-4 py-3 text-xs text-muted-foreground">
-                    Select an option to continue.
-                  </p>
-                )}
-
-                {affiliated === "yes" && (
-                  <div className="mt-4 space-y-4">
-                    {wizardOrganizations.map((organization, orgIndex) => (
-                      <div key={organization.id ?? `org-${orgIndex}`} className="space-y-3 rounded-md border border-border p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-[11px] font-bold uppercase tracking-wide text-brand">
-                            Organization {orgIndex + 1}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => setWizardOrganizations((prev) => prev.filter((_, i) => i !== orgIndex))}
-                            className="rounded-md border border-destructive px-2 py-1 text-[11px] font-semibold text-destructive hover:bg-destructive/10"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                          <LabeledInput
-                            label="Group / Organization Name"
-                            value={organization.name}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, name: titleCase(value), organizationType: isReligiousOrganizationName(value) ? "Non-secular" : entry.organizationType } : entry))}
-                          />
-                          <OrganizationTypeSelect
-                            value={organization.organizationType}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, organizationType: value } : entry))}
-                          />
-                          <LabeledInput
-                            label="Group / Organization Address"
-                            value={organization.address}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, address: titleCase(value) } : entry))}
-                          />
-                          <LabeledInput
-                            label="Position"
-                            value={organization.position}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, position: titleCase(value) } : entry))}
-                          />
-                          <CountryPhoneInput
-                            label="Contact No."
-                            value={organization.contactNo}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, contactNo: value } : entry))}
-                            dialCode={orgDialCode}
-                            onDialCodeChange={setOrgDialCode}
-                          />
-                          <LabeledInput
-                            label="Email Address"
-                            type="email"
-                            value={organization.email}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, email: value } : entry))}
-                          />
-                          <LabeledInput
-                            label="Membership Since"
-                            type="date"
-                            value={organization.memberSince}
-                            onChange={(value) => setWizardOrganizations((prev) => prev.map((entry, i) => i === orgIndex ? { ...entry, memberSince: value } : entry))}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setWizardOrganizations((prev) => [
-                          ...prev,
-                          { name: "", address: "", position: "", contactNo: "", email: "", memberSince: "", organizationType: "Secular" },
-                        ])
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
-                    >
-                      <Plus className="size-3.5" /> Add another organization
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                type="button"
-                disabled={step === 0}
-                onClick={() => setStep((s) => Math.max(0, s - 1))}
-                className="rounded-md border border-border py-2.5 text-sm font-semibold text-foreground hover:border-brand disabled:opacity-40"
-              >
-                Back
-              </button>
-              {step < PHASE_STEPS.length - 1 ? (
+              <div className="grid grid-cols-2 gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => setStep((s) => s + 1)}
-                  className="rounded-md bg-brand py-2.5 text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
+                  disabled={step === 0}
+                  onClick={() => setStep((s) => Math.max(0, s - 1))}
+                  className="rounded-md border border-border py-2.5 text-sm font-semibold text-foreground hover:border-brand disabled:opacity-40"
                 >
-                  Next phase
+                  Back
                 </button>
-              ) : (
-                <PrimaryButton type="submit" disabled={saving}>
-                  {saving ? "Saving…" : "Save changes"}
-                </PrimaryButton>
-              )}
-            </div>
-          </form>
+                {step < PHASE_STEPS.length - 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => setStep((s) => s + 1)}
+                    className="rounded-md bg-brand py-2.5 text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
+                  >
+                    Next phase
+                  </button>
+                ) : (
+                  <PrimaryButton type="submit" disabled={saving}>
+                    {saving ? "Saving…" : "Save changes"}
+                  </PrimaryButton>
+                )}
+              </div>
+            </form>
           </AdminRenderBoundary>
         </Modal>
       )}
 
       {viewing && (
-        <AdminRenderBoundary resetKey={viewing.id} onReset={() => setViewing(null)} fallbackTitle="Could not render this alumni record.">
-        <Modal wide title="Alumni Profile Details" onClose={() => setViewing(null)}>
-          <div className="space-y-4">
-            <div className="md:col-span-2 flex items-center gap-3 rounded-lg border-t-4 border-brand bg-card p-4">
-              <ProfileAvatar
-                userId={viewing.userId}
-                name={viewing.name}
-                initials={initials(viewing.name)}
-                avatarUrl={viewing.avatarUrl}
-                sizeClassName="size-14"
-                textClassName="text-sm"
-              />
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">{viewing.name}</p>
-                <p className="text-xs text-muted-foreground">ID No. {idNumber(viewing)}</p>
-                <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                  <MapPin className="size-3 text-brand" /> {viewing.region}
-                </p>
+        <AlumniProfileDetailsErrorBoundary resetKey={viewing.id} onReset={() => setViewing(null)}>
+          <Modal wide title="Alumni Profile Details" onClose={() => setViewing(null)}>
+            <div className="space-y-4">
+              <div className="md:col-span-2 flex items-center gap-3 rounded-lg border-t-4 border-brand bg-card p-4">
+                <ProfileAvatar
+                  userId={safeNumber(viewing.userId, 0)}
+                  name={safeString(viewing.name)}
+                  initials={initials(safeString(viewing.name))}
+                  avatarUrl={viewing.avatarUrl ? safeString(viewing.avatarUrl) : null}
+                  sizeClassName="size-14"
+                  textClassName="text-sm"
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-foreground">
+                    {safeString(viewing.name).trim() || "-"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">ID No. {idNumber(viewing)}</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                    <MapPin className="size-3 text-brand" />{" "}
+                    {safeString(viewing.region).trim() || "-"}
+                  </p>
+                </div>
+                <span
+                  className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                    viewing.verified
+                      ? "bg-success text-success-foreground"
+                      : "bg-highlight text-highlight-foreground"
+                  }`}
+                >
+                  {viewing.verified
+                    ? "Verified"
+                    : viewing.verificationStatus === "rejected"
+                      ? "Rejected"
+                      : "For verification"}
+                </span>
               </div>
-              <span
-                className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                  viewing.verified
-                    ? "bg-success text-success-foreground"
-                    : "bg-highlight text-highlight-foreground"
-                }`}
+
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { label: "Batch", value: safeString(viewing.batch).trim() || "-" },
+                  {
+                    label: "Degrees",
+                    value: String(Array.isArray(viewing.education) ? viewing.education.length : 0),
+                  },
+                  { label: "Registered", value: safeFormatDate(viewing.createdAt) },
+                ].map((s) => (
+                  <div key={s.label} className="rounded-lg border border-border bg-card p-3">
+                    <p className="text-base font-bold text-foreground">{s.value}</p>
+                    <p className="text-[11px] text-muted-foreground">{s.label}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="columns-1 md:columns-2 gap-4">
+                <MiniCard icon={UserRound} title="Personal details">
+                  <Row label="Full name" value={viewing.name} />
+                  <Row label="Gender" value={viewing.gender} />
+                  <Row label="Date of birth" value={safeFormatDate(viewing.birthDate)} />
+                  <Row label="Age" value={safeString(viewing.age).trim() || "-"} />
+                  <Row label="Ethnicity / Tribe" value={viewing.ethnicity} />
+                  <Row label="Place of birth" value={viewing.birthPlace} />
+                  <Row label="Religious affiliation" value={viewing.religion} />
+                </MiniCard>
+
+                <MiniCard icon={MapPin} title="Addresses">
+                  <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-brand">
+                    Present address
+                  </p>
+                  <AddressBreakdown
+                    parts={viewing.currentAddressParts}
+                    fallback={viewing.currentAddress}
+                  />
+                  <p className="mt-3 border-t border-border pt-3 text-[11px] font-bold uppercase tracking-wide text-brand">
+                    Home address
+                  </p>
+                  <AddressBreakdown
+                    parts={viewing.homeAddressParts}
+                    fallback={viewing.homeAddress}
+                  />
+                </MiniCard>
+
+                <MiniCard icon={Phone} title="Contact details">
+                  <Row
+                    label="Mobile number"
+                    value={
+                      viewing.mobileNumber
+                        ? formatPhoneDisplay(safeString(viewing.mobileNumber))
+                        : ""
+                    }
+                  />
+                  <Row label="Email address" value={viewing.contactEmail || viewing.email} />
+                  <Row label="Akan email address" value={viewing.akanEmail} />
+                  <Row label="Facebook account" value={viewing.facebook} />
+                </MiniCard>
+
+                <MiniCard icon={GraduationCap} title="Education">
+                  {!Array.isArray(viewing.education) || viewing.education.length === 0 ? (
+                    <p className="rounded-md bg-muted px-3 py-2">
+                      No education records submitted yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {viewing.education.map((record, index) => (
+                        <div
+                          key={`${safeString(record?.degree)}-${index}`}
+                          className="rounded-md border-l-2 border-brand bg-muted/40 p-3"
+                        >
+                          <p className="font-semibold text-foreground">
+                            {safeString(record?.degree).trim() || "-"}
+                          </p>
+                          <p>
+                            {safeString(record?.college).trim() ||
+                              safeString(viewing.college).trim() ||
+                              "-"}
+                          </p>
+                          {safeString(record?.schoolIdNo).trim() && (
+                            <p>School ID No. {safeString(record.schoolIdNo)}</p>
+                          )}
+                          <p>
+                            Batch {safeString(viewing.batch).trim() || "-"} ·{" "}
+                            {safeString(record?.school).trim() || "-"}
+                          </p>
+                          <p className="text-[11px]">
+                            {safeString(record?.level).trim() || "-"}
+                            {safeString(record?.major).trim()
+                              ? ` · ${safeString(record.major)}`
+                              : ""}
+                            {safeString(record?.graduatedOn).trim()
+                              ? ` · Graduated ${safeFormatDate(record.graduatedOn)}`
+                              : ""}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </MiniCard>
+
+                <MiniCard icon={Briefcase} title="Employment">
+                  {!Array.isArray(viewing.employment) || viewing.employment.length === 0 ? (
+                    <p className="rounded-md bg-muted px-3 py-2">
+                      Employment status: {safeString(viewing.status).trim() || "-"}. No employment
+                      record submitted.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {viewing.employment.map((record, index) => (
+                        <div
+                          key={`${safeString(record?.position)}-${index}`}
+                          className={`rounded-md p-3 ${
+                            record?.isCurrent
+                              ? "border-l-4 border-success bg-success/10"
+                              : "border-l-2 border-border bg-muted/40"
+                          }`}
+                        >
+                          <p className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
+                            {safeString(record?.position).trim() || "Position not provided"}
+                            {record?.isCurrent && (
+                              <span className="rounded-full bg-success px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-success-foreground">
+                                Current job
+                              </span>
+                            )}
+                          </p>
+                          <p>{safeString(record?.company).trim() || "Company not provided"}</p>
+                          <p className="text-[11px]">
+                            {[record?.sector, record?.workLocation, record?.yearsInOffice]
+                              .map((part) => safeString(part).trim())
+                              .filter(Boolean)
+                              .join(" · ") || "Sector and location not provided"}
+                          </p>
+                          {safeString(record?.companyAddress).trim() && (
+                            <p className="text-[11px]">{safeString(record.companyAddress)}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </MiniCard>
+
+                <MiniCard icon={Users} title="Organization">
+                  {!Array.isArray(viewing.organizations) || viewing.organizations.length === 0 ? (
+                    <p className="rounded-md bg-muted px-3 py-2">
+                      No organization or group affiliation on record.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {viewing.organizations.map((record, index) => (
+                        <div
+                          key={`${safeString(record?.name)}-${index}`}
+                          className="rounded-md border-l-4 border-success bg-success/10 p-3"
+                        >
+                          <p className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
+                            {safeString(record?.name).trim() || "-"}
+                            <span className="rounded-full bg-success px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-success-foreground">
+                              Affiliated
+                            </span>
+                          </p>
+                          <p>
+                            {safeString(record?.position).trim() || "Member"}
+                            {safeString(record?.memberSince).trim()
+                              ? ` · since ${safeFormatDate(record.memberSince)}`
+                              : ""}
+                          </p>
+                          <p className="text-[11px]">
+                            {[record?.address, record?.email]
+                              .map((part) => safeString(part).trim())
+                              .filter(Boolean)
+                              .join(" · ") || "No contact details provided"}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </MiniCard>
+              </div>
+              <div
+                className={
+                  "flex flex-row items-center justify-between sm:justify-end gap-3 w-full" +
+                  (canManage ? "" : "")
+                }
               >
-                {viewing.verified
-                  ? "Verified"
-                  : viewing.verificationStatus === "rejected"
-                    ? "Rejected"
-                    : "For verification"}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { label: "Batch", value: viewing.batch },
-                { label: "Degrees", value: String(viewing.education.length) },
-                { label: "Registered", value: viewing.createdAt || "-" },
-              ].map((s) => (
-                <div key={s.label} className="rounded-lg border border-border bg-card p-3">
-                  <p className="text-base font-bold text-foreground">{s.value}</p>
-                  <p className="text-[11px] text-muted-foreground">{s.label}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="columns-1 md:columns-2 gap-4">
-            <MiniCard icon={UserRound} title="Personal details">
-              <Row label="Full name" value={viewing.name} />
-              <Row label="Gender" value={viewing.gender || "-"} />
-              <Row label="Date of birth" value={viewing.birthDate || "-"} />
-              <Row label="Age" value={viewing.age || "-"} />
-              <Row label="Ethnicity / Tribe" value={viewing.ethnicity || "-"} />
-              <Row label="Place of birth" value={viewing.birthPlace || "-"} />
-              <Row label="Religious affiliation" value={viewing.religion || "-"} />
-            </MiniCard>
-
-            <MiniCard icon={MapPin} title="Addresses">
-              <p className="pt-1 text-[11px] font-bold uppercase tracking-wide text-brand">
-                Present address
-              </p>
-              <AddressBreakdown parts={viewing.currentAddressParts} />
-              <p className="mt-3 border-t border-border pt-3 text-[11px] font-bold uppercase tracking-wide text-brand">
-                Home address
-              </p>
-              <AddressBreakdown parts={viewing.homeAddressParts} />
-            </MiniCard>
-
-            <MiniCard icon={Phone} title="Contact details">
-              <Row label="Mobile number" value={viewing.mobileNumber ? formatPhoneDisplay(viewing.mobileNumber) : "-"} />
-              <Row label="Email address" value={viewing.contactEmail || viewing.email} />
-              <Row label="Akan email address" value={viewing.akanEmail || "-"} />
-              <Row label="Facebook account" value={viewing.facebook || "-"} />
-            </MiniCard>
-
-            <MiniCard icon={GraduationCap} title="Educational details">
-              {viewing.education.length === 0 ? (
-                <p className="rounded-md bg-muted px-3 py-2">No education records submitted yet.</p>
-              ) : (
-                <div className="space-y-3">
-                  {viewing.education.map((record, index) => (
-                    <div
-                      key={`${record.degree}-${index}`}
-                      className="rounded-md border-l-2 border-brand bg-muted/40 p-3"
+                <button
+                  type="button"
+                  onClick={() => setViewing(null)}
+                  className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[120px] px-4 sm:px-6 py-2.5 whitespace-nowrap rounded-md border border-border text-sm font-semibold text-foreground hover:border-brand"
+                >
+                  Close
+                </button>
+                {canManage && (
+                  <>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={viewing.verified === true}
+                      onClick={() => setVerificationTarget(sanitizeAlumniRecord(viewing))}
+                      disabled={busyId === safeNumber(viewing.id, 0)}
+                      className="inline-flex items-center justify-center flex-1 gap-1.5 rounded-md border border-brand px-4 py-2.5 text-sm font-semibold text-brand hover:bg-brand hover:text-brand-foreground disabled:opacity-50 sm:flex-initial"
                     >
-                      <p className="font-semibold text-foreground">{record.degree}</p>
-                      <p>{record.college || viewing.college}</p>
-                      {record.schoolIdNo && <p>School ID No. {record.schoolIdNo}</p>}
-                      <p>
-                        Batch {viewing.batch} · {record.school}
-                      </p>
-                      <p className="text-[11px]">
-                        {record.level}
-                        {record.major ? ` · ${record.major}` : ""}
-                        {record.graduatedOn ? ` · Graduated ${record.graduatedOn}` : ""}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </MiniCard>
-
-            <MiniCard icon={Briefcase} title="Employment history">
-              {viewing.employment.length === 0 ? (
-                <p className="rounded-md bg-muted px-3 py-2">
-                  Employment status: {viewing.status}. No employment record submitted.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {viewing.employment.map((record, index) => (
-                    <div
-                      key={`${record.position}-${index}`}
-                      className={`rounded-md p-3 ${
-                        record.isCurrent
-                          ? "border-l-4 border-success bg-success/10"
-                          : "border-l-2 border-border bg-muted/40"
-                      }`}
+                      <BadgeCheck className="size-3.5" />
+                      {viewing.verified ? "Unverify" : "Verify"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const safeRecord = sanitizeAlumniRecord(viewing);
+                        setStep(0);
+                        initWizard(safeRecord);
+                        setEditing(safeRecord);
+                        setViewing(null);
+                      }}
+                      className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[140px] px-4 sm:px-6 py-2.5 whitespace-nowrap gap-1.5 rounded-md bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
                     >
-                      <p className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
-                        {record.position || "Position not provided"}
-                        {record.isCurrent && (
-                          <span className="rounded-full bg-success px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-success-foreground">
-                            Current job
-                          </span>
-                        )}
-                      </p>
-                      <p>{record.company || "Company not provided"}</p>
-                      <p className="text-[11px]">
-                        {[record.sector, record.workLocation, record.yearsInOffice]
-                          .filter(Boolean)
-                          .join(" · ") || "Sector and location not provided"}
-                      </p>
-                      {record.companyAddress && (
-                        <p className="text-[11px]">{record.companyAddress}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </MiniCard>
-
-            <MiniCard icon={Users} title="Organization / group affiliation">
-              {viewing.organizations.length === 0 ? (
-                <p className="rounded-md bg-muted px-3 py-2">
-                  No organization or group affiliation on record.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {viewing.organizations.map((record, index) => (
-                    <div
-                      key={`${record.name}-${index}`}
-                      className="rounded-md border-l-4 border-success bg-success/10 p-3"
-                    >
-                      <p className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
-                        {record.name}
-                        <span className="rounded-full bg-success px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-success-foreground">
-                          Affiliated
-                        </span>
-                      </p>
-                      <p>
-                        {record.position || "Member"}
-                        {record.memberSince ? ` · since ${record.memberSince}` : ""}
-                      </p>
-                      <p className="text-[11px]">
-                        {[record.address, record.email].filter(Boolean).join(" · ") ||
-                          "No contact details provided"}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </MiniCard>
-
+                      <Pencil className="size-3.5" /> Edit Profile
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-            <div className={"flex flex-row items-center justify-between sm:justify-end gap-3 w-full" + (canManage ? "" : "")}>
-              <button
-                type="button"
-                onClick={() => setViewing(null)}
-                className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[120px] px-4 sm:px-6 py-2.5 whitespace-nowrap rounded-md border border-border text-sm font-semibold text-foreground hover:border-brand"
-              >
-                Close
-              </button>
-              {canManage && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setVerificationTarget(sanitizeAlumniRecord(viewing))}
-                    disabled={busyId === viewing.id}
-                    className="inline-flex items-center justify-center flex-1 gap-1.5 rounded-md border border-brand px-4 py-2.5 text-sm font-semibold text-brand hover:bg-brand hover:text-brand-foreground disabled:opacity-50 sm:flex-initial"
-                  >
-                    <BadgeCheck className="size-3.5" />
-                    {viewing.verified ? "Unverify" : "Verify"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep(0);
-                      initWizard(viewing);
-                      setEditing(sanitizeAlumniRecord(viewing));
-                      setViewing(null);
-                    }}
-                    className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[140px] px-4 sm:px-6 py-2.5 whitespace-nowrap gap-1.5 rounded-md bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
-                  >
-                    <Pencil className="size-3.5" /> Edit profile
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </Modal>
-        </AdminRenderBoundary>
+          </Modal>
+        </AlumniProfileDetailsErrorBoundary>
       )}
       {verificationTarget && (
         <VerificationConfirmationModal
@@ -2666,7 +3182,8 @@ function VerificationConfirmationModal({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const verified = record.verified;
+  const verified = record?.verified === true;
+  const displayName = safeString(record?.name).trim() || "-";
   return (
     <div
       className="fixed inset-0 z-[200] flex items-center justify-center bg-foreground/50 p-4"
@@ -2684,8 +3201,8 @@ function VerificationConfirmationModal({
         </h3>
         <p className="mt-3 text-sm font-medium text-foreground">
           {verified
-            ? `Are you sure you want to unverify ${record.name}?`
-            : `Are you sure you want to verify ${record.name}?`}
+            ? `Are you sure you want to unverify ${displayName}?`
+            : `Are you sure you want to verify ${displayName}?`}
         </p>
         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
           {verified
@@ -2738,32 +3255,43 @@ function MiniCard({
   );
 }
 
-/** Complete address breakdown in fixed order: Country → Province → City → Barangay → Street/Block/House. */
-function AddressBreakdown({ parts }: { parts: AddressInput | undefined }) {
-  const rows: Array<[string, string | undefined]> = [
-    ["Country", parts?.country],
-    ["Province / State", parts?.province],
-    ["City / Municipality", parts?.city],
-    ["Subdivision / Barangay", parts?.subdivision],
-    ["Street", parts?.street],
-    ["Block", parts?.block],
-    ["House No.", parts?.houseNo],
-    ["Zip Code", parts?.zipCode],
+/** Complete address breakdown in fixed order: Country → Province → City → Barangay → Street → Block → House. */
+function AddressBreakdown({
+  parts,
+  fallback = "",
+}: {
+  parts: AddressInput | undefined;
+  fallback?: string;
+}) {
+  const address = safeObject(parts);
+  const rows: Array<[string, unknown]> = [
+    ["Country", safeField(address, "country")],
+    ["Province / State", safeField(address, "province")],
+    ["City / Municipality", safeField(address, "city")],
+    ["Subdivision / Barangay", safeField(address, "subdivision")],
+    ["Street", safeField(address, "street")],
+    ["Block", safeField(address, "block")],
+    ["House No.", safeField(address, "houseNo")],
+    ["Zip Code", safeField(address, "zipCode")],
   ];
+  const hasParts = rows.some(([, value]) => safeString(value).trim());
+  const fallbackText = safeString(fallback).trim();
+  if (!hasParts && fallbackText) return <Row label="Address" value={fallbackText} />;
   return (
     <>
       {rows.map(([label, value]) => (
-        <Row key={label} label={label} value={String(value ?? "").trim() || "-"} />
+        <Row key={label} label={label} value={safeString(value).trim() || "-"} />
       ))}
     </>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: { label: string; value: unknown }) {
+  const rendered = safeString(value).trim() || "-";
   return (
     <p className="flex flex-wrap justify-between gap-2">
-      <span>{label}</span>
-      <span className="font-semibold text-foreground">{value}</span>
+      <span>{safeString(label)}</span>
+      <span className="font-semibold text-foreground">{rendered}</span>
     </p>
   );
 }

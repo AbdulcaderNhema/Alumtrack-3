@@ -52,7 +52,12 @@ function GlassTooltip({ tooltip }: { tooltip: TooltipState }) {
 }
 
 function buildSlices(data: FlexibleChartDatum[], donut: boolean): { slices: PieSlice[]; total: number } {
-  const items = data.filter((d) => d.value > 0).slice(0, 12);
+  // Keep every non-negative category (including zero-count periods) for the legend;
+  // zero-value entries simply do not draw a slice or advance the pie angle.
+  // No fixed slice cap: 16-year reports must retain every year + percentage.
+  const items = (Array.isArray(data) ? data : [])
+    .filter((d): d is FlexibleChartDatum => Boolean(d) && Number.isFinite(Number(d.value)) && Number(d.value) >= 0)
+    .map((d) => ({ name: String(d.name ?? ""), value: Number(d.value) }));
   const total = items.reduce((sum, item) => sum + item.value, 0);
   let angle = -Math.PI / 2;
   const cx = PIE_SIZE / 2;
@@ -141,6 +146,7 @@ function PieFlexibleChart({ type, title, data }: { type: FlexibleChartType; titl
             const ly = PIE_SIZE / 2 + labelRadius * Math.sin(mid);
             return (
               <g key={`${slice.name}-${index}`}>
+                {slice.value > 0 && (
                 <path
                   className={`chart-point ${active === index ? "chart-point-active" : ""}`}
                   data-chart-point="true"
@@ -156,8 +162,9 @@ function PieFlexibleChart({ type, title, data }: { type: FlexibleChartType; titl
                   onMouseLeave={() => clear(index)}
                   onClick={(event) => activate(event, slice, index)}
                 />
-                {slice.share >= 0.06 && (
-                  <text x={lx} y={ly} fontSize={10} fontWeight="bold" fill="#FFFFFF" textAnchor="middle" dominantBaseline="central">
+                )}
+                {slice.value > 0 && slice.share > 0 && (
+                  <text x={lx} y={ly} fontSize="10" fontWeight="bold" fill="#FFFFFF" textAnchor="middle" dominantBaseline="central">
                     {Math.round(slice.share * 100)}%
                   </text>
                 )}

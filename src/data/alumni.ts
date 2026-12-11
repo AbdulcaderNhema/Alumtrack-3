@@ -160,6 +160,12 @@ export const ALUMNI: Alumnus[] = [
 ];
 
 export function initials(name: string) {
-  const parts = name.split(" ").filter((p) => p.length > 1 && !p.includes("."));
+  let safeName = "";
+  try {
+    safeName = name == null ? "" : typeof name === "string" ? name : String(name);
+  } catch {
+    safeName = "";
+  }
+  const parts = safeName.split(" ").filter((p) => p.length > 1 && !p.includes("."));
   return ((parts[0]?.[0] ?? "") + (parts[parts.length - 1]?.[0] ?? "")).toUpperCase();
 }

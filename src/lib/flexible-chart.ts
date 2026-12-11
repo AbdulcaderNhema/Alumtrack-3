@@ -157,21 +157,24 @@ function renderScatterFull(data: FlexibleChartDatum[], width: number, height: nu
 
 
 function renderPie(data: FlexibleChartDatum[], width: number, height: number, donut: boolean): string {
-  const items = data.filter((d) => d.value > 0).slice(0, 12);
+  const items = data.filter((d) => d.value > 0);
   const total = items.reduce((s, d) => s + d.value, 0);
-  // Side-by-side: LARGER pie/donut on LEFT, comfortable legend panel on RIGHT.
+  // Side-by-side: LARGER pie/donut on LEFT, bounded legend panel on RIGHT.
   const pad = 8;
   const pieDiameter = Math.min(width * 0.46, height - pad * 2, 240); // ~190-220px+ diameter
   const pieDiameterClamped = Math.max(190, pieDiameter);
-  const r = pieDiameterClamped / 2;
-  const inner = donut ? r * 0.55 : 0;
-  const cx = pad + r;
+  const outerRadius = pieDiameterClamped / 2;
+  const r = outerRadius;
+  const innerRadius = donut ? outerRadius * 0.36 : 0;
+  const cx = pad + outerRadius;
   const cy = height / 2;
   const legendX = pad + pieDiameterClamped + 16; // pl-4 separation from pie edge
   const legendW = Math.max(80, width - legendX - pad);
-  const legendCols = 1; // vertical stacked legend, never colliding inline labels
-  const legendRows = Math.max(1, items.length);
-  const rowH = Math.max(16, (height - pad * 2) / legendRows); // comfortable gap
+  const legendCols = items.length > 5 ? 2 : 1; // compact two-column layout for many items
+  const legendRows = Math.max(1, Math.ceil(items.length / legendCols));
+  const legendGapX = 12; // gap-x-3
+  const legendGapY = 4; // gap-y-1
+  const rowH = Math.max(11, (height - pad * 2 - legendGapY * (legendRows - 1)) / legendRows); // bounded compact rows
   let angle = -Math.PI / 2;
   const slices = items
     .map((d, i) => {
@@ -185,34 +188,34 @@ function renderPie(data: FlexibleChartDatum[], width: number, height: number, do
       const large = slice > Math.PI ? 1 : 0;
       let path: string;
       if (donut) {
-        const ix1 = cx + inner * Math.cos(a0);
-        const iy1 = cy + inner * Math.sin(a0);
-        const ix2 = cx + inner * Math.cos(angle);
-        const iy2 = cy + inner * Math.sin(angle);
-        path = `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${inner} ${inner} 0 ${large} 0 ${ix1} ${iy1} Z`;
+        const ix1 = cx + innerRadius * Math.cos(a0);
+        const iy1 = cy + innerRadius * Math.sin(a0);
+        const ix2 = cx + innerRadius * Math.cos(angle);
+        const iy2 = cy + innerRadius * Math.sin(angle);
+        path = `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${innerRadius} ${innerRadius} 0 ${large} 0 ${ix1} ${iy1} Z`;
       } else {
         path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
       }
-      // white percentage inside slices only when >= 6%
+      // Bold white percentage at exact ring midpoint; never clip against center hole.
       const share = total > 0 ? d.value / total : 0;
       const mid = a0 + slice / 2;
-      const lr = r * 0.58;
-      const lx = cx + lr * Math.cos(mid);
-      const ly = cy + lr * Math.sin(mid);
+      const labelRadius = donut ? (innerRadius + outerRadius) / 2 : outerRadius * 0.58;
+      const lx = cx + labelRadius * Math.cos(mid);
+      const ly = cy + labelRadius * Math.sin(mid);
       const inside =
-        share >= 0.06
-          ? `<text x="${lx}" y="${ly}" font-size="13" font-weight="bold" fill="#FAF6EE" stroke="#2B1E1A" stroke-width="0.4" text-anchor="middle" dominant-baseline="central">${Math.round(share * 100)}%</text>`
+        share > 0
+          ? `<text x="${lx}" y="${ly}" font-size="10" font-weight="bold" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">${Math.round(share * 100)}%</text>`
           : "";
       return `<path class="chart-point" data-chart-point="true" data-label="${escapeXml(d.name)}" data-value="${d.value}" data-percentage="${(share * 100).toFixed(1)}" d="${path}" fill="${color(i)}" stroke="#FAF6EE" stroke-width="2"/>${inside}`;
     })
     .join("");
-  const cellW = legendW / legendCols;
+  const cellW = (legendW - legendGapX * (legendCols - 1)) / legendCols;
   const legend = items
     .map((d, i) => {
       const col = i % legendCols;
       const row = Math.floor(i / legendCols);
-      const lx = legendX + col * cellW;
-      const ly = pad + row * rowH + rowH / 2;
+      const lx = legendX + col * (cellW + legendGapX);
+      const ly = pad + row * (rowH + legendGapY) + rowH / 2;
       return `<rect x="${lx}" y="${ly - 5}" width="10" height="10" fill="${color(i)}"/><text x="${lx + 14}" y="${ly}" font-size="11" fill="${CHARCOAL}">${escapeXml(d.name)} ${d.value} (${pct(d.value, total)})</text>`;
     })
     .join("");

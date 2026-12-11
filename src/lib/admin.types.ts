@@ -124,6 +124,8 @@ export type AdminOrganizationRecord = {
 export type AdminAlumnus = {
   id: number;
   userId: number;
+  /** Optional source ID number; generated alumni IDs remain available when absent. */
+  idNo?: string;
   avatarUrl: string | null;
   name: string;
   firstName: string;
