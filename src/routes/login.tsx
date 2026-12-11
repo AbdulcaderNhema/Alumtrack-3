@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Home, Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { DataPrivacyNoticeModal } from "@/components/data-privacy-notice-modal";
 import { login } from "@/lib/auth.functions";
 import { setSession } from "@/lib/session";
 
@@ -32,6 +33,7 @@ function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [pendingVerificationNotice, setPendingVerificationNotice] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -188,7 +190,13 @@ function LoginPage() {
               <span className="font-semibold text-foreground">Data Privacy Notice:</span> Signing in
               means you consent to OARCC processing your alumni information under Republic Act
               No. 10173.{" "}
-              <Link to="/register" className="font-semibold text-brand hover:underline">Learn more</Link>
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(true)}
+                className="cursor-pointer font-semibold underline hover:text-[#7A1C1C]"
+              >
+                Learn more
+              </button>
             </span>
           </p>
 
@@ -227,6 +235,7 @@ function LoginPage() {
           </Link>
         </div>
       </section>
+      {privacyOpen && <DataPrivacyNoticeModal onClose={() => setPrivacyOpen(false)} />}
     </div>
   );
 }

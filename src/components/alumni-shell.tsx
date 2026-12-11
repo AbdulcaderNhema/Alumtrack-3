@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { AlumniChatWidget } from "@/components/alumni-chat-widget";
 import { AvatarImage } from "@/components/profile-avatar";
+import { YearlyProfileReminder } from "@/components/yearly-profile-reminder";
 import { getCurrentUser } from "@/lib/auth.functions";
 import { useSession } from "@/hooks/use-session";
 import { clearSession } from "@/lib/session";
@@ -76,7 +77,10 @@ export function AlumniShell({
               {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
             </div>
           </div>
-          <div className="mt-6 w-full min-w-0 max-w-full px-3 sm:px-0">{children}</div>
+          <div className="mt-6 w-full min-w-0 max-w-full px-3 sm:px-0">
+            {sessionRole === "alumni" && <YearlyProfileReminder />}
+            {children}
+          </div>
         </section>
       </div>
       {sessionRole === "alumni" && <AlumniChatWidget />}

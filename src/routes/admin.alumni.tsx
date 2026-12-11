@@ -63,6 +63,7 @@ import type {
 import { calculateAge, toIsoDate } from "@/lib/profile-format";
 import { formatPhoneDisplay, nameCase, titleCase, uppercaseClean } from "@/lib/input-format";
 import { formatDuration, yearsAssumed } from "@/lib/employment-duration";
+import { sendYearlyProfileUpdateRemindersData } from "@/lib/yearly-profile-reminder.functions";
 import {
   primaryEducationRecord,
   priorityBatchYear,
@@ -975,6 +976,20 @@ function AdminAlumni() {
 
   const [saving, setSaving] = useState(false);
 
+  const sendYearlyUpdateReminders = async () => {
+    setActionMessage(null);
+    try {
+      const result = await sendYearlyProfileUpdateRemindersData();
+      setActionMessage({ tone: result.ok ? "success" : "error", text: result.message });
+    } catch (error) {
+      console.error(error);
+      setActionMessage({
+        tone: "error",
+        text: "Could not send yearly update reminders right now. Please try again.",
+      });
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -1386,6 +1401,13 @@ function AdminAlumni() {
           )}
           {canManage && (
             <>
+              <button
+                type="button"
+                onClick={() => void sendYearlyUpdateReminders()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"
+              >
+                <BadgeCheck className="size-3.5" /> Send Yearly Update Reminder
+              </button>
               <button
                 onClick={openImport}
                 className="inline-flex items-center gap-1.5 rounded-md border border-brand px-3 py-2 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-foreground"

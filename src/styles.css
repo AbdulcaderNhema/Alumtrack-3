@@ -441,38 +441,23 @@ a.bg-destructive {
     vertical-align: middle !important;
   }
   .official-report-cell-logo {
-    width: 76px;
+    width: 100px;
     text-align: center !important;
   }
   .official-report-cell-center {
     text-align: center;
   }
   .official-report-logo {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 64px;
-    height: 64px;
-    aspect-ratio: 1;
-    overflow: hidden;
-    border-radius: 50%;
-    padding: 4px;
+    display: block;
+    width: 84px;
+    height: 84px;
+    margin: 0 auto;
+    object-fit: contain;
+    background: transparent !important;
+    border-radius: 0;
+    padding: 0;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
-  }
-  .official-report-logo img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    max-width: 90%;
-    max-height: 90%;
-    object-fit: contain;
-  }
-  .orange-circle {
-    background: #f59e0b !important;
-  }
-  .violet-circle {
-    background: #7c3aed !important;
   }
   .official-report-school {
     margin: 0 0 2px;

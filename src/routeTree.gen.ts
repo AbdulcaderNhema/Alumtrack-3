@@ -36,6 +36,7 @@ import { Route as AdminRecycleBinRouteImport } from './routes/admin.recycle-bin'
 import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminSystemUsageRouteImport } from './routes/admin.system-usage'
 import { Route as AdminUsageRouteImport } from './routes/admin.usage'
+import { Route as AlumniProfileRouteImport } from './routes/alumni.profile'
 import { Route as ApiHomepageBannerRouteImport } from './routes/api.homepage-banner'
 import { Route as ApiAlumniAvatarRouteImport } from './routes/api.alumni.avatar'
 import { Route as ApiMessagesUploadRouteImport } from './routes/api.messages.upload'
@@ -176,6 +177,11 @@ const AdminUsageRoute = AdminUsageRouteImport.update({
   path: '/admin/usage',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AlumniProfileRoute = AlumniProfileRouteImport.update({
+  id: '/alumni/profile',
+  path: '/alumni/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHomepageBannerRoute = ApiHomepageBannerRouteImport.update({
   id: '/api/homepage-banner',
   path: '/api/homepage-banner',
@@ -224,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/system-usage': typeof AdminSystemUsageRoute
   '/admin/usage': typeof AdminUsageRoute
+  '/alumni/profile': typeof AlumniProfileRoute
   '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin/': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
@@ -257,6 +264,7 @@ export interface FileRoutesByTo {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/system-usage': typeof AdminSystemUsageRoute
   '/admin/usage': typeof AdminUsageRoute
+  '/alumni/profile': typeof AlumniProfileRoute
   '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
@@ -291,6 +299,7 @@ export interface FileRoutesById {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/system-usage': typeof AdminSystemUsageRoute
   '/admin/usage': typeof AdminUsageRoute
+  '/alumni/profile': typeof AlumniProfileRoute
   '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin/': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
@@ -326,6 +335,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/system-usage'
     | '/admin/usage'
+    | '/alumni/profile'
     | '/api/homepage-banner'
     | '/admin/'
     | '/api/alumni/avatar'
@@ -359,6 +369,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/system-usage'
     | '/admin/usage'
+    | '/alumni/profile'
     | '/api/homepage-banner'
     | '/admin'
     | '/api/alumni/avatar'
@@ -392,6 +403,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/system-usage'
     | '/admin/usage'
+    | '/alumni/profile'
     | '/api/homepage-banner'
     | '/admin/'
     | '/api/alumni/avatar'
@@ -426,6 +438,7 @@ export interface RootRouteChildren {
   AdminReportsRoute: typeof AdminReportsRoute
   AdminSystemUsageRoute: typeof AdminSystemUsageRoute
   AdminUsageRoute: typeof AdminUsageRoute
+  AlumniProfileRoute: typeof AlumniProfileRoute
   ApiHomepageBannerRoute: typeof ApiHomepageBannerRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ApiAlumniAvatarRoute: typeof ApiAlumniAvatarRoute
@@ -624,6 +637,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/alumni/profile': {
+      id: '/alumni/profile'
+      path: '/alumni/profile'
+      fullPath: '/alumni/profile'
+      preLoaderRoute: typeof AlumniProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/homepage-banner': {
       id: '/api/homepage-banner'
       path: '/api/homepage-banner'
@@ -682,6 +702,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminReportsRoute: AdminReportsRoute,
   AdminSystemUsageRoute: AdminSystemUsageRoute,
   AdminUsageRoute: AdminUsageRoute,
+  AlumniProfileRoute: AlumniProfileRoute,
   ApiHomepageBannerRoute: ApiHomepageBannerRoute,
   AdminIndexRoute: AdminIndexRoute,
   ApiAlumniAvatarRoute: ApiAlumniAvatarRoute,

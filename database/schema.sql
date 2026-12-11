@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS alumni_profiles (
   verified_by BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  last_profile_updated_at TIMESTAMP NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_profiles_user (user_id),
   KEY idx_profiles_verification (verification_status),
@@ -86,6 +87,18 @@ CREATE TABLE IF NOT EXISTS alumni_profiles (
   CONSTRAINT fk_profiles_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT fk_profiles_verifier FOREIGN KEY (verified_by) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS alumni_notification_log (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  notification_type VARCHAR(100) NOT NULL,
+  trigger_source VARCHAR(50) NOT NULL DEFAULT 'automatic',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_alumni_notification_user_type (user_id, notification_type, created_at),
+  KEY idx_alumni_notification_created (created_at),
+  CONSTRAINT fk_alumni_notification_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS alumni_addresses (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

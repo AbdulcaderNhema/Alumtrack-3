@@ -38,6 +38,7 @@ import type {
 } from "./profile.types";
 import { priorityBatchYear } from "./registration.types";
 import { avatarUrlForUser, ensureAvatarSchema } from "./avatar.server";
+import { ensureYearlyProfileReminderSchema } from "./yearly-profile-reminder.server";
 
 type ProfileRow = RowDataPacket & {
   id: number;
@@ -566,6 +567,7 @@ async function resolveEditor(): Promise<
   }
 
   try {
+    await ensureYearlyProfileReminderSchema();
     const [rows] = await getPool().execute<EditorRow[]>(
       `SELECT id AS profile_id, first_name, middle_name, last_name, verification_status
          FROM alumni_profiles
@@ -760,7 +762,8 @@ export async function updateMyProfile(input: ProfileEditInput): Promise<SaveResu
               current_city = ?,
               current_country = ?,
               latitude = ?,
-              longitude = ?
+              longitude = ?,
+              last_profile_updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?`,
       [
         input.firstName.trim(),
@@ -873,6 +876,9 @@ export async function saveMyEducation(input: EducationRecordInput): Promise<Save
     }
 
     await syncPrimaryEducation(connection, editor.userId);
+    await connection.execute("UPDATE alumni_profiles SET last_profile_updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", [
+      editor.userId,
+    ]);
 
     await connection.commit();
     return {
@@ -908,6 +914,9 @@ export async function deleteMyEducation(id: number): Promise<SaveResult> {
     }
 
     await syncPrimaryEducation(connection, resolved.editor.userId);
+    await connection.execute("UPDATE alumni_profiles SET last_profile_updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", [
+      resolved.editor.userId,
+    ]);
 
     await connection.commit();
     return { ok: true, message: "Degree removed." };
@@ -980,6 +989,9 @@ export async function saveMyEmployment(input: EmploymentRecordInput): Promise<Sa
     }
 
     await syncPrimaryEmployment(connection, editor.userId);
+    await connection.execute("UPDATE alumni_profiles SET last_profile_updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", [
+      editor.userId,
+    ]);
 
     await connection.commit();
     return {
@@ -1015,6 +1027,9 @@ export async function deleteMyEmployment(id: number): Promise<SaveResult> {
     }
 
     await syncPrimaryEmployment(connection, resolved.editor.userId);
+    await connection.execute("UPDATE alumni_profiles SET last_profile_updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", [
+      resolved.editor.userId,
+    ]);
 
     await connection.commit();
     return { ok: true, message: "Employment record removed." };
@@ -1045,6 +1060,7 @@ export async function saveMyOrganization(input: OrganizationRecordInput): Promis
   try {
     const pool = getPool();
     await ensureOrganizationTypeColumn();
+    await ensureYearlyProfileReminderSchema();
 
     if (input.id) {
       const [result] = await pool.execute<ResultSetHeader>(
@@ -1065,6 +1081,10 @@ export async function saveMyOrganization(input: OrganizationRecordInput): Promis
       );
     }
 
+    await pool.execute("UPDATE alumni_profiles SET last_profile_updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", [
+      editor.userId,
+    ]);
+
     return {
       ok: true,
       message: input.id ? "Organization updated successfully!" : "Organization added successfully!",
@@ -1081,13 +1101,17 @@ export async function deleteMyOrganization(id: number): Promise<SaveResult> {
   if (!resolved.ok) return resolved;
 
   try {
-    const [result] = await getPool().execute<ResultSetHeader>(
+    const pool = getPool();
+    const [result] = await pool.execute<ResultSetHeader>(
       "DELETE FROM alumni_organizations WHERE id = ? AND user_id = ?",
       [id, resolved.editor.userId],
     );
     if (result.affectedRows === 0) {
       return { ok: false, message: "That organization could not be found." };
     }
+    await pool.execute("UPDATE alumni_profiles SET last_profile_updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", [
+      resolved.editor.userId,
+    ]);
     return { ok: true, message: "Organization removed." };
   } catch (error) {
     console.error("[profile] Delete organization failed:", error);

@@ -11,9 +11,11 @@ export function OfficialReportHeader({ title }: OfficialReportHeaderProps) {
       <tbody>
         <tr>
           <td className="official-report-cell official-report-cell-logo">
-            <span className="official-report-logo orange-circle">
-              <img src="/assets/msu-logo.png" alt="MINDANAO STATE UNIVERSITY - MAIN CAMPUS Logo" />
-            </span>
+            <img
+              className="official-report-logo"
+              src="/assets/msu-logo.png"
+              alt="MINDANAO STATE UNIVERSITY - MAIN CAMPUS Logo"
+            />
           </td>
           <td className="official-report-cell official-report-cell-center">
             <p className="official-report-school">MINDANAO STATE UNIVERSITY - MAIN CAMPUS</p>
@@ -22,12 +24,11 @@ export function OfficialReportHeader({ title }: OfficialReportHeaderProps) {
             <p className="official-report-date">Date generated: {dateGenerated}</p>
           </td>
           <td className="official-report-cell official-report-cell-logo">
-            <span className="official-report-logo violet-circle">
-              <img
-                src="/assets/oarcc-logo.png"
-                alt="Office of Alumni Relations and Career Center (OARCC) Logo"
-              />
-            </span>
+            <img
+              className="official-report-logo"
+              src="/assets/oarcc-logo.png"
+              alt="Office of Alumni Relations and Career Center (OARCC) Logo"
+            />
           </td>
         </tr>
       </tbody>

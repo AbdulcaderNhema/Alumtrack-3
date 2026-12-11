@@ -22,67 +22,12 @@ export type DocxSection =
   | { kind: "image"; title?: string; data: Uint8Array; width?: number; height?: number };
 
 const NO_BORDER = { style: BorderStyle.NONE } as const;
-const LOGO_SIZE = 128;
-const LOGO_ARTWORK_SIZE = 104;
+const REPORT_LOGO_SIZE = 84;
 
 async function fetchLogoBytes(sourceUrl: string): Promise<Uint8Array> {
   const response = await fetch(sourceUrl);
   if (!response.ok) throw new Error(`Could not load report logo: ${sourceUrl}`);
   return new Uint8Array(await response.arrayBuffer());
-}
-
-function loadImage(sourceUrl: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Could not decode report logo: ${sourceUrl}`));
-    image.src = sourceUrl;
-  });
-}
-
-function canvasPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(async (blob) => {
-      if (!blob) {
-        reject(new Error("Could not render report logo circle."));
-        return;
-      }
-      try {
-        resolve(new Uint8Array(await blob.arrayBuffer()));
-      } catch (error) {
-        reject(error);
-      }
-    }, "image/png");
-  });
-}
-
-/** Embed a logo inside an orange/violet circular badge; output remains a self-contained PNG. */
-async function logoCircle(sourceUrl: string, backgroundColor: string): Promise<Uint8Array> {
-  try {
-    const image = await loadImage(sourceUrl);
-    const canvas = document.createElement("canvas");
-    canvas.width = LOGO_SIZE;
-    canvas.height = LOGO_SIZE;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Canvas is unavailable for report logos.");
-
-    context.clearRect(0, 0, LOGO_SIZE, LOGO_SIZE);
-    context.beginPath();
-    context.arc(LOGO_SIZE / 2, LOGO_SIZE / 2, LOGO_SIZE / 2, 0, Math.PI * 2);
-    context.fillStyle = backgroundColor;
-    context.fill();
-
-    const sourceWidth = image.naturalWidth || image.width || LOGO_ARTWORK_SIZE;
-    const sourceHeight = image.naturalHeight || image.height || LOGO_ARTWORK_SIZE;
-    const scale = Math.min(LOGO_ARTWORK_SIZE / sourceWidth, LOGO_ARTWORK_SIZE / sourceHeight);
-    const width = sourceWidth * scale;
-    const height = sourceHeight * scale;
-    context.drawImage(image, (LOGO_SIZE - width) / 2, (LOGO_SIZE - height) / 2, width, height);
-    return await canvasPng(canvas);
-  } catch {
-    // Raw PNG bytes are still embedded in the DOCX; no external image links are used.
-    return fetchLogoBytes(sourceUrl);
-  }
 }
 
 function headerCell(children: Paragraph[], width?: number): TableCell {
@@ -95,8 +40,8 @@ function headerCell(children: Paragraph[], width?: number): TableCell {
 
 async function headerChildren(title: string): Promise<(Paragraph | Table)[]> {
   const [msuLogo, oarccLogo] = await Promise.all([
-    logoCircle("/assets/msu-logo.png", "#F59E0B"),
-    logoCircle("/assets/oarcc-logo.png", "#7C3AED"),
+    fetchLogoBytes("/assets/msu-logo.png"),
+    fetchLogoBytes("/assets/oarcc-logo.png"),
   ]);
   const imageParagraph = (data: Uint8Array, altText: string): Paragraph =>
     new Paragraph({
@@ -105,7 +50,7 @@ async function headerChildren(title: string): Promise<(Paragraph | Table)[]> {
         new ImageRun({
           type: "png",
           data,
-          transformation: { width: 64, height: 64 },
+          transformation: { width: REPORT_LOGO_SIZE, height: REPORT_LOGO_SIZE },
           altText: { title: altText, description: altText, name: altText },
         }),
       ],
