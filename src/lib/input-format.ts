@@ -43,7 +43,8 @@ export function normalizeCapitalized<T extends Record<string, unknown>>(input: T
 
 /** Format a phone number for display with an international +dialCode prefix. */
 export function formatPhoneDisplay(value: string | null | undefined, fallbackDial = "+63"): string {
-  const raw = (value ?? "").trim();
+  if (typeof value !== "string") return "";
+  const raw = value.trim();
   if (!raw) return "";
   // Already international: +CC localdigits
   const intl = /^(\+\d+)\s*(.*)$/.exec(raw);

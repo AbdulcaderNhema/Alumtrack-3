@@ -64,7 +64,7 @@ export function GraduatesPerYearCard({
   );
 
   return (
-    <div className="w-full min-w-0 rounded-2xl border border-[#E6DFD5] bg-card/95 p-3.5 shadow-sm">
+    <div className="w-full min-w-0 overflow-hidden rounded-2xl border border-[#E6DFD5] bg-card/95 p-3.5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-foreground">
@@ -99,7 +99,7 @@ export function GraduatesPerYearCard({
       </div>
 
       {view === "chart" ? (
-        <div className="mt-1.5 h-[185px] w-full">
+        <div className="mt-1.5 h-[300px] w-full">
           {chart.length === 0 ? (
             <p className="flex h-full items-center justify-center text-xs text-muted-foreground">
               No graduates match the selected filters.

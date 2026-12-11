@@ -105,8 +105,12 @@ export function sanitizeAlumniRecord(raw: unknown): Alumnus {
     return fallback;
   };
   const numberValue = (value: unknown, fallback = 0): number => {
-    const parsed = typeof value === "number" ? value : Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
+    try {
+      const parsed = typeof value === "number" ? value : Number(value);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
   };
   const isoDate = (value: unknown): string => {
     if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
@@ -2582,18 +2586,29 @@ function AdminAlumni() {
                 Close
               </button>
               {canManage && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep(0);
-                    initWizard(viewing);
-                    setEditing(sanitizeAlumniRecord(viewing));
-                    setViewing(null);
-                  }}
-                  className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[140px] px-4 sm:px-6 py-2.5 whitespace-nowrap gap-1.5 rounded-md bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
-                >
-                  <Pencil className="size-3.5" /> Edit record
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setVerificationTarget(sanitizeAlumniRecord(viewing))}
+                    disabled={busyId === viewing.id}
+                    className="inline-flex items-center justify-center flex-1 gap-1.5 rounded-md border border-brand px-4 py-2.5 text-sm font-semibold text-brand hover:bg-brand hover:text-brand-foreground disabled:opacity-50 sm:flex-initial"
+                  >
+                    <BadgeCheck className="size-3.5" />
+                    {viewing.verified ? "Unverify" : "Verify"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep(0);
+                      initWizard(viewing);
+                      setEditing(sanitizeAlumniRecord(viewing));
+                      setViewing(null);
+                    }}
+                    className="inline-flex items-center justify-center flex-1 sm:flex-initial sm:min-w-[140px] px-4 sm:px-6 py-2.5 whitespace-nowrap gap-1.5 rounded-md bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
+                  >
+                    <Pencil className="size-3.5" /> Edit profile
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -2738,7 +2753,7 @@ function AddressBreakdown({ parts }: { parts: AddressInput | undefined }) {
   return (
     <>
       {rows.map(([label, value]) => (
-        <Row key={label} label={label} value={value?.trim() || "-"} />
+        <Row key={label} label={label} value={String(value ?? "").trim() || "-"} />
       ))}
     </>
   );

@@ -58,7 +58,7 @@ function buildSlices(data: FlexibleChartDatum[], donut: boolean): { slices: PieS
   const cx = PIE_SIZE / 2;
   const cy = PIE_SIZE / 2;
   const r = PIE_RADIUS;
-  const inner = donut ? r * 0.55 : 0;
+  const inner = donut ? r * 0.36 : 0;
   const slices = items.map((item, index) => {
     const slice = total > 0 ? (item.value / total) * Math.PI * 2 : 0;
     const a0 = angle;
@@ -94,6 +94,10 @@ function buildSlices(data: FlexibleChartDatum[], donut: boolean): { slices: PieS
 function PieFlexibleChart({ type, title, data }: { type: FlexibleChartType; title: string; data: FlexibleChartDatum[] }) {
   const donut = type === "donut";
   const { slices, total } = buildSlices(data, donut);
+  const manyItems = slices.length > 5;
+  const outerRadius = PIE_RADIUS;
+  const innerRadius = donut ? outerRadius * 0.36 : 0;
+  const labelRadius = donut ? (innerRadius + outerRadius) / 2 : outerRadius * 0.58;
   const [active, setActive] = useState<number | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [clicked, setClicked] = useState<number | null>(null);
@@ -126,15 +130,15 @@ function PieFlexibleChart({ type, title, data }: { type: FlexibleChartType; titl
   };
 
   return (
-    <div className="report-chart flex h-full w-full min-w-0 items-center gap-4 overflow-visible print:overflow-visible" aria-label={title}>
-      <div className="h-[190px] w-[190px] shrink-0 overflow-visible">
+    <div className="report-chart flex h-full w-full min-w-0 items-center gap-3 overflow-hidden print:overflow-visible" aria-label={title}>
+      <div className="h-[188px] w-[188px] shrink-0 overflow-hidden">
         <svg viewBox={`0 0 ${PIE_SIZE} ${PIE_SIZE}`} className="h-full w-full overflow-visible" role="img" aria-label={title}>
           {total === 0 ? (
             <text x={PIE_SIZE / 2} y={PIE_SIZE / 2} textAnchor="middle" fontSize="12">No data</text>
           ) : slices.map((slice, index) => {
             const mid = slice.mid;
-            const lx = PIE_SIZE / 2 + PIE_RADIUS * 0.58 * Math.cos(mid);
-            const ly = PIE_SIZE / 2 + PIE_RADIUS * 0.58 * Math.sin(mid);
+            const lx = PIE_SIZE / 2 + labelRadius * Math.cos(mid);
+            const ly = PIE_SIZE / 2 + labelRadius * Math.sin(mid);
             return (
               <g key={`${slice.name}-${index}`}>
                 <path
@@ -153,7 +157,7 @@ function PieFlexibleChart({ type, title, data }: { type: FlexibleChartType; titl
                   onClick={(event) => activate(event, slice, index)}
                 />
                 {slice.share >= 0.06 && (
-                  <text x={lx} y={ly} fontSize={13} fontWeight="bold" fill="#FAF6EE" textAnchor="middle" dominantBaseline="central">
+                  <text x={lx} y={ly} fontSize={10} fontWeight="bold" fill="#FFFFFF" textAnchor="middle" dominantBaseline="central">
                     {Math.round(slice.share * 100)}%
                   </text>
                 )}
@@ -162,21 +166,25 @@ function PieFlexibleChart({ type, title, data }: { type: FlexibleChartType; titl
           })}
         </svg>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-visible print:overflow-visible">
+      <div
+        className={`min-w-0 flex-1 overflow-hidden print:overflow-visible ${
+          manyItems
+            ? "grid max-h-[210px] grid-cols-2 gap-x-3 gap-y-1 text-[11px]"
+            : "flex max-h-[210px] flex-col gap-2.5 text-[11px]"
+        }`}
+      >
         {slices.map((slice, index) => (
           <button
             key={`${slice.name}-legend-${index}`}
             type="button"
-            className="flex w-full min-w-0 items-center gap-2.5 rounded-md px-1 py-0.5 text-left text-[11px] leading-tight text-[#2B1E1A] hover:bg-white/45"
+            className="flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-0.5 text-left leading-tight text-[#2B1E1A] hover:bg-white/45"
             onMouseEnter={(event) => show(event, slice, index, slice.share * 100)}
             onMouseLeave={() => clear(index)}
             onClick={(event) => activate(event, slice, index)}
           >
             <span className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: slice.color }} />
-            <span className="min-w-0 break-words">{slice.name}</span>
-            <span className="ml-auto shrink-0 font-semibold">
-              {slice.value.toLocaleString()} ({(slice.share * 100).toFixed(1)}%)
-            </span>
+            <span className="min-w-0 flex-1 truncate">{slice.name}</span>
+            <span className="shrink-0 font-semibold">{(slice.share * 100).toFixed(1)}%</span>
           </button>
         ))}
       </div>

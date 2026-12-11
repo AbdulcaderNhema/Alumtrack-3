@@ -41,7 +41,7 @@ export function TracerPieChartCard({
 
   return (
     <div
-      className={`flex w-full min-w-0 flex-col rounded-2xl border border-[#E6DFD5] bg-card/95 p-3.5 shadow-sm ${className}`}
+      className={`flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[#E6DFD5] bg-card/95 p-3.5 shadow-sm ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -74,9 +74,9 @@ export function TracerPieChartCard({
         </div>
       </div>
 
-      <div className="mt-1.5 w-full min-w-0 overflow-visible print:overflow-visible">
+      <div className="mt-1.5 w-full min-w-0 overflow-hidden print:overflow-visible">
         {view === "chart" ? (
-          <div className="h-[200px] w-full" role="img" aria-label={title}>
+          <div className="h-[300px] w-full" role="img" aria-label={title}>
             <FlexibleChart type={chartType} title={title} data={items.map((i) => ({ name: i.name, value: i.value }))} />
           </div>
         ) : (
