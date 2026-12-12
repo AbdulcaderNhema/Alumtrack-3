@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { registerAlumniAccount } from "./registration.server";
 import type { RegistrationInput } from "./registration.types";
+import { isValidMsuStudentId, MSU_STUDENT_ID_FORMAT_MESSAGE } from "./student-id";
 
 const requiredText = (max: number, message = "This field is required.") =>
   z.string().trim().min(1, message).max(max);
@@ -70,7 +71,17 @@ const organizationSchema = z.object({
   organizationType: z.enum(["Secular", "Non-secular"]).optional().default("Secular"),
 });
 
+const supportingProofSchema = z.object({
+  url: z.string().trim().url("Invalid supporting proof upload.").max(1000),
+  name: z.string().trim().min(1).max(255),
+  type: z.enum(["image/jpeg", "image/png", "application/pdf"]),
+  size: z.number().int().min(1).max(30 * 1024 * 1024),
+});
+
 const registrationSchema = z.object({
+  idNo: requiredText(50, "Enter your MSU Student ID.").refine(isValidMsuStudentId, {
+    message: MSU_STUDENT_ID_FORMAT_MESSAGE,
+  }),
   firstName: requiredText(100, "Enter your first name."),
   middleName: optionalText(100),
   lastName: requiredText(100, "Enter your last name."),
@@ -95,6 +106,7 @@ const registrationSchema = z.object({
   employmentStatus: z.enum(["employed", "unemployed", "unknown"]),
   employment: employmentSchema.nullable(),
   organization: organizationSchema.nullable(),
+  supportingProof: supportingProofSchema.nullable().optional().default(null),
 });
 
 export const registerAlumni = createServerFn({ method: "POST" })

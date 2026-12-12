@@ -8,6 +8,7 @@ import { resolveLocation, type ResolvedLocation } from "./geo";
 import { ensureOrganizationTypeColumn } from "./organization-type.server";
 import { calculateAge, fullName } from "./profile-format";
 import { isReligiousOrganizationName } from "./organization-type";
+import { ensureAlumniIdentitySchema } from "./alumni-identity.server";
 import { syncPrimaryEducation, syncPrimaryEmployment } from "./profile.server";
 import type { EducationLevel, EmploymentInput } from "./registration.types";
 
@@ -959,6 +960,7 @@ async function importRow(
   // Re-import matching: prefer the account email, then the School ID No. so a
   // repeated file updates the same alumnus instead of creating duplicates.
   const schoolId = clamp(get("msuId"), 50);
+  const idNo = clamp(get("msuId"), 50);
   const rawEmail = get("email").trim().toLowerCase();
   let existingUser: ExistingUserRow | undefined;
   if (EMAIL_PATTERN.test(rawEmail)) {
@@ -977,6 +979,16 @@ async function importRow(
       [schoolId],
     );
     existingUser = rows[0];
+  }
+  if (idNo) {
+    const [identityRows] = await connection.execute<Array<RowDataPacket & { user_id: number }>>(
+      "SELECT user_id FROM alumni_profiles WHERE id_no = ? AND COALESCE(is_deleted, 0) = 0 LIMIT 1",
+      [idNo],
+    );
+    const identityOwner = identityRows[0];
+    if (identityOwner && identityOwner.user_id !== existingUser?.id) {
+      throw new Error(`Student ID "${idNo}" already belongs to another alumni record.`);
+    }
   }
   const email = resolveEmail(
     rawEmail || existingUser?.email || "",
@@ -1113,13 +1125,10 @@ async function importRow(
       throw new Error(`The email "${email}" belongs to an administrator account.`);
     }
     userId = existingUser.id;
-    await connection.execute(
-      "UPDATE users SET full_name = ?, password_hash = ?, is_active = 1 WHERE id = ?",
-      [displayName, passwordHash, userId],
-    );
+    await connection.execute("UPDATE users SET full_name = ? WHERE id = ?", [displayName, userId]);
   } else {
     const [inserted] = await connection.execute<ResultSetHeader>(
-      "INSERT INTO users (email, password_hash, role, full_name) VALUES (?, ?, 'alumni', ?)",
+      "INSERT INTO users (email, password_hash, role, full_name, is_active) VALUES (?, ?, 'alumni', ?, 0)",
       [email, passwordHash, displayName],
     );
     userId = inserted.insertId;
@@ -1134,9 +1143,9 @@ async function importRow(
         birth_place, religion, mobile_number, contact_email, akan_email, facebook, course,
         college, batch_year, employment_status, current_position, current_company,
         current_region, current_city, current_country, latitude, longitude,
-        verification_status, verified_at, verified_by)
+        verification_status, verified_at, verified_by, id_no, is_claimed, verification_method)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-             'verified', UTC_TIMESTAMP(), ?)
+             'verified', UTC_TIMESTAMP(), ?, ?, 0, 'admin_verified')
      ON DUPLICATE KEY UPDATE
        last_name = VALUES(last_name),
        first_name = VALUES(first_name),
@@ -1193,6 +1202,7 @@ async function importRow(
       latitude,
       longitude,
       admin.id,
+      idNo || null,
     ],
   );
 
@@ -1351,6 +1361,7 @@ export async function importAlumniCsv(
   let updated = 0;
 
   try {
+    await ensureAlumniIdentitySchema();
     for (let index = 0; index < dataRows.length; index += 1) {
       const row = dataRows[index] ?? [];
       const rowNumber = index + 2;

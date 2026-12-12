@@ -152,6 +152,14 @@ export type AdminAlumnus = {
   region: string;
   verificationStatus: VerificationStatus;
   verified: boolean;
+  /** `auto_id_name_match`, `admin_verified`, `name_mismatch`, or null/legacy. */
+  verificationMethod?: string | null;
+  /** OARCC review flag for ID records whose submitted name did not match. */
+  nameMismatchFlag?: boolean;
+  supportingProofUrl?: string | null;
+  supportingProofName?: string | null;
+  supportingProofType?: string | null;
+  supportingProofSize?: number | null;
   createdAt: string;
   currentAddress: string;
   homeAddress: string;

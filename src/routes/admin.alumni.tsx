@@ -219,6 +219,35 @@ function idNumber(a: Alumnus): string {
   }
 }
 
+function verificationMethodLabel(record: Partial<Alumnus>): string {
+  if (record.verified === true) {
+    return record.verificationMethod === "auto_id_name_match"
+      ? "Auto-Verified (ID & Name Match)"
+      : "Admin Verified";
+  }
+  return "Pending Review";
+}
+
+function VerificationMethodBadge({ record }: { record: Partial<Alumnus> }) {
+  const pendingReview = record.verified !== true;
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-1">
+      <span
+        className={`inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+          record.verified ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"
+        }`}
+      >
+        {pendingReview ? "Pending Review" : verificationMethodLabel(record)}
+      </span>
+      {record.nameMismatchFlag && (
+        <span className="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-red-700">
+          Name Mismatch Flag
+        </span>
+      )}
+    </span>
+  );
+}
+
 const ALUMNI_PAGE_SIZE = 25;
 
 function sanitizeAlumniRecordInner(raw: unknown): Alumnus {
@@ -453,6 +482,16 @@ function sanitizeAlumniRecordInner(raw: unknown): Alumnus {
     verificationStatus:
       verified && verificationStatus === "pending" ? "verified" : verificationStatus,
     verified,
+    verificationMethod: text(pick("verificationMethod", "verification_method")) || null,
+    nameMismatchFlag:
+      pick("nameMismatchFlag", "name_mismatch_flag") === true ||
+      pick("nameMismatchFlag", "name_mismatch_flag") === 1 ||
+      pick("nameMismatchFlag", "name_mismatch_flag") === "1" ||
+      pick("nameMismatchFlag", "name_mismatch_flag") === "true",
+    supportingProofUrl: text(pick("supportingProofUrl", "supporting_proof_url")) || null,
+    supportingProofName: text(pick("supportingProofName", "supporting_proof_name")) || null,
+    supportingProofType: text(pick("supportingProofType", "supporting_proof_type")) || null,
+    supportingProofSize: numberValue(pick("supportingProofSize", "supporting_proof_size"), 0) || null,
     createdAt: text(pick("createdAt", "created_at")),
     currentAddress: text(
       pick("currentAddress", "current_address", "present_address", "presentAddress"),
@@ -1607,6 +1646,7 @@ function AdminAlumni() {
                         {verified ? "Verified" : "For verification"}
                       </span>
                     )}
+                    <VerificationMethodBadge record={a} />
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
@@ -1740,6 +1780,7 @@ function AdminAlumni() {
                       {verified ? "Verified" : "For verification"}
                     </span>
                   )}
+                  <VerificationMethodBadge record={a} />
                   {canManage && (
                     <button
                       type="button"
@@ -2915,19 +2956,22 @@ function AdminAlumni() {
                     {safeString(viewing.region).trim() || "-"}
                   </p>
                 </div>
-                <span
-                  className={`ml-auto shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                    viewing.verified
-                      ? "bg-success text-success-foreground"
-                      : "bg-highlight text-highlight-foreground"
-                  }`}
-                >
-                  {viewing.verified
-                    ? "Verified"
-                    : viewing.verificationStatus === "rejected"
-                      ? "Rejected"
-                      : "For verification"}
-                </span>
+                <div className="ml-auto shrink-0 text-right">
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                      viewing.verified
+                        ? "bg-success text-success-foreground"
+                        : "bg-highlight text-highlight-foreground"
+                    }`}
+                  >
+                    {viewing.verified
+                      ? "Verified"
+                      : viewing.verificationStatus === "rejected"
+                        ? "Rejected"
+                        : "For verification"}
+                  </span>
+                  <VerificationMethodBadge record={viewing} />
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
@@ -2988,7 +3032,25 @@ function AdminAlumni() {
                   <Row label="Facebook account" value={viewing.facebook} />
                 </MiniCard>
 
-                <MiniCard icon={GraduationCap} title="Education">
+                {viewing.supportingProofUrl && (
+              <MiniCard icon={GraduationCap} title="Supporting Proof">
+                <a
+                  href={safeString(viewing.supportingProofUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-brand hover:underline"
+                >
+                  View uploaded supporting proof
+                </a>
+                {safeString(viewing.supportingProofName).trim() && <p>{safeString(viewing.supportingProofName)}</p>}
+                {safeString(viewing.supportingProofType).trim() && <p>{safeString(viewing.supportingProofType)}</p>}
+                {safeNumber(viewing.supportingProofSize, 0) > 0 && (
+                  <p>{(safeNumber(viewing.supportingProofSize, 0) / (1024 * 1024)).toFixed(2)} MB</p>
+                )}
+              </MiniCard>
+            )}
+
+            <MiniCard icon={GraduationCap} title="Education">
                   {!Array.isArray(viewing.education) || viewing.education.length === 0 ? (
                     <p className="rounded-md bg-muted px-3 py-2">
                       No education records submitted yet.

@@ -6,6 +6,15 @@ import { getPool } from "./db.server";
 import { savedLocation } from "./geo";
 import { ensureOrganizationTypeColumn } from "./organization-type.server";
 import { calculateAge, fullName } from "./profile-format";
+import {
+  AUTO_VERIFIED_MESSAGE,
+  IDENTITY_CLAIM_BLOCKED_MESSAGE,
+  OARCC_NAME_MISMATCH_MESSAGE,
+  ensureAlumniIdentitySchema,
+  inspectAlumniMatch,
+  logIdentitySecurityEvent,
+} from "./alumni-identity.server";
+import { isValidMsuStudentId, MSU_STUDENT_ID_FORMAT_MESSAGE, normalizeStudentId } from "./student-id";
 import type {
   AddressInput,
   EducationInput,
@@ -130,9 +139,58 @@ async function insertOrganization(
   );
 }
 
+async function replaceRelatedRecords(connection: Connection, userId: number, input: RegistrationInput): Promise<void> {
+  const currentAddress = input.currentAddress;
+  const homeAddress = input.sameAddress ? currentAddress : input.homeAddress;
+
+  await connection.execute("DELETE FROM alumni_addresses WHERE user_id = ?", [userId]);
+  await insertAddress(connection, userId, "current", currentAddress);
+  await insertAddress(connection, userId, "home", homeAddress);
+
+  await connection.execute("DELETE FROM alumni_education WHERE user_id = ?", [userId]);
+  for (const education of input.education) await insertEducation(connection, userId, education);
+
+  await connection.execute("DELETE FROM alumni_employment WHERE user_id = ?", [userId]);
+  if (input.employmentStatus === "employed" && input.employment) {
+    await insertEmployment(connection, userId, input.employment);
+  }
+
+  await connection.execute("DELETE FROM alumni_organizations WHERE user_id = ?", [userId]);
+  if (input.organization?.name.trim()) await insertOrganization(connection, userId, input.organization);
+}
+
+function proofColumns(input: RegistrationInput): [string | null, string | null, string | null, number | null] {
+  return [
+    input.supportingProof?.url ?? null,
+    input.supportingProof?.name ?? null,
+    input.supportingProof?.type ?? null,
+    input.supportingProof?.size ?? null,
+  ];
+}
+
 export async function registerAlumniAccount(input: RegistrationInput): Promise<RegistrationResult> {
   const email = input.accountEmail.trim().toLowerCase();
+  const idNo = normalizeStudentId(input.idNo);
   const displayName = fullName(input.firstName, input.middleName, input.lastName);
+
+  if (!isValidMsuStudentId(idNo)) {
+    return { ok: false, message: MSU_STUDENT_ID_FORMAT_MESSAGE, field: "idNo" };
+  }
+
+  await ensureAlumniIdentitySchema();
+
+  const match = await inspectAlumniMatch({
+    idNo,
+    firstName: input.firstName,
+    middleName: input.middleName,
+    lastName: input.lastName,
+    batchYear: Number(priorityBatchYear(input.education)) || null,
+  });
+
+  if (match.matchType === "claimed_duplicate") {
+    await logIdentitySecurityEvent("IDENTITY_CLAIM_BLOCKED", { idNo, name: displayName, source: "registration" });
+    return { ok: false, message: IDENTITY_CLAIM_BLOCKED_MESSAGE, field: "idNo" };
+  }
 
   let passwordHash: string;
   try {
@@ -152,8 +210,8 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
     await connection.beginTransaction();
 
     const [existing] = await connection.execute<RowDataPacket[]>(
-      "SELECT id FROM users WHERE email = ? LIMIT 1",
-      [email],
+      "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id <> ? LIMIT 1",
+      [email, match.userId ?? 0],
     );
 
     if (existing.length > 0) {
@@ -163,6 +221,79 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
         field: "accountEmail",
         message: "An account with this email address already exists. Sign in instead.",
       };
+    }
+
+    // Case B - claim an existing unclaimed OARCC/Registrar record in place.
+    if (match.matchType === "unclaimed_match" && match.profileId && match.userId) {
+      const currentAddress = input.currentAddress;
+      const homeAddress = input.sameAddress ? currentAddress : input.homeAddress;
+      const region = currentAddress.province.trim() || currentAddress.city.trim() || null;
+      const location = savedLocation(currentAddress);
+      const employment = input.employmentStatus === "employed" ? input.employment : null;
+      const organization = input.organization?.name.trim() ? input.organization : null;
+      const primary = primaryEducationRecord(input.education);
+      const course = primary?.degree.trim() || null;
+      const college = primary?.college.trim() || null;
+      const batchYearText = priorityBatchYear(input.education);
+      const batchYear = batchYearText ? Number(batchYearText) : null;
+      const proof = proofColumns(input);
+
+      await connection.execute(
+        "UPDATE users SET email = ?, password_hash = ?, full_name = ?, is_active = 1, is_deleted = 0 WHERE id = ?",
+        [email, passwordHash, displayName, match.userId],
+      );
+      await connection.execute(
+        `UPDATE alumni_profiles
+            SET last_name = ?, first_name = ?, middle_name = ?, gender = ?, birth_date = ?, age = ?,
+                ethnicity = ?, birth_place = ?, religion = ?, mobile_number = ?, contact_email = ?,
+                akan_email = ?, facebook = ?, course = ?, college = ?, batch_year = ?,
+                employment_status = ?, current_position = ?, current_company = ?, current_region = ?,
+                current_city = ?, current_country = ?, latitude = ?, longitude = ?,
+                id_no = ?, submitted_id_no = ?, is_claimed = 1,
+                verification_status = 'verified', verification_method = 'auto_id_name_match',
+                name_mismatch_flag = 0, verified_at = UTC_TIMESTAMP(), verified_by = NULL,
+                supporting_proof_url = ?, supporting_proof_name = ?, supporting_proof_type = ?, supporting_proof_size = ?
+          WHERE id = ?`,
+        [
+          nameCase(input.lastName),
+          nameCase(input.firstName),
+          input.middleName.trim() ? nameCase(input.middleName) : null,
+          input.gender,
+          input.birthDate,
+          calculateAge(input.birthDate) || null,
+          titleCase(input.ethnicity.trim()),
+          titleCase(input.birthPlace.trim()),
+          input.religion.trim(),
+          input.mobileNumber.trim(),
+          (input.contactEmail.trim() || email).toLowerCase(),
+          optional(input.akanEmail.toLowerCase()),
+          optional(input.facebook),
+          course,
+          college,
+          batchYear,
+          input.employmentStatus,
+          employment?.position.trim() || null,
+          employment?.company.trim() || null,
+          region,
+          currentAddress.city.trim() || null,
+          location.country,
+          location.lat,
+          location.lng,
+          idNo,
+          idNo,
+          ...proof,
+          match.profileId,
+        ],
+      );
+
+      await replaceRelatedRecords(connection, match.userId, input);
+      await connection.execute(
+        `INSERT INTO activity_log (actor_user_id, actor_name, action, entity_type, entity_id)
+         VALUES (?, ?, ?, 'identity_verification', ?)`,
+        [match.userId, displayName, `AUTO_VERIFIED - ${displayName} - ${idNo}`, match.profileId],
+      );
+      await connection.commit();
+      return { ok: true, message: `${AUTO_VERIFIED_MESSAGE}. Your profile has been automatically verified.` };
     }
 
     const [userResult] = await connection.execute<ResultSetHeader>(
@@ -195,8 +326,11 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
          (user_id, last_name, first_name, middle_name, gender, birth_date, age, ethnicity,
           birth_place, religion, mobile_number, contact_email, akan_email, facebook, course,
           college, batch_year, employment_status, current_position, current_company, current_region,
-          current_city, current_country, latitude, longitude, verification_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+          current_city, current_country, latitude, longitude, verification_status,
+          id_no, submitted_id_no, is_claimed, verification_method, name_mismatch_flag,
+          supporting_proof_url, supporting_proof_name, supporting_proof_type, supporting_proof_size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending',
+               ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
       [
         userId,
         nameCase(input.lastName),
@@ -223,6 +357,11 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
         location.country,
         location.lat,
         location.lng,
+        match.matchType === "name_mismatch" ? null : idNo,
+        idNo,
+        match.matchType === "name_mismatch" ? "name_mismatch" : null,
+        match.matchType === "name_mismatch" ? 1 : 0,
+        ...proofColumns(input),
       ],
     );
 
@@ -247,17 +386,32 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
       [userId, displayName, `New alumni registration - ${displayName}`, userId],
     );
 
+    if (match.matchType === "name_mismatch") {
+      await connection.execute(
+        `INSERT INTO activity_log (actor_user_id, actor_name, action, entity_type, entity_id)
+         VALUES (?, ?, ?, 'identity_verification', ?)`,
+        [userId, displayName, `NAME_MISMATCH - ${displayName} - ${idNo}`, userId],
+      );
+    }
+
     await connection.commit();
 
     return {
       ok: true,
       message:
-        "Registration submitted! Your account is currently under review by the OARCC Admin team. Please wait for verification before logging in.",
+        match.matchType === "name_mismatch"
+          ? `${OARCC_NAME_MISMATCH_MESSAGE} Submitted for Pending Verification with Name Mismatch Flag.`
+          : "Registration submitted! Your account is currently under review by the OARCC Admin team. Please wait for verification before logging in.",
     };
   } catch (error) {
     await connection.rollback();
 
     if (isDuplicateEntry(error)) {
+      const detail = error instanceof Error ? error.message : String(error ?? "");
+      if (detail.includes("uq_alumni_id_no") || detail.includes("id_no")) {
+        await logIdentitySecurityEvent("IDENTITY_CLAIM_BLOCKED", { idNo, name: displayName, source: "duplicate" });
+        return { ok: false, field: "idNo", message: IDENTITY_CLAIM_BLOCKED_MESSAGE };
+      }
       return {
         ok: false,
         field: "accountEmail",

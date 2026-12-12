@@ -7,6 +7,7 @@ import { ensureOrganizationTypeColumn } from "./organization-type.server";
 import { ensureEmploymentDateColumns } from "./employment-schema.server";
 import { formatAddress, formatDate, fullName, calculateAge, relativeTime, toIsoDate } from "./profile-format";
 import { formatLocationLabel, savedLocation } from "./geo";
+import { ensureAlumniIdentitySchema } from "./alumni-identity.server";
 import { isAdminRole, type AdminRole } from "./session";
 import { ensureSoftDeleteColumns, notDeleted } from "./soft-delete.server";
 import { avatarUrlForUser, ensureAvatarSchema } from "./avatar.server";
@@ -107,6 +108,13 @@ type AlumniRow = RowDataPacket & {
   current_company: string | null;
   current_region: string | null;
   verification_status: VerificationStatus;
+  id_no: string | null;
+  verification_method: string | null;
+  name_mismatch_flag: number | boolean | null;
+  supporting_proof_url: string | null;
+  supporting_proof_name: string | null;
+  supporting_proof_type: string | null;
+  supporting_proof_size: number | string | null;
   created_at: Date | string;
   current_building: string | null;
   current_house_no: string | null;
@@ -214,7 +222,13 @@ function activityKind(
   if (/delet|moved to recycle bin|recycle bin/.test(text) || entityType === "deletion")
     return "deletion";
   if (/restor/.test(text)) return "restoration";
-  if (/verif/.test(text) || entityType === "verification") return "verification";
+  if (
+    /verif/.test(text) ||
+    /identity_claim_blocked|auto_verified|name_mismatch/.test(text) ||
+    entityType === "verification" ||
+    entityType === "identity_verification"
+  )
+    return "verification";
   if (/registr/.test(text) || entityType === "registration") return "registration";
   return "admin";
 }
@@ -379,6 +393,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
   try {
     await ensureSoftDeleteColumns();
     await ensureAvatarSchema();
+    await ensureAlumniIdentitySchema();
     const pool = getPool();
 
     const [rows] = await pool.query<AlumniRow[]>(
@@ -400,6 +415,8 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
                 ORDER BY graduated_on DESC LIMIT 1) AS postgrad_grad_year,
               p.employment_status, p.current_position,
                p.current_company, p.current_region, p.verification_status, p.created_at,
+               p.id_no, p.verification_method, p.name_mismatch_flag,
+               p.supporting_proof_url, p.supporting_proof_name, p.supporting_proof_type, p.supporting_proof_size,
                (p.avatar_data IS NOT NULL) AS has_avatar, p.avatar_updated_at,
               cur.building AS current_building, cur.house_no AS current_house_no,
               cur.block AS current_block, cur.street AS current_street,
@@ -549,6 +566,13 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
         }),
         verificationStatus: row.verification_status,
         verified: row.verification_status === "verified",
+        idNo: row.id_no ?? "",
+        verificationMethod: row.verification_method ?? null,
+        nameMismatchFlag: Number(row.name_mismatch_flag ?? 0) === 1,
+        supportingProofUrl: row.supporting_proof_url ?? null,
+        supportingProofName: row.supporting_proof_name ?? null,
+        supportingProofType: row.supporting_proof_type ?? null,
+        supportingProofSize: Number(row.supporting_proof_size ?? 0) || null,
         createdAt: formatDate(row.created_at),
         currentAddress: addressFromRow(row, "current"),
         homeAddress: addressFromRow(row, "home"),
@@ -595,6 +619,7 @@ export async function verifyAlumniRecord(
   }
 
   try {
+    await ensureAlumniIdentitySchema();
     const owner = await findProfileOwner(profileId);
     if (!owner) return { ok: false, message: "That alumni record no longer exists." };
 
@@ -605,9 +630,12 @@ export async function verifyAlumniRecord(
       `UPDATE alumni_profiles
           SET verification_status = ?,
               verified_at = IF(?, UTC_TIMESTAMP(), NULL),
-              verified_by = IF(?, ?, NULL)
+              verified_by = IF(?, ?, NULL),
+              verification_method = IF(?, 'admin_verified', NULL),
+              name_mismatch_flag = IF(?, 0, name_mismatch_flag),
+              is_claimed = IF(?, 1, is_claimed)
         WHERE id = ?`,
-      [verified ? "verified" : "pending", verified, verified, admin.id, profileId],
+      [verified ? "verified" : "pending", verified, verified, admin.id, verified, verified, verified, profileId],
     );
 
     // A verified session must not survive an unverify action.

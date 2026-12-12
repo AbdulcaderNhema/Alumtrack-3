@@ -29,6 +29,7 @@ import { Route as AdminAccountsRouteImport } from './routes/admin.accounts'
 import { Route as AdminActivityHistoryRouteImport } from './routes/admin.activity-history'
 import { Route as AdminAlumniRouteImport } from './routes/admin.alumni'
 import { Route as AdminEngagementRouteImport } from './routes/admin.engagement'
+import { Route as AdminHistoryRouteImport } from './routes/admin.history'
 import { Route as AdminMapRouteImport } from './routes/admin.map'
 import { Route as AdminMessagesRouteImport } from './routes/admin.messages'
 import { Route as AdminPostsRouteImport } from './routes/admin.posts'
@@ -39,7 +40,9 @@ import { Route as AdminUsageRouteImport } from './routes/admin.usage'
 import { Route as AlumniProfileRouteImport } from './routes/alumni.profile'
 import { Route as ApiHomepageBannerRouteImport } from './routes/api.homepage-banner'
 import { Route as ApiAlumniAvatarRouteImport } from './routes/api.alumni.avatar'
+import { Route as ApiAuthVerifyAlumniMatchRouteImport } from './routes/api.auth.verify-alumni-match'
 import { Route as ApiMessagesUploadRouteImport } from './routes/api.messages.upload'
+import { Route as ApiRegisterSupportingProofRouteImport } from './routes/api.register.supporting-proof'
 import { Route as ApiChatMessagesIdRouteImport } from './routes/api.chat.messages.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -142,6 +145,11 @@ const AdminEngagementRoute = AdminEngagementRouteImport.update({
   path: '/admin/engagement',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminHistoryRoute = AdminHistoryRouteImport.update({
+  id: '/admin/history',
+  path: '/admin/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminMapRoute = AdminMapRouteImport.update({
   id: '/admin/map',
   path: '/admin/map',
@@ -192,11 +200,23 @@ const ApiAlumniAvatarRoute = ApiAlumniAvatarRouteImport.update({
   path: '/api/alumni/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthVerifyAlumniMatchRoute =
+  ApiAuthVerifyAlumniMatchRouteImport.update({
+    id: '/api/auth/verify-alumni-match',
+    path: '/api/auth/verify-alumni-match',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMessagesUploadRoute = ApiMessagesUploadRouteImport.update({
   id: '/api/messages/upload',
   path: '/api/messages/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRegisterSupportingProofRoute =
+  ApiRegisterSupportingProofRouteImport.update({
+    id: '/api/register/supporting-proof',
+    path: '/api/register/supporting-proof',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiChatMessagesIdRoute = ApiChatMessagesIdRouteImport.update({
   id: '/api/chat/messages/$id',
   path: '/api/chat/messages/$id',
@@ -223,6 +243,7 @@ export interface FileRoutesByFullPath {
   '/admin/activity-history': typeof AdminActivityHistoryRoute
   '/admin/alumni': typeof AdminAlumniRoute
   '/admin/engagement': typeof AdminEngagementRoute
+  '/admin/history': typeof AdminHistoryRoute
   '/admin/map': typeof AdminMapRoute
   '/admin/messages': typeof AdminMessagesRoute
   '/admin/posts': typeof AdminPostsRoute
@@ -234,7 +255,9 @@ export interface FileRoutesByFullPath {
   '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin/': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
+  '/api/auth/verify-alumni-match': typeof ApiAuthVerifyAlumniMatchRoute
   '/api/messages/upload': typeof ApiMessagesUploadRoute
+  '/api/register/supporting-proof': typeof ApiRegisterSupportingProofRoute
   '/api/chat/messages/$id': typeof ApiChatMessagesIdRoute
 }
 export interface FileRoutesByTo {
@@ -257,6 +280,7 @@ export interface FileRoutesByTo {
   '/admin/activity-history': typeof AdminActivityHistoryRoute
   '/admin/alumni': typeof AdminAlumniRoute
   '/admin/engagement': typeof AdminEngagementRoute
+  '/admin/history': typeof AdminHistoryRoute
   '/admin/map': typeof AdminMapRoute
   '/admin/messages': typeof AdminMessagesRoute
   '/admin/posts': typeof AdminPostsRoute
@@ -268,7 +292,9 @@ export interface FileRoutesByTo {
   '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
+  '/api/auth/verify-alumni-match': typeof ApiAuthVerifyAlumniMatchRoute
   '/api/messages/upload': typeof ApiMessagesUploadRoute
+  '/api/register/supporting-proof': typeof ApiRegisterSupportingProofRoute
   '/api/chat/messages/$id': typeof ApiChatMessagesIdRoute
 }
 export interface FileRoutesById {
@@ -292,6 +318,7 @@ export interface FileRoutesById {
   '/admin/activity-history': typeof AdminActivityHistoryRoute
   '/admin/alumni': typeof AdminAlumniRoute
   '/admin/engagement': typeof AdminEngagementRoute
+  '/admin/history': typeof AdminHistoryRoute
   '/admin/map': typeof AdminMapRoute
   '/admin/messages': typeof AdminMessagesRoute
   '/admin/posts': typeof AdminPostsRoute
@@ -303,7 +330,9 @@ export interface FileRoutesById {
   '/api/homepage-banner': typeof ApiHomepageBannerRoute
   '/admin/': typeof AdminIndexRoute
   '/api/alumni/avatar': typeof ApiAlumniAvatarRoute
+  '/api/auth/verify-alumni-match': typeof ApiAuthVerifyAlumniMatchRoute
   '/api/messages/upload': typeof ApiMessagesUploadRoute
+  '/api/register/supporting-proof': typeof ApiRegisterSupportingProofRoute
   '/api/chat/messages/$id': typeof ApiChatMessagesIdRoute
 }
 export interface FileRouteTypes {
@@ -328,6 +357,7 @@ export interface FileRouteTypes {
     | '/admin/activity-history'
     | '/admin/alumni'
     | '/admin/engagement'
+    | '/admin/history'
     | '/admin/map'
     | '/admin/messages'
     | '/admin/posts'
@@ -339,7 +369,9 @@ export interface FileRouteTypes {
     | '/api/homepage-banner'
     | '/admin/'
     | '/api/alumni/avatar'
+    | '/api/auth/verify-alumni-match'
     | '/api/messages/upload'
+    | '/api/register/supporting-proof'
     | '/api/chat/messages/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -362,6 +394,7 @@ export interface FileRouteTypes {
     | '/admin/activity-history'
     | '/admin/alumni'
     | '/admin/engagement'
+    | '/admin/history'
     | '/admin/map'
     | '/admin/messages'
     | '/admin/posts'
@@ -373,7 +406,9 @@ export interface FileRouteTypes {
     | '/api/homepage-banner'
     | '/admin'
     | '/api/alumni/avatar'
+    | '/api/auth/verify-alumni-match'
     | '/api/messages/upload'
+    | '/api/register/supporting-proof'
     | '/api/chat/messages/$id'
   id:
     | '__root__'
@@ -396,6 +431,7 @@ export interface FileRouteTypes {
     | '/admin/activity-history'
     | '/admin/alumni'
     | '/admin/engagement'
+    | '/admin/history'
     | '/admin/map'
     | '/admin/messages'
     | '/admin/posts'
@@ -407,7 +443,9 @@ export interface FileRouteTypes {
     | '/api/homepage-banner'
     | '/admin/'
     | '/api/alumni/avatar'
+    | '/api/auth/verify-alumni-match'
     | '/api/messages/upload'
+    | '/api/register/supporting-proof'
     | '/api/chat/messages/$id'
   fileRoutesById: FileRoutesById
 }
@@ -431,6 +469,7 @@ export interface RootRouteChildren {
   AdminActivityHistoryRoute: typeof AdminActivityHistoryRoute
   AdminAlumniRoute: typeof AdminAlumniRoute
   AdminEngagementRoute: typeof AdminEngagementRoute
+  AdminHistoryRoute: typeof AdminHistoryRoute
   AdminMapRoute: typeof AdminMapRoute
   AdminMessagesRoute: typeof AdminMessagesRoute
   AdminPostsRoute: typeof AdminPostsRoute
@@ -442,7 +481,9 @@ export interface RootRouteChildren {
   ApiHomepageBannerRoute: typeof ApiHomepageBannerRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ApiAlumniAvatarRoute: typeof ApiAlumniAvatarRoute
+  ApiAuthVerifyAlumniMatchRoute: typeof ApiAuthVerifyAlumniMatchRoute
   ApiMessagesUploadRoute: typeof ApiMessagesUploadRoute
+  ApiRegisterSupportingProofRoute: typeof ApiRegisterSupportingProofRoute
   ApiChatMessagesIdRoute: typeof ApiChatMessagesIdRoute
 }
 
@@ -588,6 +629,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminEngagementRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/history': {
+      id: '/admin/history'
+      path: '/admin/history'
+      fullPath: '/admin/history'
+      preLoaderRoute: typeof AdminHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/map': {
       id: '/admin/map'
       path: '/admin/map'
@@ -658,11 +706,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAlumniAvatarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/verify-alumni-match': {
+      id: '/api/auth/verify-alumni-match'
+      path: '/api/auth/verify-alumni-match'
+      fullPath: '/api/auth/verify-alumni-match'
+      preLoaderRoute: typeof ApiAuthVerifyAlumniMatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/messages/upload': {
       id: '/api/messages/upload'
       path: '/api/messages/upload'
       fullPath: '/api/messages/upload'
       preLoaderRoute: typeof ApiMessagesUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/register/supporting-proof': {
+      id: '/api/register/supporting-proof'
+      path: '/api/register/supporting-proof'
+      fullPath: '/api/register/supporting-proof'
+      preLoaderRoute: typeof ApiRegisterSupportingProofRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chat/messages/$id': {
@@ -695,6 +757,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminActivityHistoryRoute: AdminActivityHistoryRoute,
   AdminAlumniRoute: AdminAlumniRoute,
   AdminEngagementRoute: AdminEngagementRoute,
+  AdminHistoryRoute: AdminHistoryRoute,
   AdminMapRoute: AdminMapRoute,
   AdminMessagesRoute: AdminMessagesRoute,
   AdminPostsRoute: AdminPostsRoute,
@@ -706,7 +769,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomepageBannerRoute: ApiHomepageBannerRoute,
   AdminIndexRoute: AdminIndexRoute,
   ApiAlumniAvatarRoute: ApiAlumniAvatarRoute,
+  ApiAuthVerifyAlumniMatchRoute: ApiAuthVerifyAlumniMatchRoute,
   ApiMessagesUploadRoute: ApiMessagesUploadRoute,
+  ApiRegisterSupportingProofRoute: ApiRegisterSupportingProofRoute,
   ApiChatMessagesIdRoute: ApiChatMessagesIdRoute,
 }
 export const routeTree = rootRouteImport

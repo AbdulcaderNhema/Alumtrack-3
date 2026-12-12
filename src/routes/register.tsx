@@ -24,7 +24,9 @@ import {
   type EducationInput,
   type EducationLevel,
   type RegistrationInput,
+  type SupportingProof,
 } from "@/lib/registration.types";
+import { isValidMsuStudentId, MSU_STUDENT_ID_FORMAT_MESSAGE, normalizeStudentId } from "@/lib/student-id";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
@@ -82,6 +84,7 @@ type OrganizationForm = {
 };
 
 type FormState = {
+  idNo: string;
   firstName: string;
   middleName: string;
   lastName: string;
@@ -163,6 +166,7 @@ function emptyOrganization(): OrganizationForm {
 
 function initialForm(): FormState {
   return {
+    idNo: "",
     firstName: "",
     middleName: "",
     lastName: "",
@@ -198,6 +202,8 @@ function trim(value: string): string {
 
 function validateStep(step: number, form: FormState): string | null {
   if (step === 0) {
+    if (!trim(form.idNo)) return "Enter your MSU Student ID.";
+    if (!isValidMsuStudentId(trim(form.idNo))) return MSU_STUDENT_ID_FORMAT_MESSAGE;
     if (!trim(form.firstName)) return "Enter your first name.";
     if (!trim(form.lastName)) return "Enter your last name.";
     if (!form.gender) return "Select your gender.";
@@ -265,7 +271,7 @@ function validateStep(step: number, form: FormState): string | null {
   return null;
 }
 
-function buildPayload(form: FormState): RegistrationInput {
+function buildPayload(form: FormState, supportingProof: SupportingProof | null = null): RegistrationInput {
   const employmentStatus =
     form.employmentStatus === "employed"
       ? "employed"
@@ -274,6 +280,7 @@ function buildPayload(form: FormState): RegistrationInput {
         : "unknown";
 
   return {
+    idNo: normalizeStudentId(trim(form.idNo)),
     firstName: trim(form.firstName),
     middleName: trim(form.middleName),
     lastName: trim(form.lastName),
@@ -322,7 +329,34 @@ function buildPayload(form: FormState): RegistrationInput {
             organizationType: form.organization.organizationType,
           }
         : null,
+    supportingProof,
   };
+}
+
+const SUPPORTING_PROOF_TYPES = new Set(["image/jpeg", "image/png", "application/pdf"]);
+const SUPPORTING_PROOF_EXTENSIONS = /\.(jpe?g|png|pdf)$/i;
+const SUPPORTING_PROOF_MAX_BYTES = 30 * 1024 * 1024;
+
+function validateSupportingProof(file: File): string | null {
+  const extensionValid = SUPPORTING_PROOF_EXTENSIONS.test(file.name);
+  const typeValid = SUPPORTING_PROOF_TYPES.has(file.type) || (!file.type && extensionValid);
+  if (!typeValid || !extensionValid) return "Choose a JPG, PNG, or PDF supporting proof file.";
+  if (file.size === 0) return "The selected supporting proof file is empty.";
+  if (file.size > SUPPORTING_PROOF_MAX_BYTES) return "Supporting proof must be 30 MB or smaller.";
+  return null;
+}
+
+async function uploadSupportingProof(file: File): Promise<SupportingProof> {
+  const validation = validateSupportingProof(file);
+  if (validation) throw new Error(validation);
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await fetch("/api/register/supporting-proof", { method: "POST", body: formData });
+  const result = (await response.json().catch(() => null)) as
+    | { ok?: boolean; proof?: SupportingProof; message?: string }
+    | null;
+  if (!response.ok || !result?.ok || !result.proof) throw new Error(result?.message ?? "Supporting proof could not be uploaded.");
+  return result.proof;
 }
 
 function RegisterPage() {
@@ -338,9 +372,74 @@ function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
+  const [doneMessage, setDoneMessage] = useState("");
+  const [supportingProofFile, setSupportingProofFile] = useState<File | null>(null);
+  const [matchType, setMatchType] = useState("idle");
+  const [matchMessage, setMatchMessage] = useState("");
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((previous) => ({ ...previous, [key]: value }));
+
+  // Real-time OARCC cross-match. The registration server repeats every check;
+  // this badge is advisory and cannot grant verification by itself.
+  useEffect(() => {
+    const idNo = normalizeStudentId(form.idNo);
+    const firstName = form.firstName.trim();
+    const middleName = form.middleName.trim();
+    const lastName = form.lastName.trim();
+
+    if (!idNo) {
+      setMatchType("idle");
+      setMatchMessage("");
+      return;
+    }
+    if (!isValidMsuStudentId(idNo)) {
+      setMatchType("invalid_format");
+      setMatchMessage(MSU_STUDENT_ID_FORMAT_MESSAGE);
+      return;
+    }
+    if (!firstName || !lastName) {
+      setMatchType("idle");
+      setMatchMessage("");
+      return;
+    }
+
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const response = await fetch("/api/auth/verify-alumni-match", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id_no: idNo,
+              first_name: firstName,
+              middle_name: middleName,
+              last_name: lastName,
+              batch_year: Number(priorityBatchYear(selectedEducation)) || null,
+            }),
+            signal: controller.signal,
+          });
+          const result = (await response.json().catch(() => null)) as { ok?: boolean; matchType?: string; message?: string } | null;
+          if (!active) return;
+          setMatchType(result?.matchType ?? "idle");
+          setMatchMessage(result?.message ?? "");
+        } catch (caught) {
+          if (active && !(caught instanceof DOMException && caught.name === "AbortError")) {
+            setMatchType("unavailable");
+            setMatchMessage("OARCC records could not be checked right now.");
+          }
+        }
+      })();
+    }, 350);
+
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [form.idNo, form.firstName, form.middleName, form.lastName]);
 
   const setAccountEmail = (value: string) =>
     setForm((previous) => ({
@@ -483,15 +582,31 @@ function RegisterPage() {
       }
     }
 
+    if (matchType === "claimed_duplicate") {
+      setStep(0);
+      setError(matchMessage || "This Student ID is already registered to an existing AlumTrack account.");
+      return;
+    }
+    if (supportingProofFile) {
+      const proofError = validateSupportingProof(supportingProofFile);
+      if (proofError) {
+        setStep(0);
+        setError(proofError);
+        return;
+      }
+    }
+
     setError(null);
     setPending(true);
 
     try {
-      const result = await registerAlumni({ data: buildPayload(form) });
+      const supportingProof = supportingProofFile ? await uploadSupportingProof(supportingProofFile) : null;
+      const result = await registerAlumni({ data: buildPayload(form, supportingProof) });
       if (!result.ok) {
         setError(result.message);
         return;
       }
+      setDoneMessage(result.message);
       setDone(true);
     } catch (caught) {
       console.error(caught);
@@ -509,8 +624,8 @@ function RegisterPage() {
         </span>
         <h1 className="mt-6 text-2xl font-bold text-foreground">Registration submitted!</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your account is currently under review by the OARCC Admin team. Please wait for
-          verification before logging in.
+          {doneMessage ||
+            "Your account is currently under review by the OARCC Admin team. Please wait for verification before logging in."}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           Registered email:{" "}
@@ -645,6 +760,13 @@ function RegisterPage() {
 
             <Grid>
               <Field
+                label="MSU Student ID"
+                value={form.idNo}
+                onChange={(value) => update("idNo", normalizeStudentId(value))}
+                placeholder="e.g. 2020-251255"
+                required
+              />
+              <Field
                 label="Last Name"
                 value={form.lastName}
                 onChange={(value) => update("lastName", nameCase(value))}
@@ -703,6 +825,52 @@ function RegisterPage() {
                 required
               />
             </Grid>
+
+            {matchType === "unclaimed_match" && (
+              <p role="status" className="mt-4 rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm font-semibold text-success">
+                {matchMessage || "✓ Matched with OARCC Official Record — Eligible for Automatic Verification"}
+              </p>
+            )}
+            {matchType === "claimed_duplicate" && (
+              <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {matchMessage}
+              </p>
+            )}
+            {matchType === "name_mismatch" && (
+              <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {matchMessage} Name Mismatch Alert - OARCC review required.
+              </p>
+            )}
+            {matchType === "invalid_format" && matchMessage && (
+              <p className="mt-4 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                {matchMessage}
+              </p>
+            )}
+
+            <div className="mt-4 rounded-lg border border-border bg-muted/30 p-4">
+              <label className="text-sm font-semibold text-foreground" htmlFor="supporting-proof">
+                Supporting Proof (Optional)
+              </label>
+              <p className="mt-1 text-xs text-muted-foreground">
+                School ID, Alumni ID, Diploma, or TOR - JPG, PNG, or PDF, up to 30 MB.
+              </p>
+              <input
+                id="supporting-proof"
+                type="file"
+                accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                onChange={(event) => {
+                  const file = event.target.files?.[0] ?? null;
+                  setSupportingProofFile(file);
+                  if (file) {
+                    const proofError = validateSupportingProof(file);
+                    if (proofError) setError(proofError);
+                    else setError(null);
+                  }
+                }}
+                className="mt-3 block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-brand file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-foreground hover:file:bg-brand-dark"
+              />
+              {supportingProofFile && <p className="mt-2 text-xs text-muted-foreground">Selected: {supportingProofFile.name}</p>}
+            </div>
           </Section>
         )}
 
@@ -1209,7 +1377,7 @@ function Select({
           placeholder="Select..."
           hideLabel
           ariaLabel={label}
-          required={required}
+          required={required === true}
           options={options.map((option) => ({ value: option, label: option }))}
         />
       </div>

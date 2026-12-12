@@ -102,7 +102,15 @@ export type OrganizationInput = {
   organizationType: import("./organization-type").OrganizationType;
 };
 
+export type SupportingProof = {
+  url: string;
+  name: string;
+  type: "image/jpeg" | "image/png" | "application/pdf";
+  size: number;
+};
+
 export type RegistrationInput = {
+  idNo: string;
   firstName: string;
   middleName: string;
   lastName: string;
@@ -124,6 +132,7 @@ export type RegistrationInput = {
   employmentStatus: "employed" | "unemployed" | "unknown";
   employment: EmploymentInput | null;
   organization: OrganizationInput | null;
+  supportingProof: SupportingProof | null;
 };
 
 export type RegistrationResult =
