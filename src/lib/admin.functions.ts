@@ -15,6 +15,7 @@ import {
   verifyAlumniRecord,
 } from "./admin.server";
 import { importAlumniCsv, listImportHistory } from "./admin-import.server";
+import { isValidMsuStudentId, MSU_STUDENT_ID_FORMAT_MESSAGE } from "./student-id";
 
 const recordSchema = z.object({
   id: z.number().int().positive(),
@@ -58,6 +59,13 @@ const addressSchema = z.object({
 });
 
 const saveAlumniSchema = z.object({
+  idNo: z
+    .string()
+    .trim()
+    .max(50)
+    .optional()
+    .default("")
+    .refine((value) => value === "" || isValidMsuStudentId(value), { message: MSU_STUDENT_ID_FORMAT_MESSAGE }),
   fullName: z.string().trim().min(1, "Enter the alumni's full name.").max(150),
   gender: z.enum(["Male", "Female"]),
   birthDate: z.string(),

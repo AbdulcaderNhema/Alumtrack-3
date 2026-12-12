@@ -5,6 +5,7 @@ import {
   alumniNameMatches,
   normalizeNamePart,
   normalizeStudentId,
+  studentIdMatchKey,
   type AlumniNameParts,
 } from "./student-id";
 
@@ -107,16 +108,21 @@ export async function inspectAlumniMatch(input: {
     return { matchType: "new_alumnus", message: "", idExists: false, nameMatches: false, claimed: false, batchYearMatches: true };
   }
 
+  const idMatchKey = studentIdMatchKey(idNo);
+  const profileIdMatch = "REPLACE(REPLACE(TRIM(COALESCE(p.id_no, '')), '-', ''), ' ', '')";
+  const schoolIdMatch = "REPLACE(REPLACE(TRIM(COALESCE(e.school_id_no, '')), '-', ''), ' ', '')";
   const [rows] = await getPool().query<AlumniMatchRow[]>(
     `SELECT p.id, p.user_id, p.first_name, p.middle_name, p.last_name, p.batch_year,
             p.is_claimed, p.verification_status,
             u.is_active AS user_is_active, u.email AS user_email
        FROM alumni_profiles p
        LEFT JOIN users u ON u.id = p.user_id
-      WHERE p.id_no = ?
+       LEFT JOIN alumni_education e
+         ON e.user_id = p.user_id AND e.level = 'Baccalaureate Degree'
+      WHERE (${profileIdMatch} = ? OR ${schoolIdMatch} = ?)
         AND COALESCE(p.is_deleted, 0) = 0
       LIMIT 1`,
-    [idNo],
+    [idMatchKey, idMatchKey],
   );
 
   const row = rows[0];

@@ -3,21 +3,41 @@
 export const MSU_STUDENT_ID_MIN_YEAR = 1961;
 export const MSU_STUDENT_ID_MAX_YEAR = 2026;
 export const MSU_STUDENT_ID_FORMAT_MESSAGE =
-  "Enter a valid MSU Student ID in YYYY-XXXXXX or YYYY-XXXXXXX format (admission year 1961–2026), e.g. 2020-251255.";
+  "Enter a valid MSU Student ID: 9-digit MSU Main Campus ID (e.g. 202316099), legacy YYYY-XXXXXX, or YYYY-XXXXXXX; admission year 1961–2026.";
+export const MSU_STUDENT_ID_HELPER_TEXT = "9-digit MSU Main Campus ID (e.g., 202316099)";
 
-/** Accept the official MSU forms `YYYY-XXXXXX` and `YYYY-XXXXXXX`. */
+/** Normalized format; year bounds are checked separately by `isValidMsuStudentId`. */
 export const MSU_STUDENT_ID_PATTERN =
-  /^(196[1-9]|19[7-9]\d|20[0-1]\d|202[0-6])-\d{6,7}$/;
+  /^(?:\d{4}\d{5}|(?:196[1-9]|19[7-9]\d|20[0-1]\d|202[0-6])-\d{6,7})$/;
 
 export function normalizeStudentId(value: string | null | undefined): string {
   return String(value ?? "").trim().replace(/\s+/g, "").toUpperCase();
 }
 
+/** Digit key used for cross-matching; optional hyphens are intentionally stripped. */
+export function studentIdMatchKey(value: string | null | undefined): string {
+  return normalizeStudentId(value).replace(/-/g, "");
+}
+
 export function isValidMsuStudentId(value: string | null | undefined): boolean {
   const normalized = normalizeStudentId(value);
-  const match = /^((?:19|20)\d{2})-\d{6,7}$/.exec(normalized);
-  if (!match) return false;
-  const admissionYear = Number(match[1]);
+  let admissionYearText: string | undefined;
+  let hasRealMsuShape = false;
+
+  const nineDigit = /^(\d{4})\d{5}$/.exec(normalized);
+  if (nineDigit) {
+    admissionYearText = nineDigit[1];
+    hasRealMsuShape = true;
+  } else {
+    const legacy = /^((?:19|20)\d{2})-\d{6,7}$/.exec(normalized);
+    if (legacy) {
+      admissionYearText = legacy[1];
+      hasRealMsuShape = true;
+    }
+  }
+  if (!hasRealMsuShape || !admissionYearText) return false;
+
+  const admissionYear = Number(admissionYearText);
   const currentYear = new Date().getFullYear();
   const maximumYear = Math.min(MSU_STUDENT_ID_MAX_YEAR, currentYear);
   return admissionYear >= MSU_STUDENT_ID_MIN_YEAR && admissionYear <= maximumYear;

@@ -177,6 +177,7 @@ export type AdminActionResult = { ok: true; message: string } | { ok: false; mes
 
 /** Full payload from the Admin Add/Edit modal (Phases 1-5). */
 export type AdminAlumniSaveInput = {
+  idNo?: string;
   fullName: string;
   gender: string;
   birthDate: string;

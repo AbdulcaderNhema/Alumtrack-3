@@ -139,6 +139,13 @@ async function insertOrganization(
   );
 }
 
+function syncedEducationRecords(input: RegistrationInput): RegistrationInput["education"] {
+  const idNo = normalizeStudentId(input.idNo);
+  return input.education.map((education) =>
+    education.level === "Baccalaureate Degree" ? { ...education, schoolIdNo: idNo } : education,
+  );
+}
+
 async function replaceRelatedRecords(connection: Connection, userId: number, input: RegistrationInput): Promise<void> {
   const currentAddress = input.currentAddress;
   const homeAddress = input.sameAddress ? currentAddress : input.homeAddress;
@@ -148,7 +155,7 @@ async function replaceRelatedRecords(connection: Connection, userId: number, inp
   await insertAddress(connection, userId, "home", homeAddress);
 
   await connection.execute("DELETE FROM alumni_education WHERE user_id = ?", [userId]);
-  for (const education of input.education) await insertEducation(connection, userId, education);
+  for (const education of syncedEducationRecords(input)) await insertEducation(connection, userId, education);
 
   await connection.execute("DELETE FROM alumni_employment WHERE user_id = ?", [userId]);
   if (input.employmentStatus === "employed" && input.employment) {
@@ -368,7 +375,7 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
     await insertAddress(connection, userId, "current", currentAddress);
     await insertAddress(connection, userId, "home", homeAddress);
 
-    for (const education of input.education) {
+    for (const education of syncedEducationRecords(input)) {
       await insertEducation(connection, userId, education);
     }
 

@@ -126,6 +126,7 @@ type FieldKey =
   | "dateGraduated"
   | "campus"
   | "msuId"
+  | "idNo"
   | "employmentStatus"
   | "employer"
   | "sector"
@@ -268,6 +269,7 @@ const HEADER_ALIASES: Record<FieldKey, string[]> = {
   ],
   msuId: [
     "school_id",
+    "school_id_no",
     "student_id",
     "MSU ID No.",
     "MSU ID",
@@ -275,6 +277,14 @@ const HEADER_ALIASES: Record<FieldKey, string[]> = {
     "School ID No.",
     "Student ID",
     "ID Number",
+  ],
+  idNo: [
+    "id_no",
+    "idNo",
+    "MSU Student ID",
+    "MSU Student ID No.",
+    "Student ID No.",
+    "Real Student ID",
   ],
   employmentStatus: ["employment_status", "Employment Status", "Job Status", "Employment"],
   employer: [
@@ -960,7 +970,8 @@ async function importRow(
   // Re-import matching: prefer the account email, then the School ID No. so a
   // repeated file updates the same alumnus instead of creating duplicates.
   const schoolId = clamp(get("msuId"), 50);
-  const idNo = clamp(get("msuId"), 50);
+  const idNo = clamp(get("idNo") || schoolId, 50);
+  const schoolIdNo = schoolId || idNo;
   const rawEmail = get("email").trim().toLowerCase();
   let existingUser: ExistingUserRow | undefined;
   if (EMAIL_PATTERN.test(rawEmail)) {
@@ -980,14 +991,25 @@ async function importRow(
     );
     existingUser = rows[0];
   }
-  if (idNo) {
+  if (idNo || schoolIdNo) {
     const [identityRows] = await connection.execute<Array<RowDataPacket & { user_id: number }>>(
-      "SELECT user_id FROM alumni_profiles WHERE id_no = ? AND COALESCE(is_deleted, 0) = 0 LIMIT 1",
-      [idNo],
+      `SELECT p.user_id
+         FROM alumni_profiles p
+         LEFT JOIN alumni_education e
+           ON e.user_id = p.user_id AND e.level = 'Baccalaureate Degree'
+        WHERE (
+          REPLACE(REPLACE(TRIM(COALESCE(p.id_no, '')), '-', ''), ' ', '') =
+            REPLACE(REPLACE(TRIM(?), '-', ''), ' ', '')
+          OR REPLACE(REPLACE(TRIM(COALESCE(e.school_id_no, '')), '-', ''), ' ', '') =
+            REPLACE(REPLACE(TRIM(?), '-', ''), ' ', '')
+        )
+          AND COALESCE(p.is_deleted, 0) = 0
+        LIMIT 1`,
+      [idNo || schoolIdNo, schoolIdNo || idNo],
     );
     const identityOwner = identityRows[0];
     if (identityOwner && identityOwner.user_id !== existingUser?.id) {
-      throw new Error(`Student ID "${idNo}" already belongs to another alumni record.`);
+      throw new Error(`Student ID "${idNo || schoolIdNo}" already belongs to another alumni record.`);
     }
   }
   const email = resolveEmail(
@@ -1224,7 +1246,7 @@ async function importRow(
       [
         userId,
         degreeLevel,
-        optional(msuId, 50),
+        optional(degreeLevel === "Baccalaureate Degree" ? idNo || schoolIdNo : schoolIdNo, 50),
         clamp(degree || "Not provided", 200),
         optional(major, 200),
         optional(college, 200),

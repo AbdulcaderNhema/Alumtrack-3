@@ -175,6 +175,7 @@ type OrganizationRow = RowDataPacket & {
 
 type ProfileOwnerRow = RowDataPacket & {
   user_id: number;
+  id_no: string | null;
   first_name: string;
   middle_name: string | null;
   last_name: string;
@@ -597,7 +598,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
 async function findProfileOwner(profileId: number): Promise<ProfileOwnerRow | null> {
   await ensureSoftDeleteColumns();
   const [rows] = await getPool().execute<ProfileOwnerRow[]>(
-    `SELECT p.user_id, p.first_name, p.middle_name, p.last_name
+    `SELECT p.user_id, p.id_no, p.first_name, p.middle_name, p.last_name
        FROM alumni_profiles p
       WHERE p.id = ? AND COALESCE(p.is_deleted, 0) = 0
       LIMIT 1`,
@@ -680,7 +681,7 @@ export async function deleteAlumniRecord(profileId: number): Promise<AdminAction
   try {
     await ensureSoftDeleteColumns();
     const [rows] = await connection.execute<ProfileOwnerRow[]>(
-      `SELECT p.user_id, p.first_name, p.middle_name, p.last_name
+      `SELECT p.user_id, p.id_no, p.first_name, p.middle_name, p.last_name
          FROM alumni_profiles p
         WHERE p.id = ? AND COALESCE(p.is_deleted, 0) = 0
         LIMIT 1`,
@@ -766,6 +767,19 @@ function splitFullName(fullName: string): { first: string; middle: string; last:
 function toBatchYear(batch: string): number | null {
   const year = Number(batch);
   return Number.isFinite(year) && year > 1900 && year < 2100 ? Math.floor(year) : null;
+}
+
+function unifiedStudentIdNo(input: AdminAlumniSaveInput): string {
+  const baccalaureate = input.education.find((entry) => entry.level === "Baccalaureate Degree");
+  return (input.idNo?.trim() || baccalaureate?.schoolIdNo.trim() || "").slice(0, 50);
+}
+
+function unifiedEducation(input: AdminAlumniSaveInput): AdminAlumniSaveInput["education"] {
+  const idNo = unifiedStudentIdNo(input);
+  if (!idNo) return input.education;
+  return input.education.map((entry) =>
+    entry.level === "Baccalaureate Degree" ? { ...entry, schoolIdNo: idNo } : entry,
+  );
 }
 
 async function saveEducation(
@@ -984,7 +998,7 @@ export async function updateAlumniRecord(
   const connection = await pool.getConnection();
   try {
     const [owners] = await connection.execute<ProfileOwnerRow[]>(
-      `SELECT p.user_id, p.first_name, p.middle_name, p.last_name
+      `SELECT p.user_id, p.id_no, p.first_name, p.middle_name, p.last_name
          FROM alumni_profiles p
         WHERE p.id = ?
         LIMIT 1`,
@@ -994,6 +1008,8 @@ export async function updateAlumniRecord(
     if (!owner) return { ok: false, message: "That alumni record no longer exists." };
     const userId = owner.user_id;
     const fields = profileFields(input);
+    const idNo = unifiedStudentIdNo(input) || owner.id_no?.trim() || "";
+    const education = unifiedEducation({ ...input, idNo });
 
     await connection.beginTransaction();
 
@@ -1020,7 +1036,8 @@ export async function updateAlumniRecord(
               age = ?, ethnicity = ?, birth_place = ?, religion = ?, mobile_number = ?,
               contact_email = ?, akan_email = ?, facebook = ?, course = ?, college = ?,
               batch_year = ?, employment_status = ?, current_position = ?, current_company = ?,
-              current_region = ?, current_city = ?, current_country = ?, latitude = ?, longitude = ?
+              current_region = ?, current_city = ?, current_country = ?, latitude = ?, longitude = ?,
+              id_no = ?
         WHERE id = ?`,
       [
         fields.last,
@@ -1048,13 +1065,14 @@ export async function updateAlumniRecord(
         fields.location.country,
         fields.location.lat,
         fields.location.lng,
+        idNo || null,
         input.id,
       ],
     );
 
     await upsertAddressRow(connection, userId, "current", input.currentAddress);
     await upsertAddressRow(connection, userId, "home", input.homeAddress);
-    await saveEducation(connection, userId, input.education);
+    await saveEducation(connection, userId, education);
     await ensureEmploymentDateColumns();
     await saveEmployment(connection, userId, fields.employment);
     await saveOrganization(connection, userId, input.organization);
@@ -1092,6 +1110,8 @@ export async function createAlumniRecord(input: AdminAlumniSaveInput): Promise<A
   }
 
   const fields = profileFields(input);
+  const idNo = unifiedStudentIdNo(input);
+  const education = unifiedEducation(input);
   const email = (
     input.contactEmail.trim() ||
     `${fields.displayName.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@alumtrack.local`
@@ -1121,8 +1141,8 @@ export async function createAlumniRecord(input: AdminAlumniSaveInput): Promise<A
          (user_id, last_name, first_name, middle_name, gender, birth_date, age, ethnicity,
           birth_place, religion, mobile_number, contact_email, akan_email, facebook, course,
           college, batch_year, employment_status, current_position, current_company, current_region,
-          current_city, current_country, latitude, longitude, verification_status, verified_at, verified_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', UTC_TIMESTAMP(), ?)`,
+          current_city, current_country, latitude, longitude, verification_status, verified_at, verified_by, id_no)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', UTC_TIMESTAMP(), ?, ?)`,
       [
         userId,
         fields.last,
@@ -1150,13 +1170,14 @@ export async function createAlumniRecord(input: AdminAlumniSaveInput): Promise<A
         fields.location.lat,
         fields.location.lng,
         admin.id,
+        idNo || null,
       ],
     );
     const profileId = profileResult.insertId;
 
     await upsertAddressRow(connection, userId, "current", input.currentAddress);
     await upsertAddressRow(connection, userId, "home", input.homeAddress);
-    await saveEducation(connection, userId, input.education);
+    await saveEducation(connection, userId, education);
     await ensureEmploymentDateColumns();
     await saveEmployment(connection, userId, fields.employment);
     await saveOrganization(connection, userId, input.organization);

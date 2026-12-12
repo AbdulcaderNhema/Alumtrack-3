@@ -63,6 +63,7 @@ import type {
 import { calculateAge, toIsoDate } from "@/lib/profile-format";
 import { formatPhoneDisplay, nameCase, titleCase, uppercaseClean } from "@/lib/input-format";
 import { formatDuration, yearsAssumed } from "@/lib/employment-duration";
+import { isValidMsuStudentId, MSU_STUDENT_ID_FORMAT_MESSAGE, normalizeStudentId } from "@/lib/student-id";
 import { sendYearlyProfileUpdateRemindersData } from "@/lib/yearly-profile-reminder.functions";
 import {
   primaryEducationRecord,
@@ -712,6 +713,7 @@ function AdminAlumni() {
   const [wizardDob, setWizardDob] = useState("");
   const [wizardAge, setWizardAge] = useState("");
   const [wizardFullName, setWizardFullName] = useState("");
+  const [wizardIdNo, setWizardIdNo] = useState("");
   const [wizardEthnicity, setWizardEthnicity] = useState("");
   const [wizardBirthPlace, setWizardBirthPlace] = useState("");
   const [wizardReligion, setWizardReligion] = useState("");
@@ -760,6 +762,10 @@ function AdminAlumni() {
     setWizardAkanEmail(safeString(record?.akanEmail ?? ""));
     setWizardFacebook(safeString(record?.facebook ?? ""));
     const education = Array.isArray(record?.education) ? record.education : [];
+    setWizardIdNo(
+      safeString(record?.idNo ?? "") ||
+        safeString(education.find((entry) => entry.level === "Baccalaureate Degree")?.schoolIdNo ?? ""),
+    );
     setDegreeTypes(
       education.map((entry) => safeString(entry.level).trim() || "Baccalaureate Degree"),
     );
@@ -1030,6 +1036,10 @@ function AdminAlumni() {
   };
 
   const handleSave = async () => {
+    if (wizardIdNo.trim() && !isValidMsuStudentId(wizardIdNo)) {
+      setActionMessage({ tone: "error", text: MSU_STUDENT_ID_FORMAT_MESSAGE });
+      return;
+    }
     setSaving(true);
     try {
       if (wizardGender !== "Male" && wizardGender !== "Female") {
@@ -1041,6 +1051,7 @@ function AdminAlumni() {
       const payloadEmploymentStatus: "employed" | "unemployed" | "unknown" =
         employed === "employed" ? "employed" : employed === "unemployed" ? "unemployed" : "unknown";
       const payload = {
+        idNo: normalizeStudentId(wizardIdNo),
         fullName: wizardFullName,
         gender: payloadGender,
         birthDate: wizardDob,
@@ -2222,6 +2233,25 @@ function AdminAlumni() {
                     value={wizardFullName}
                     onChange={(value) => setWizardFullName(nameCase(value))}
                   />
+                  <LabeledInput
+                    label="MSU Student ID"
+                    value={wizardIdNo}
+                    onChange={(value) => {
+                      const idNo = normalizeStudentId(value);
+                      setWizardIdNo(idNo);
+                      setWizardDegreeDetails((previous) => ({
+                        ...previous,
+                        "Baccalaureate Degree": {
+                          ...(previous["Baccalaureate Degree"] ?? emptyDegreeDetail()),
+                          schoolIdNo: idNo,
+                        },
+                      }));
+                    }}
+                    placeholder="e.g. 202316099"
+                  />
+                  <p className="-mt-2 text-xs text-muted-foreground">
+                    9-digit MSU Main Campus ID (e.g., 202316099). Legacy YYYY-XXXXXX / YYYY-XXXXXXX IDs remain supported.
+                  </p>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="block">
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -2344,8 +2374,8 @@ function AdminAlumni() {
                   <p className="text-xs text-muted-foreground">
                     Select every degree earned. Details are requested per degree. Baccalaureate
                     Degree is the primary (default) degree; Graduate and Post Graduate are used only
-                    when Baccalaureate is not selected. School ID No. stays here in Phase 3 only -
-                    there is no separate ID Number field in Phase 1.
+                    when Baccalaureate is not selected. Baccalaureate School ID No. is synced
+                    from MSU Student ID in Phase 1; other school IDs remain in Phase 3.
                   </p>
                   <div className="grid gap-2 sm:grid-cols-3">
                     {DEGREE_TYPES.map((d) => (
@@ -2382,9 +2412,12 @@ function AdminAlumni() {
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         <LabeledInput
                           label="School ID No."
-                          value={wizardDegreeDetails[d]?.schoolIdNo ?? ""}
-                          onChange={(value) => updateWizardDegree(d, "schoolIdNo", value)}
-                          placeholder="e.g. 2020-30124"
+                          value={d === "Baccalaureate Degree" ? wizardIdNo : (wizardDegreeDetails[d]?.schoolIdNo ?? "")}
+                          onChange={(value) => {
+                            if (d !== "Baccalaureate Degree") updateWizardDegree(d, "schoolIdNo", value);
+                          }}
+                          placeholder={d === "Baccalaureate Degree" ? "Synced with MSU Student ID" : "School ID No."}
+                          disabled={d === "Baccalaureate Degree"}
                         />
                         {d === "Baccalaureate Degree" ? (
                           <CollegeCourseSelect

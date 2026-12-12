@@ -303,6 +303,7 @@ function buildPayload(form: FormState, supportingProof: SupportingProof | null =
       .map((level) => ({
         level,
         ...(form.degreeDetails[level] ?? emptyDegree()),
+        ...(level === "Baccalaureate Degree" ? { schoolIdNo: normalizeStudentId(form.idNo) } : {}),
       })),
     employmentStatus,
     employment:
@@ -379,6 +380,21 @@ function RegisterPage() {
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((previous) => ({ ...previous, [key]: value }));
+
+  const updateStudentId = (value: string) => {
+    const idNo = normalizeStudentId(value);
+    setForm((previous) => ({
+      ...previous,
+      idNo,
+      degreeDetails: {
+        ...previous.degreeDetails,
+        "Baccalaureate Degree": {
+          ...(previous.degreeDetails["Baccalaureate Degree"] ?? emptyDegree()),
+          schoolIdNo: idNo,
+        },
+      },
+    }));
+  };
 
   // Real-time OARCC cross-match. The registration server repeats every check;
   // this badge is advisory and cannot grant verification by itself.
@@ -762,10 +778,13 @@ function RegisterPage() {
               <Field
                 label="MSU Student ID"
                 value={form.idNo}
-                onChange={(value) => update("idNo", normalizeStudentId(value))}
-                placeholder="e.g. 2020-251255"
+                onChange={updateStudentId}
+                placeholder="e.g. 202316099"
                 required
               />
+              <p className="-mt-2 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                9-digit MSU Main Campus ID (e.g., 202316099). Legacy YYYY-XXXXXX / YYYY-XXXXXXX IDs are also accepted.
+              </p>
               <Field
                 label="Last Name"
                 value={form.lastName}
@@ -939,8 +958,8 @@ function RegisterPage() {
             <p className="mb-3 text-sm text-muted-foreground">
               Select every degree you have earned. Details are requested per degree. Baccalaureate
               Degree is the primary (default) degree; Graduate and Post Graduate are only used when
-              Baccalaureate is not selected. School ID No. lives here in Phase 3 only - there is no
-              separate ID Number field in Phase 1.
+              Baccalaureate is not selected. Baccalaureate School ID No. is synced from
+              MSU Student ID in Phase 1; other school IDs remain in Phase 3.
             </p>
             <div className="grid gap-2 sm:grid-cols-3">
               {DEGREES.map((degree) => (
@@ -979,9 +998,12 @@ function RegisterPage() {
                   <Grid>
                     <Field
                       label="School ID No."
-                      value={detail.schoolIdNo}
-                      onChange={(value) => updateDegree(degree, "schoolIdNo", value)}
-                      placeholder="e.g. 2020-30124"
+                      value={degree === "Baccalaureate Degree" ? form.idNo : detail.schoolIdNo}
+                      onChange={(value) => {
+                        if (degree !== "Baccalaureate Degree") updateDegree(degree, "schoolIdNo", value);
+                      }}
+                      placeholder={degree === "Baccalaureate Degree" ? "Synced with MSU Student ID" : "School ID No."}
+                      readOnly={degree === "Baccalaureate Degree"}
                     />
                     {degree === "Baccalaureate Degree" ? (
                       <CollegeCourseSelect
