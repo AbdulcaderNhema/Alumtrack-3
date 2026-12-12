@@ -1,6 +1,6 @@
 ﻿import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { PrivacyConsentModal } from "@/components/privacy-consent-modal";
 import { CountryPhoneInput, dialCodeForCountry } from "@/components/country-phone-input";
@@ -26,7 +26,18 @@ import {
   type RegistrationInput,
   type SupportingProof,
 } from "@/lib/registration.types";
-import { isValidMsuStudentId, MSU_STUDENT_ID_FORMAT_MESSAGE, normalizeStudentId } from "@/lib/student-id";
+import {
+  GLOBAL_ID_BLOCKED_MESSAGE,
+  isValidMsuStudentId,
+  MSU_STUDENT_ID_FORMAT_MESSAGE,
+  MSU_STUDENT_ID_HELPER_TEXT,
+  normalizeStudentId,
+  TIER_1_MATCH_MESSAGE,
+  TIER_2_MATCH_MESSAGE,
+  TIER_3_BLOCK_MESSAGE,
+  TIER_4_PROOF_CALLOUT,
+  TIER_4_PROOF_REQUIRED_MESSAGE,
+} from "@/lib/student-id";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
@@ -200,7 +211,26 @@ function trim(value: string): string {
   return value.trim();
 }
 
-function validateStep(step: number, form: FormState): string | null {
+type MatchState = { matchType: string; message: string };
+
+const IDLE_MATCH: MatchState = { matchType: "idle", message: "" };
+
+function phase1IdentityError(form: FormState, match: MatchState, proofs: File[]): string | null {
+  if (!trim(form.idNo)) return "Enter your MSU Student ID.";
+  if (!isValidMsuStudentId(trim(form.idNo))) return MSU_STUDENT_ID_FORMAT_MESSAGE;
+  if (match.matchType === "claimed_duplicate") {
+    return match.message || GLOBAL_ID_BLOCKED_MESSAGE;
+  }
+  if (match.matchType === "tier_identity_failed") {
+    return "Identity verification failed: Your Birth Date and at least two parts of your Full Name must match the OARCC official record for this Student ID.";
+  }
+  if (match.matchType === "tier_unlisted") {
+    if (proofs.length < 2 || proofs.length > 4) return TIER_4_PROOF_REQUIRED_MESSAGE;
+  }
+  return null;
+}
+
+function validateStep(step: number, form: FormState, match: MatchState = IDLE_MATCH, proofs: File[] = []): string | null {
   if (step === 0) {
     if (!trim(form.idNo)) return "Enter your MSU Student ID.";
     if (!isValidMsuStudentId(trim(form.idNo))) return MSU_STUDENT_ID_FORMAT_MESSAGE;
@@ -215,7 +245,7 @@ function validateStep(step: number, form: FormState): string | null {
       return "Enter a valid email address for your account.";
     if (form.password.length < 8) return "Use at least 8 characters for your password.";
     if (form.password !== form.confirmPassword) return "The passwords do not match.";
-    return null;
+    return phase1IdentityError(form, match, proofs);
   }
 
   if (step === 1) {
@@ -271,7 +301,7 @@ function validateStep(step: number, form: FormState): string | null {
   return null;
 }
 
-function buildPayload(form: FormState, supportingProof: SupportingProof | null = null): RegistrationInput {
+function buildPayload(form: FormState, supportingProofs: SupportingProof[] = []): RegistrationInput {
   const employmentStatus =
     form.employmentStatus === "employed"
       ? "employed"
@@ -330,7 +360,8 @@ function buildPayload(form: FormState, supportingProof: SupportingProof | null =
             organizationType: form.organization.organizationType,
           }
         : null,
-    supportingProof,
+    supportingProof: supportingProofs[0] ?? null,
+    supportingProofs,
   };
 }
 
@@ -374,9 +405,9 @@ function RegisterPage() {
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [doneMessage, setDoneMessage] = useState("");
-  const [supportingProofFile, setSupportingProofFile] = useState<File | null>(null);
-  const [matchType, setMatchType] = useState("idle");
-  const [matchMessage, setMatchMessage] = useState("");
+  const [supportingProofFiles, setSupportingProofFiles] = useState<File[]>([]);
+  const [matchState, setMatchState] = useState<MatchState>(IDLE_MATCH);
+  const [matchChecking, setMatchChecking] = useState(false);
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -405,18 +436,15 @@ function RegisterPage() {
     const lastName = form.lastName.trim();
 
     if (!idNo) {
-      setMatchType("idle");
-      setMatchMessage("");
+      setMatchState(IDLE_MATCH);
       return;
     }
     if (!isValidMsuStudentId(idNo)) {
-      setMatchType("invalid_format");
-      setMatchMessage(MSU_STUDENT_ID_FORMAT_MESSAGE);
+      setMatchState({ matchType: "invalid_format", message: MSU_STUDENT_ID_FORMAT_MESSAGE });
       return;
     }
-    if (!firstName || !lastName) {
-      setMatchType("idle");
-      setMatchMessage("");
+    if (!firstName || !lastName || !form.birthDate) {
+      setMatchState(IDLE_MATCH);
       return;
     }
 
@@ -433,18 +461,17 @@ function RegisterPage() {
               first_name: firstName,
               middle_name: middleName,
               last_name: lastName,
+              birth_date: form.birthDate,
               batch_year: Number(priorityBatchYear(selectedEducation)) || null,
             }),
             signal: controller.signal,
           });
           const result = (await response.json().catch(() => null)) as { ok?: boolean; matchType?: string; message?: string } | null;
           if (!active) return;
-          setMatchType(result?.matchType ?? "idle");
-          setMatchMessage(result?.message ?? "");
+          setMatchState({ matchType: result?.matchType ?? "idle", message: result?.message ?? "" });
         } catch (caught) {
           if (active && !(caught instanceof DOMException && caught.name === "AbortError")) {
-            setMatchType("unavailable");
-            setMatchMessage("OARCC records could not be checked right now.");
+            setMatchState({ matchType: "unavailable", message: "OARCC records could not be checked right now." });
           }
         }
       })();
@@ -455,7 +482,7 @@ function RegisterPage() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [form.idNo, form.firstName, form.middleName, form.lastName]);
+  }, [form.idNo, form.firstName, form.middleName, form.lastName, form.birthDate]);
 
   const setAccountEmail = (value: string) =>
     setForm((previous) => ({
@@ -541,6 +568,7 @@ function RegisterPage() {
 
   const last = step === PHASES.length - 1;
   const computedAge = form.birthDate ? calculateAge(form.birthDate) : "";
+  const proofRequired = matchState.matchType === "tier_unlisted";
 
   // Phase 3 dedup + Batch Year auto-sync (live preview of what the server
   // stores in `alumni_profiles.course / college / batch_year`): Course and
@@ -558,15 +586,56 @@ function RegisterPage() {
   const syncedCourse = primaryEducation?.degree.trim() || "-";
   const syncedCollege = primaryEducation?.college.trim() || "-";
 
-  const goToStep = (target: number) => {
+  const runMatchCheck = async (): Promise<MatchState> => {
+    const idNo = normalizeStudentId(form.idNo);
+    if (!isValidMsuStudentId(idNo)) {
+      const next = { matchType: "invalid_format", message: MSU_STUDENT_ID_FORMAT_MESSAGE };
+      setMatchState(next);
+      return next;
+    }
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.birthDate) {
+      const next = IDLE_MATCH;
+      setMatchState(next);
+      return next;
+    }
+
+    setMatchChecking(true);
+    try {
+      const response = await fetch("/api/auth/verify-alumni-match", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id_no: idNo,
+          first_name: form.firstName.trim(),
+          middle_name: form.middleName.trim(),
+          last_name: form.lastName.trim(),
+          birth_date: form.birthDate,
+          batch_year: Number(priorityBatchYear(selectedEducation)) || null,
+        }),
+      });
+      const result = (await response.json().catch(() => null)) as { ok?: boolean; matchType?: string; message?: string } | null;
+      const next: MatchState = { matchType: result?.matchType ?? "unavailable", message: result?.message ?? "" };
+      setMatchState(next);
+      return next;
+    } catch {
+      const next: MatchState = { matchType: "unavailable", message: "OARCC records could not be checked right now." };
+      setMatchState(next);
+      return next;
+    } finally {
+      setMatchChecking(false);
+    }
+  };
+
+  const goToStep = async (target: number) => {
     if (target <= step) {
       setStep(target);
       setError(null);
       return;
     }
 
+    const freshMatch = step === 0 ? await runMatchCheck() : matchState;
     for (let index = step; index < target; index += 1) {
-      const message = validateStep(index, form);
+      const message = validateStep(index, form, freshMatch, supportingProofFiles);
       if (message) {
         setStep(index);
         setError(message);
@@ -578,8 +647,9 @@ function RegisterPage() {
     setError(null);
   };
 
-  const goNext = () => {
-    const message = validateStep(step, form);
+  const goNext = async () => {
+    const freshMatch = step === 0 ? await runMatchCheck() : matchState;
+    const message = validateStep(step, form, freshMatch, supportingProofFiles);
     if (message) {
       setError(message);
       return;
@@ -589,8 +659,9 @@ function RegisterPage() {
   };
 
   const submit = async () => {
+    const freshMatch = await runMatchCheck();
     for (let index = 0; index < PHASES.length; index += 1) {
-      const message = validateStep(index, form);
+      const message = validateStep(index, form, freshMatch, supportingProofFiles);
       if (message) {
         setStep(index);
         setError(message);
@@ -598,13 +669,8 @@ function RegisterPage() {
       }
     }
 
-    if (matchType === "claimed_duplicate") {
-      setStep(0);
-      setError(matchMessage || "This Student ID is already registered to an existing AlumTrack account.");
-      return;
-    }
-    if (supportingProofFile) {
-      const proofError = validateSupportingProof(supportingProofFile);
+    for (const proof of supportingProofFiles) {
+      const proofError = validateSupportingProof(proof);
       if (proofError) {
         setStep(0);
         setError(proofError);
@@ -616,8 +682,9 @@ function RegisterPage() {
     setPending(true);
 
     try {
-      const supportingProof = supportingProofFile ? await uploadSupportingProof(supportingProofFile) : null;
-      const result = await registerAlumni({ data: buildPayload(form, supportingProof) });
+      const uploadedProofs: SupportingProof[] = [];
+      for (const proof of supportingProofFiles) uploadedProofs.push(await uploadSupportingProof(proof));
+      const result = await registerAlumni({ data: buildPayload(form, uploadedProofs) });
       if (!result.ok) {
         setError(result.message);
         return;
@@ -697,7 +764,7 @@ function RegisterPage() {
           <li key={phase}>
             <button
               type="button"
-              onClick={() => goToStep(index)}
+              onClick={() => void goToStep(index)}
               className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
                 index === step
                   ? "border-brand bg-brand text-brand-foreground"
@@ -719,7 +786,7 @@ function RegisterPage() {
         onSubmit={(event) => {
           event.preventDefault();
           if (last) void submit();
-          else goNext();
+          else void goNext();
         }}
         className="mt-6 rounded-xl border-t-4 border-brand bg-card p-6 shadow-sm sm:p-8"
       >
@@ -783,7 +850,7 @@ function RegisterPage() {
                 required
               />
               <p className="-mt-2 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
-                9-digit MSU Main Campus ID (e.g., 202316099). Legacy YYYY-XXXXXX / YYYY-XXXXXXX IDs are also accepted.
+                {MSU_STUDENT_ID_HELPER_TEXT}
               </p>
               <Field
                 label="Last Name"
@@ -845,50 +912,96 @@ function RegisterPage() {
               />
             </Grid>
 
-            {matchType === "unclaimed_match" && (
+            {matchState.matchType === "tier_full_match" && (
               <p role="status" className="mt-4 rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm font-semibold text-success">
-                {matchMessage || "✓ Matched with OARCC Official Record — Eligible for Automatic Verification"}
+                {matchState.message || TIER_1_MATCH_MESSAGE}
               </p>
             )}
-            {matchType === "claimed_duplicate" && (
-              <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
-                {matchMessage}
+            {matchState.matchType === "tier_partial_name_match" && (
+              <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                {matchState.message || TIER_2_MATCH_MESSAGE}
               </p>
             )}
-            {matchType === "name_mismatch" && (
-              <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
-                {matchMessage} Name Mismatch Alert - OARCC review required.
+            {matchState.matchType === "claimed_duplicate" && (
+              <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                {matchState.message || GLOBAL_ID_BLOCKED_MESSAGE}
               </p>
             )}
-            {matchType === "invalid_format" && matchMessage && (
+            {matchState.matchType === "tier_identity_failed" && (
+              <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                {matchState.message || TIER_3_BLOCK_MESSAGE}
+              </p>
+            )}
+            {matchState.matchType === "invalid_format" && matchState.message && (
               <p className="mt-4 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                {matchMessage}
+                {matchState.message}
               </p>
             )}
 
-            <div className="mt-4 rounded-lg border border-border bg-muted/30 p-4">
-              <label className="text-sm font-semibold text-foreground" htmlFor="supporting-proof">
-                Supporting Proof (Optional)
-              </label>
-              <p className="mt-1 text-xs text-muted-foreground">
-                School ID, Alumni ID, Diploma, or TOR - JPG, PNG, or PDF, up to 30 MB.
-              </p>
+            <div
+              className={`mt-4 rounded-lg p-4 ${
+                proofRequired ? "border border-red-500 bg-red-50/70" : "border border-border bg-muted/30"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <label htmlFor="supporting-proof" className={`text-sm font-bold ${proofRequired ? "text-red-700" : "text-foreground"}`}>
+                    {proofRequired ? "Supporting Proof (Required — Upload 2 to 4 Files)*" : "Supporting Proof (Optional)"}
+                  </label>
+                  <p className={`mt-1 text-xs ${proofRequired ? "font-medium text-red-700" : "text-muted-foreground"}`}>
+                    {proofRequired
+                      ? "JPG, PNG, or PDF, up to 30 MB each."
+                      : "School ID, Alumni ID, Diploma, or TOR - JPG, PNG, or PDF, up to 30 MB."}
+                  </p>
+                </div>
+                {proofRequired && <AlertTriangle className="mt-0.5 size-5 shrink-0 text-red-600" aria-hidden="true" />}
+              </div>
+
+              {proofRequired && (
+                <p role="alert" className="mt-3 rounded-md border border-red-300 bg-white/70 px-3 py-2 text-xs leading-relaxed text-red-700">
+                  {TIER_4_PROOF_CALLOUT}
+                </p>
+              )}
+
               <input
                 id="supporting-proof"
                 type="file"
+                multiple
                 accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
                 onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  setSupportingProofFile(file);
-                  if (file) {
-                    const proofError = validateSupportingProof(file);
-                    if (proofError) setError(proofError);
-                    else setError(null);
-                  }
+                  const selected = Array.from(event.currentTarget.files ?? []);
+                  const invalid = selected.map(validateSupportingProof).find(Boolean);
+                  if (invalid) setError(invalid);
+                  else setError(null);
+                  setSupportingProofFiles(selected);
+                  event.currentTarget.value = "";
                 }}
                 className="mt-3 block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-brand file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-foreground hover:file:bg-brand-dark"
               />
-              {supportingProofFile && <p className="mt-2 text-xs text-muted-foreground">Selected: {supportingProofFile.name}</p>}
+
+              {supportingProofFiles.length > 0 && (
+                <ul className="mt-3 space-y-2">
+                  {supportingProofFiles.map((file, index) => (
+                    <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground">
+                      <span className="min-w-0 truncate">{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSupportingProofFiles((files) => files.filter((_, fileIndex) => fileIndex !== index))}
+                        aria-label={`Remove ${file.name}`}
+                        className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-red-600"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {proofRequired && (
+                <p className={`mt-3 text-xs font-semibold ${supportingProofFiles.length >= 2 && supportingProofFiles.length <= 4 ? "text-success" : "text-red-700"}`}>
+                  {supportingProofFiles.length} / 4 files uploaded — minimum 2 required
+                </p>
+              )}
+              {matchChecking && <p className="mt-3 text-xs text-muted-foreground">Checking OARCC records…</p>}
             </div>
           </Section>
         )}

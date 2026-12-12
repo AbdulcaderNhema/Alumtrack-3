@@ -2,24 +2,30 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "./db.server";
 import {
-  alumniNameMatches,
+  countMatchingNameParts,
+  GLOBAL_ID_BLOCKED_MESSAGE,
+  isNineDigitMsuStudentId,
+  normalizeBirthDateKey,
   normalizeNamePart,
   normalizeStudentId,
   studentIdMatchKey,
+  TIER_1_MATCH_MESSAGE,
+  TIER_2_MATCH_MESSAGE,
+  TIER_3_BLOCK_MESSAGE,
   type AlumniNameParts,
 } from "./student-id";
 
-export const IDENTITY_CLAIM_BLOCKED_MESSAGE =
-  "This Student ID is already registered to an existing AlumTrack account. If this is your ID, please sign in or contact OARCC to prevent unauthorized identity use.";
-export const OARCC_NAME_MISMATCH_MESSAGE =
-  "Student ID found in OARCC records, but the name entered does not match our official record.";
-export const AUTO_VERIFIED_MESSAGE = "✓ Matched with OARCC Official Record — Eligible for Automatic Verification";
+export const IDENTITY_CLAIM_BLOCKED_MESSAGE = GLOBAL_ID_BLOCKED_MESSAGE;
+export const OARCC_NAME_MISMATCH_MESSAGE = TIER_2_MATCH_MESSAGE;
+export const AUTO_VERIFIED_MESSAGE = TIER_1_MATCH_MESSAGE;
 
 export type AlumniMatchType =
   | "claimed_duplicate"
-  | "unclaimed_match"
-  | "name_mismatch"
-  | "new_alumnus";
+  | "tier_full_match"
+  | "tier_partial_name_match"
+  | "tier_identity_failed"
+  | "tier_unlisted"
+  | "tier_unlisted_legacy";
 
 export type AlumniMatchResult = {
   matchType: AlumniMatchType;
@@ -27,9 +33,12 @@ export type AlumniMatchResult = {
   /** Internal profile id; never returned by the public real-time endpoint. */
   profileId?: number;
   userId?: number;
-  /** Whether `id_no` exists in any OARCC/claimed/unclaimed profile. */
+  /** Whether the normalized ID exists in any OARCC/claimed/unclaimed profile. */
   idExists: boolean;
-  nameMatches: boolean;
+  /** Number of matching official name parts (0–3). */
+  namePartsMatched: number;
+  /** Whether the submitted birth date matches the official record. */
+  birthDateMatches: boolean;
   claimed: boolean;
   batchYearMatches: boolean;
 };
@@ -40,6 +49,7 @@ type AlumniMatchRow = RowDataPacket & {
   first_name: string | null;
   middle_name: string | null;
   last_name: string | null;
+  birth_date: Date | string | null;
   batch_year: number | string | null;
   is_claimed: number | boolean | null;
   verification_status: string | null;
@@ -73,6 +83,7 @@ export function ensureAlumniIdentitySchema(): Promise<void> {
     await addColumnIfMissing("alumni_profiles", "supporting_proof_name", "VARCHAR(255) NULL");
     await addColumnIfMissing("alumni_profiles", "supporting_proof_type", "VARCHAR(100) NULL");
     await addColumnIfMissing("alumni_profiles", "supporting_proof_size", "BIGINT UNSIGNED NULL");
+    await addColumnIfMissing("alumni_profiles", "supporting_proofs_json", "LONGTEXT NULL");
 
     const [indexes] = await getPool().query<Array<RowDataPacket & { INDEX_NAME: string }>>(
       `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
@@ -99,67 +110,107 @@ export async function inspectAlumniMatch(input: {
   firstName: string;
   middleName?: string;
   lastName: string;
+  birthDate?: string | null;
   batchYear?: number | string | null;
 }): Promise<AlumniMatchResult> {
   await ensureAlumniIdentitySchema();
 
   const idNo = normalizeStudentId(input.idNo);
-  if (!idNo) {
-    return { matchType: "new_alumnus", message: "", idExists: false, nameMatches: false, claimed: false, batchYearMatches: true };
-  }
+  const unlisted = (): AlumniMatchResult => ({
+    matchType: isNineDigitMsuStudentId(idNo) ? "tier_unlisted" : "tier_unlisted_legacy",
+    message: "",
+    idExists: false,
+    namePartsMatched: 0,
+    birthDateMatches: false,
+    claimed: false,
+    batchYearMatches: true,
+  });
+  if (!idNo) return unlisted();
 
   const idMatchKey = studentIdMatchKey(idNo);
-  const profileIdMatch = "REPLACE(REPLACE(TRIM(COALESCE(p.id_no, '')), '-', ''), ' ', '')";
-  const schoolIdMatch = "REPLACE(REPLACE(TRIM(COALESCE(e.school_id_no, '')), '-', ''), ' ', '')";
+  const normalizedIdExpr = (column: string) =>
+    `REPLACE(REPLACE(TRIM(COALESCE(${column}, '')), '-', ''), ' ', '')`;
+  const idNoExpr = normalizedIdExpr("p.id_no");
+  const submittedIdExpr = normalizedIdExpr("p.submitted_id_no");
+  const schoolIdExpr = normalizedIdExpr("e.school_id_no");
   const [rows] = await getPool().query<AlumniMatchRow[]>(
-    `SELECT p.id, p.user_id, p.first_name, p.middle_name, p.last_name, p.batch_year,
+    `SELECT p.id, p.user_id, p.first_name, p.middle_name, p.last_name, p.birth_date, p.batch_year,
             p.is_claimed, p.verification_status,
             u.is_active AS user_is_active, u.email AS user_email
        FROM alumni_profiles p
        LEFT JOIN users u ON u.id = p.user_id
-       LEFT JOIN alumni_education e
-         ON e.user_id = p.user_id AND e.level = 'Baccalaureate Degree'
-      WHERE (${profileIdMatch} = ? OR ${schoolIdMatch} = ?)
-        AND COALESCE(p.is_deleted, 0) = 0
-      LIMIT 1`,
-    [idMatchKey, idMatchKey],
+       LEFT JOIN alumni_education e ON e.user_id = p.user_id
+      WHERE (${idNoExpr} = ? OR ${submittedIdExpr} = ? OR ${schoolIdExpr} = ?)
+        AND COALESCE(p.is_deleted, 0) = 0`,
+    [idMatchKey, idMatchKey, idMatchKey],
   );
 
-  const row = rows[0];
-  if (!row) {
-    return { matchType: "new_alumnus", message: "", idExists: false, nameMatches: false, claimed: false, batchYearMatches: true };
-  }
+  if (rows.length === 0) return unlisted();
 
-  const officialName: AlumniNameParts = {
-    firstName: row.first_name ?? "",
-    middleName: row.middle_name ?? "",
-    lastName: row.last_name ?? "",
-  };
   const enteredName: AlumniNameParts = {
     firstName: input.firstName,
     middleName: input.middleName ?? "",
     lastName: input.lastName,
   };
-  const nameMatches = alumniNameMatches(enteredName, officialName);
-  const claimed = Number(row.is_claimed ?? 1) === 1;
-  const activeLogin = Number(row.user_is_active ?? 1) === 1 && Boolean(row.user_email?.trim());
-  const effectiveClaimed = claimed || activeLogin;
+  const enteredBirthDate = normalizeBirthDateKey(input.birthDate ?? null);
 
-  const requestedBatch = Number(input.batchYear ?? 0);
-  const officialBatch = Number(row.batch_year ?? 0);
-  const batchYearMatches =
-    !Number.isFinite(requestedBatch) || requestedBatch <= 0 || !officialBatch || requestedBatch === officialBatch;
+  const scored = rows.map((row) => {
+    const officialName: AlumniNameParts = {
+      firstName: row.first_name ?? "",
+      middleName: row.middle_name ?? "",
+      lastName: row.last_name ?? "",
+    };
+    const namePartsMatched = countMatchingNameParts(enteredName, officialName);
+    const birthDateMatches =
+      Boolean(enteredBirthDate) && enteredBirthDate === normalizeBirthDateKey(row.birth_date);
+    const claimed = Number(row.is_claimed ?? 1) === 1;
+    const activeLogin = Number(row.user_is_active ?? 1) === 1 && Boolean(row.user_email?.trim());
+    const globallyBlocked = claimed || (row.verification_status === "verified" && activeLogin);
+    const requestedBatch = Number(input.batchYear ?? 0);
+    const officialBatch = Number(row.batch_year ?? 0);
+    const batchYearMatches =
+      !Number.isFinite(requestedBatch) || requestedBatch <= 0 || !officialBatch || requestedBatch === officialBatch;
+    return { row, namePartsMatched, birthDateMatches, globallyBlocked, claimed, activeLogin, batchYearMatches };
+  });
 
-  const base = { idExists: true, nameMatches, claimed: effectiveClaimed, batchYearMatches };
-  const internal = { profileId: row.id, userId: row.user_id };
-
-  if (effectiveClaimed) {
-    return { matchType: "claimed_duplicate", message: IDENTITY_CLAIM_BLOCKED_MESSAGE, ...base, ...internal };
+  const blocked = scored.find((entry) => entry.globallyBlocked);
+  if (blocked) {
+    return {
+      matchType: "claimed_duplicate",
+      message: GLOBAL_ID_BLOCKED_MESSAGE,
+      idExists: true,
+      namePartsMatched: blocked.namePartsMatched,
+      birthDateMatches: blocked.birthDateMatches,
+      claimed: true,
+      batchYearMatches: blocked.batchYearMatches,
+      profileId: blocked.row.id,
+      userId: blocked.row.user_id,
+    };
   }
-  if (!nameMatches) return { matchType: "name_mismatch", message: OARCC_NAME_MISMATCH_MESSAGE, ...base, ...internal };
-  // Optional corroboration: callers may supply graduation/admission batch year when known.
-  if (!batchYearMatches) return { matchType: "name_mismatch", message: OARCC_NAME_MISMATCH_MESSAGE, ...base, ...internal };
-  return { matchType: "unclaimed_match", message: AUTO_VERIFIED_MESSAGE, ...base, ...internal };
+
+  const best = scored.reduce((current, entry) => {
+    const currentScore = Number(current.birthDateMatches) * 10 + current.namePartsMatched;
+    const entryScore = Number(entry.birthDateMatches) * 10 + entry.namePartsMatched;
+    return entryScore > currentScore ? entry : current;
+  });
+
+  const base = {
+    idExists: true,
+    namePartsMatched: best.namePartsMatched,
+    birthDateMatches: best.birthDateMatches,
+    claimed: false,
+    batchYearMatches: best.batchYearMatches,
+    profileId: best.row.id,
+    userId: best.row.user_id,
+  };
+
+  if (!best.birthDateMatches || best.namePartsMatched < 2) {
+    return { matchType: "tier_identity_failed", message: TIER_3_BLOCK_MESSAGE, ...base };
+  }
+  if (best.namePartsMatched === 3) {
+    return { matchType: "tier_full_match", message: TIER_1_MATCH_MESSAGE, ...base };
+  }
+  return { matchType: "tier_partial_name_match", message: TIER_2_MATCH_MESSAGE, ...base };
 }
 
 export async function logIdentitySecurityEvent(

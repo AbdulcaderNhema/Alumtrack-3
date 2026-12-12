@@ -132,7 +132,10 @@ export type RegistrationInput = {
   employmentStatus: "employed" | "unemployed" | "unknown";
   employment: EmploymentInput | null;
   organization: OrganizationInput | null;
+  /** Backward-compatible single proof; also set to the first item in `supportingProofs`. */
   supportingProof: SupportingProof | null;
+  /** Required 2–4 proofs for unlisted 9-digit IDs; optional for matched records. */
+  supportingProofs: SupportingProof[];
 };
 
 export type RegistrationResult =

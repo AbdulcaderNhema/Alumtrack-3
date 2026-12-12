@@ -160,6 +160,7 @@ export type AdminAlumnus = {
   supportingProofName?: string | null;
   supportingProofType?: string | null;
   supportingProofSize?: number | null;
+  supportingProofs?: import("./registration.types").SupportingProof[];
   createdAt: string;
   currentAddress: string;
   homeAddress: string;

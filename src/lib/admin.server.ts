@@ -115,6 +115,7 @@ type AlumniRow = RowDataPacket & {
   supporting_proof_name: string | null;
   supporting_proof_type: string | null;
   supporting_proof_size: number | string | null;
+  supporting_proofs_json: string | null;
   created_at: Date | string;
   current_building: string | null;
   current_house_no: string | null;
@@ -418,6 +419,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
                p.current_company, p.current_region, p.verification_status, p.created_at,
                p.id_no, p.verification_method, p.name_mismatch_flag,
                p.supporting_proof_url, p.supporting_proof_name, p.supporting_proof_type, p.supporting_proof_size,
+               p.supporting_proofs_json,
                (p.avatar_data IS NOT NULL) AS has_avatar, p.avatar_updated_at,
               cur.building AS current_building, cur.house_no AS current_house_no,
               cur.block AS current_block, cur.street AS current_street,
@@ -574,6 +576,14 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
         supportingProofName: row.supporting_proof_name ?? null,
         supportingProofType: row.supporting_proof_type ?? null,
         supportingProofSize: Number(row.supporting_proof_size ?? 0) || null,
+        supportingProofs: (() => {
+          try {
+            const parsed = JSON.parse(row.supporting_proofs_json ?? "[]") as unknown;
+            return Array.isArray(parsed) ? parsed.slice(0, 4) : [];
+          } catch {
+            return [];
+          }
+        })(),
         createdAt: formatDate(row.created_at),
         currentAddress: addressFromRow(row, "current"),
         homeAddress: addressFromRow(row, "home"),

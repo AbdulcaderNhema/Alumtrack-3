@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS alumni_profiles (
   supporting_proof_name VARCHAR(255) NULL,
   supporting_proof_type VARCHAR(100) NULL,
   supporting_proof_size BIGINT UNSIGNED NULL,
+  supporting_proofs_json LONGTEXT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   last_profile_updated_at TIMESTAMP NULL,

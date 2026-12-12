@@ -107,6 +107,7 @@ const registrationSchema = z.object({
   employment: employmentSchema.nullable(),
   organization: organizationSchema.nullable(),
   supportingProof: supportingProofSchema.nullable().optional().default(null),
+  supportingProofs: z.array(supportingProofSchema).min(0).max(4).optional().default([]),
 });
 
 export const registerAlumni = createServerFn({ method: "POST" })

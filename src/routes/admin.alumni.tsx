@@ -251,6 +251,29 @@ function VerificationMethodBadge({ record }: { record: Partial<Alumnus> }) {
 
 const ALUMNI_PAGE_SIZE = 25;
 
+function safeSupportingProofs(value: unknown): Array<{
+  url: string;
+  name: string;
+  type: "image/jpeg" | "image/png" | "application/pdf";
+  size: number;
+}> {
+  return safeArray(value)
+    .map((entry) => {
+      const item = safeObject(entry);
+      const rawType = safeString(item["type"]).trim();
+      return {
+        url: safeString(item["url"]).trim(),
+        name: safeString(item["name"]).trim(),
+        type: (rawType === "image/jpeg" || rawType === "image/png" || rawType === "application/pdf"
+          ? rawType
+          : "application/pdf") as "image/jpeg" | "image/png" | "application/pdf",
+        size: safeNumber(item["size"], 0),
+      };
+    })
+    .filter((proof) => proof.url !== "")
+    .slice(0, 4);
+}
+
 function sanitizeAlumniRecordInner(raw: unknown): Alumnus {
   const source =
     raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -493,6 +516,7 @@ function sanitizeAlumniRecordInner(raw: unknown): Alumnus {
     supportingProofName: text(pick("supportingProofName", "supporting_proof_name")) || null,
     supportingProofType: text(pick("supportingProofType", "supporting_proof_type")) || null,
     supportingProofSize: numberValue(pick("supportingProofSize", "supporting_proof_size"), 0) || null,
+    supportingProofs: safeSupportingProofs(pick("supportingProofs", "supporting_proofs_json")),
     createdAt: text(pick("createdAt", "created_at")),
     currentAddress: text(
       pick("currentAddress", "current_address", "present_address", "presentAddress"),
@@ -3065,23 +3089,47 @@ function AdminAlumni() {
                   <Row label="Facebook account" value={viewing.facebook} />
                 </MiniCard>
 
-                {viewing.supportingProofUrl && (
-              <MiniCard icon={GraduationCap} title="Supporting Proof">
-                <a
-                  href={safeString(viewing.supportingProofUrl)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-brand hover:underline"
-                >
-                  View uploaded supporting proof
-                </a>
-                {safeString(viewing.supportingProofName).trim() && <p>{safeString(viewing.supportingProofName)}</p>}
-                {safeString(viewing.supportingProofType).trim() && <p>{safeString(viewing.supportingProofType)}</p>}
-                {safeNumber(viewing.supportingProofSize, 0) > 0 && (
-                  <p>{(safeNumber(viewing.supportingProofSize, 0) / (1024 * 1024)).toFixed(2)} MB</p>
-                )}
-              </MiniCard>
-            )}
+                {(() => {
+                  const proofs = viewing.supportingProofs?.length
+                    ? viewing.supportingProofs
+                    : viewing.supportingProofUrl
+                      ? [
+                          {
+                            url: viewing.supportingProofUrl,
+                            name: viewing.supportingProofName ?? "",
+                            type: (viewing.supportingProofType ?? "application/pdf") as
+                              | "image/jpeg"
+                              | "image/png"
+                              | "application/pdf",
+                            size: viewing.supportingProofSize ?? 0,
+                          },
+                        ]
+                      : [];
+                  if (proofs.length === 0) return null;
+                  return (
+                    <MiniCard icon={GraduationCap} title="Supporting Proof">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {proofs.map((proof, index) => (
+                          <a
+                            key={`${safeString(proof.url)}-${index}`}
+                            href={safeString(proof.url)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs font-semibold text-brand hover:border-brand hover:bg-muted"
+                          >
+                            <Download className="size-3.5 shrink-0" />
+                            <span className="min-w-0">
+                              <span className="block">Proof {index + 1}</span>
+                              <span className="block truncate font-normal text-muted-foreground">
+                                {safeString(proof.name).trim() || safeString(proof.type)}
+                              </span>
+                            </span>
+                          </a>
+                        ))}
+                      </div>
+                    </MiniCard>
+                  );
+                })()}
 
             <MiniCard icon={GraduationCap} title="Education">
                   {!Array.isArray(viewing.education) || viewing.education.length === 0 ? (

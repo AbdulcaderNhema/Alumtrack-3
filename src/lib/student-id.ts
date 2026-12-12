@@ -5,6 +5,18 @@ export const MSU_STUDENT_ID_MAX_YEAR = 2026;
 export const MSU_STUDENT_ID_FORMAT_MESSAGE =
   "Enter a valid MSU Student ID: 9-digit MSU Main Campus ID (e.g. 202316099), legacy YYYY-XXXXXX, or YYYY-XXXXXXX; admission year 1961–2026.";
 export const MSU_STUDENT_ID_HELPER_TEXT = "9-digit MSU Main Campus ID (e.g., 202316099)";
+export const GLOBAL_ID_BLOCKED_MESSAGE =
+  "This Student ID is already registered and verified under an existing AlumTrack account (across Baccalaureate, Graduate, or Post-Graduate records). Registration cannot proceed.";
+export const TIER_1_MATCH_MESSAGE =
+  "✓ Full Identity Match (ID, Birth Date & Full Name) — Automatic Verification Enabled";
+export const TIER_2_MATCH_MESSAGE =
+  "⚠ Name Mismatch Detected — You may proceed, but OARCC Admin Review is required";
+export const TIER_3_BLOCK_MESSAGE =
+  "Identity verification failed: Your Birth Date and at least two parts of your Full Name must match the OARCC official record for this Student ID.";
+export const TIER_4_PROOF_REQUIRED_MESSAGE =
+  "Please attach 2 to 4 supporting proof documents before proceeding to Phase 2.";
+export const TIER_4_PROOF_CALLOUT =
+  "No pre-imported OARCC record found for this Student ID. To verify that you are a legitimate MSU graduate, please attach at least 2 to 4 clear photos or PDFs of your supporting documents (e.g., School ID Front & Back, Diploma, TOR, or Certificate of Graduation).";
 
 /** Normalized format; year bounds are checked separately by `isValidMsuStudentId`. */
 export const MSU_STUDENT_ID_PATTERN =
@@ -41,6 +53,28 @@ export function isValidMsuStudentId(value: string | null | undefined): boolean {
   const currentYear = new Date().getFullYear();
   const maximumYear = Math.min(MSU_STUDENT_ID_MAX_YEAR, currentYear);
   return admissionYear >= MSU_STUDENT_ID_MIN_YEAR && admissionYear <= maximumYear;
+}
+
+/** Tier 4 applies only to the real 9-digit MSU ID form (no legacy hyphen). */
+export function isNineDigitMsuStudentId(value: string | null | undefined): boolean {
+  const normalized = normalizeStudentId(value);
+  if (!/^\d{9}$/.test(normalized)) return false;
+  const year = Number(normalized.slice(0, 4));
+  const maximumYear = Math.min(MSU_STUDENT_ID_MAX_YEAR, new Date().getFullYear());
+  return year >= MSU_STUDENT_ID_MIN_YEAR && year <= maximumYear;
+}
+
+/** Normalize birth dates to YYYY-MM-DD for exact Tier 1/2 comparison. */
+export function normalizeBirthDateKey(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  }
+  const raw = String(value).trim();
+  const iso = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
+  if (iso?.[1]) return iso[1];
+  const display = /^(\d{2})-(\d{2})-(\d{4})$/.exec(raw);
+  return display ? `${display[3]}-${display[2]}-${display[1]}` : null;
 }
 
 export function normalizeNamePart(value: string | null | undefined): string {
@@ -99,4 +133,11 @@ export function alumniNameMatches(entered: AlumniNameParts, official: AlumniName
   // Middle name is retained for full-name normalization but is not required
   // when omitted; automatic matching requires first + last (+ optional batch).
   return true;
+}
+
+/** Count how many of the three official name parts match the entered values. */
+export function countMatchingNameParts(entered: AlumniNameParts, official: AlumniNameParts): number {
+  return [entered.firstName, entered.middleName ?? "", entered.lastName].filter((part, index) =>
+    namePartMatches(part, [official.firstName, official.middleName ?? "", official.lastName][index] ?? ""),
+  ).length;
 }

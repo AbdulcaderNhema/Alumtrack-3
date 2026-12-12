@@ -14,7 +14,14 @@ import {
   inspectAlumniMatch,
   logIdentitySecurityEvent,
 } from "./alumni-identity.server";
-import { isValidMsuStudentId, MSU_STUDENT_ID_FORMAT_MESSAGE, normalizeStudentId } from "./student-id";
+import {
+  isValidMsuStudentId,
+  MSU_STUDENT_ID_FORMAT_MESSAGE,
+  normalizeStudentId,
+  TIER_2_MATCH_MESSAGE,
+  TIER_3_BLOCK_MESSAGE,
+  TIER_4_PROOF_REQUIRED_MESSAGE,
+} from "./student-id";
 import type {
   AddressInput,
   EducationInput,
@@ -22,6 +29,7 @@ import type {
   OrganizationInput,
   RegistrationInput,
   RegistrationResult,
+  SupportingProof,
 } from "./registration.types";
 import { priorityBatchYear, primaryEducationRecord } from "./registration.types";
 
@@ -166,13 +174,23 @@ async function replaceRelatedRecords(connection: Connection, userId: number, inp
   if (input.organization?.name.trim()) await insertOrganization(connection, userId, input.organization);
 }
 
+function supportingProofList(input: RegistrationInput): SupportingProof[] {
+  const list = Array.isArray(input.supportingProofs) && input.supportingProofs.length > 0
+    ? input.supportingProofs
+    : input.supportingProof
+      ? [input.supportingProof]
+      : [];
+  return list.slice(0, 4);
+}
+
 function proofColumns(input: RegistrationInput): [string | null, string | null, string | null, number | null] {
-  return [
-    input.supportingProof?.url ?? null,
-    input.supportingProof?.name ?? null,
-    input.supportingProof?.type ?? null,
-    input.supportingProof?.size ?? null,
-  ];
+  const first = supportingProofList(input)[0];
+  return [first?.url ?? null, first?.name ?? null, first?.type ?? null, first?.size ?? null];
+}
+
+function proofJson(input: RegistrationInput): string | null {
+  const list = supportingProofList(input);
+  return list.length > 0 ? JSON.stringify(list) : null;
 }
 
 export async function registerAlumniAccount(input: RegistrationInput): Promise<RegistrationResult> {
@@ -191,12 +209,22 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
     firstName: input.firstName,
     middleName: input.middleName,
     lastName: input.lastName,
+    birthDate: input.birthDate,
     batchYear: Number(priorityBatchYear(input.education)) || null,
   });
 
   if (match.matchType === "claimed_duplicate") {
     await logIdentitySecurityEvent("IDENTITY_CLAIM_BLOCKED", { idNo, name: displayName, source: "registration" });
     return { ok: false, message: IDENTITY_CLAIM_BLOCKED_MESSAGE, field: "idNo" };
+  }
+  if (match.matchType === "tier_identity_failed") {
+    return { ok: false, message: TIER_3_BLOCK_MESSAGE, field: "birthDate" };
+  }
+  if (match.matchType === "tier_unlisted") {
+    const proofs = supportingProofList(input);
+    if (proofs.length < 2 || proofs.length > 4) {
+      return { ok: false, message: TIER_4_PROOF_REQUIRED_MESSAGE, field: "supportingProofs" };
+    }
   }
 
   let passwordHash: string;
@@ -231,7 +259,12 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
     }
 
     // Case B - claim an existing unclaimed OARCC/Registrar record in place.
-    if (match.matchType === "unclaimed_match" && match.profileId && match.userId) {
+    if (
+      (match.matchType === "tier_full_match" || match.matchType === "tier_partial_name_match") &&
+      match.profileId &&
+      match.userId
+    ) {
+      const autoVerified = match.matchType === "tier_full_match";
       const currentAddress = input.currentAddress;
       const homeAddress = input.sameAddress ? currentAddress : input.homeAddress;
       const region = currentAddress.province.trim() || currentAddress.city.trim() || null;
@@ -257,9 +290,10 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
                 employment_status = ?, current_position = ?, current_company = ?, current_region = ?,
                 current_city = ?, current_country = ?, latitude = ?, longitude = ?,
                 id_no = ?, submitted_id_no = ?, is_claimed = 1,
-                verification_status = 'verified', verification_method = 'auto_id_name_match',
-                name_mismatch_flag = 0, verified_at = UTC_TIMESTAMP(), verified_by = NULL,
-                supporting_proof_url = ?, supporting_proof_name = ?, supporting_proof_type = ?, supporting_proof_size = ?
+                verification_status = ?, verification_method = ?,
+                name_mismatch_flag = ?, verified_at = IF(?, UTC_TIMESTAMP(), NULL), verified_by = NULL,
+                supporting_proof_url = ?, supporting_proof_name = ?, supporting_proof_type = ?, supporting_proof_size = ?,
+                supporting_proofs_json = ?
           WHERE id = ?`,
         [
           nameCase(input.lastName),
@@ -288,7 +322,12 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
           location.lng,
           idNo,
           idNo,
+          autoVerified ? "verified" : "pending",
+          autoVerified ? "auto_id_name_match" : "name_mismatch",
+          autoVerified ? 0 : 1,
+          autoVerified ? 1 : 0,
           ...proof,
+          proofJson(input),
           match.profileId,
         ],
       );
@@ -297,10 +336,22 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
       await connection.execute(
         `INSERT INTO activity_log (actor_user_id, actor_name, action, entity_type, entity_id)
          VALUES (?, ?, ?, 'identity_verification', ?)`,
-        [match.userId, displayName, `AUTO_VERIFIED - ${displayName} - ${idNo}`, match.profileId],
+        [
+          match.userId,
+          displayName,
+          autoVerified
+            ? `AUTO_VERIFIED - ${displayName} - ${idNo}`
+            : `NAME_MISMATCH - ${displayName} - ${idNo}`,
+          match.profileId,
+        ],
       );
       await connection.commit();
-      return { ok: true, message: `${AUTO_VERIFIED_MESSAGE}. Your profile has been automatically verified.` };
+      return {
+        ok: true,
+        message: autoVerified
+          ? `${AUTO_VERIFIED_MESSAGE}. Your profile is now verified.`
+          : `${TIER_2_MATCH_MESSAGE} Your profile was submitted for OARCC review.`,
+      };
     }
 
     const [userResult] = await connection.execute<ResultSetHeader>(
@@ -335,9 +386,10 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
           college, batch_year, employment_status, current_position, current_company, current_region,
           current_city, current_country, latitude, longitude, verification_status,
           id_no, submitted_id_no, is_claimed, verification_method, name_mismatch_flag,
-          supporting_proof_url, supporting_proof_name, supporting_proof_type, supporting_proof_size)
+          supporting_proof_url, supporting_proof_name, supporting_proof_type, supporting_proof_size,
+          supporting_proofs_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending',
-               ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+               ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
       [
         userId,
         nameCase(input.lastName),
@@ -364,11 +416,12 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
         location.country,
         location.lat,
         location.lng,
-        match.matchType === "name_mismatch" ? null : idNo,
         idNo,
-        match.matchType === "name_mismatch" ? "name_mismatch" : null,
-        match.matchType === "name_mismatch" ? 1 : 0,
+        idNo,
+        null,
+        0,
         ...proofColumns(input),
+        proofJson(input),
       ],
     );
 
@@ -393,11 +446,11 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
       [userId, displayName, `New alumni registration - ${displayName}`, userId],
     );
 
-    if (match.matchType === "name_mismatch") {
+    if (match.matchType === "tier_unlisted") {
       await connection.execute(
         `INSERT INTO activity_log (actor_user_id, actor_name, action, entity_type, entity_id)
          VALUES (?, ?, ?, 'identity_verification', ?)`,
-        [userId, displayName, `NAME_MISMATCH - ${displayName} - ${idNo}`, userId],
+        [userId, displayName, `SUPPORTING_PROOF_REQUIRED - ${displayName} - ${idNo}`, userId],
       );
     }
 
@@ -406,8 +459,8 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
     return {
       ok: true,
       message:
-        match.matchType === "name_mismatch"
-          ? `${OARCC_NAME_MISMATCH_MESSAGE} Submitted for Pending Verification with Name Mismatch Flag.`
+        match.matchType === "tier_unlisted"
+          ? "Registration submitted with supporting proof. Your account is pending OARCC review."
           : "Registration submitted! Your account is currently under review by the OARCC Admin team. Please wait for verification before logging in.",
     };
   } catch (error) {
