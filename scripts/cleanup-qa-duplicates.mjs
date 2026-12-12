@@ -59,6 +59,15 @@ const TARGETS = [
     idNo: "202096248",
     submittedIdNo: "202096248",
   },
+  {
+    profileId: 1282725,
+    userId: 4091127,
+    firstName: "Federico",
+    middleName: "Luciano",
+    lastName: "Volkov",
+    idNo: "2022-248926",
+    submittedIdNo: "2022-248926",
+  },
 ];
 
 const normalize = (value) =>

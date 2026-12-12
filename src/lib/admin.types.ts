@@ -156,6 +156,8 @@ export type AdminAlumnus = {
   verificationMethod?: string | null;
   /** OARCC review flag for ID records whose submitted name did not match. */
   nameMismatchFlag?: boolean;
+  /** `imported` (unclaimed OARCC masterlist) or `alumni_registered` (claimed/self-registered). */
+  recordSource?: "imported" | "alumni_registered";
   supportingProofUrl?: string | null;
   supportingProofName?: string | null;
   supportingProofType?: string | null;

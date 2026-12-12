@@ -8,7 +8,7 @@ import { resolveLocation, type ResolvedLocation } from "./geo";
 import { ensureOrganizationTypeColumn } from "./organization-type.server";
 import { calculateAge, fullName } from "./profile-format";
 import { isReligiousOrganizationName } from "./organization-type";
-import { ensureAlumniIdentitySchema } from "./alumni-identity.server";
+import { ensureAlumniIdentitySchema, LEGACY_IMPORT_DEFAULT_PASSWORD } from "./alumni-identity.server";
 import { syncPrimaryEducation, syncPrimaryEmployment } from "./profile.server";
 import type { EducationLevel, EmploymentInput } from "./registration.types";
 
@@ -20,7 +20,7 @@ import type { EducationLevel, EmploymentInput } from "./registration.types";
  * from aborting the rest of the file.
  */
 
-const DEFAULT_PASSWORD = "Alumtrack2026!";
+const DEFAULT_PASSWORD = LEGACY_IMPORT_DEFAULT_PASSWORD;
 const MAX_ROWS = 1000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -986,30 +986,32 @@ async function importRow(
       `SELECT u.id, u.role, u.email
          FROM users u
          JOIN alumni_education e ON e.user_id = u.id
-        WHERE e.school_id_no = ? LIMIT 1`,
+        WHERE REPLACE(REPLACE(TRIM(COALESCE(e.school_id_no, '')), '-', ''), ' ', '') =
+              REPLACE(REPLACE(TRIM(?), '-', ''), ' ', '')
+        LIMIT 1`,
       [schoolId],
     );
     existingUser = rows[0];
   }
-  if (idNo || schoolIdNo) {
+  if (schoolIdNo) {
+    // The official School ID No. is the only identity key (system-generated
+    // legacy `id_no` values are ignored). Match across every degree level.
     const [identityRows] = await connection.execute<Array<RowDataPacket & { user_id: number }>>(
       `SELECT p.user_id
          FROM alumni_profiles p
-         LEFT JOIN alumni_education e
-           ON e.user_id = p.user_id AND e.level = 'Baccalaureate Degree'
-        WHERE (
-          REPLACE(REPLACE(TRIM(COALESCE(p.id_no, '')), '-', ''), ' ', '') =
-            REPLACE(REPLACE(TRIM(?), '-', ''), ' ', '')
-          OR REPLACE(REPLACE(TRIM(COALESCE(e.school_id_no, '')), '-', ''), ' ', '') =
-            REPLACE(REPLACE(TRIM(?), '-', ''), ' ', '')
-        )
+        WHERE EXISTS (
+                SELECT 1 FROM alumni_education e
+                 WHERE e.user_id = p.user_id
+                   AND REPLACE(REPLACE(TRIM(COALESCE(e.school_id_no, '')), '-', ''), ' ', '') =
+                       REPLACE(REPLACE(TRIM(?), '-', ''), ' ', '')
+              )
           AND COALESCE(p.is_deleted, 0) = 0
         LIMIT 1`,
-      [idNo || schoolIdNo, schoolIdNo || idNo],
+      [schoolIdNo],
     );
     const identityOwner = identityRows[0];
     if (identityOwner && identityOwner.user_id !== existingUser?.id) {
-      throw new Error(`Student ID "${idNo || schoolIdNo}" already belongs to another alumni record.`);
+      throw new Error(`Student ID "${schoolIdNo}" already belongs to another alumni record.`);
     }
   }
   const email = resolveEmail(
@@ -1165,9 +1167,10 @@ async function importRow(
         birth_place, religion, mobile_number, contact_email, akan_email, facebook, course,
         college, batch_year, employment_status, current_position, current_company,
         current_region, current_city, current_country, latitude, longitude,
-        verification_status, verified_at, verified_by, id_no, is_claimed, verification_method)
+        verification_status, verified_at, verified_by, id_no, is_claimed, verification_method,
+        record_source)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-             'verified', UTC_TIMESTAMP(), ?, ?, 0, 'admin_verified')
+             'verified', UTC_TIMESTAMP(), ?, ?, 0, 'admin_verified', 'imported')
      ON DUPLICATE KEY UPDATE
        last_name = VALUES(last_name),
        first_name = VALUES(first_name),
@@ -1195,7 +1198,8 @@ async function importRow(
        longitude = COALESCE(VALUES(longitude), longitude),
        verification_status = 'verified',
        verified_at = UTC_TIMESTAMP(),
-       verified_by = VALUES(verified_by)`,
+       verified_by = VALUES(verified_by),
+       record_source = IF(is_claimed = 1, 'alumni_registered', 'imported')`,
     [
       userId,
       lastName,

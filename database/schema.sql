@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS alumni_profiles (
   supporting_proof_type VARCHAR(100) NULL,
   supporting_proof_size BIGINT UNSIGNED NULL,
   supporting_proofs_json LONGTEXT NULL,
+  record_source VARCHAR(20) NOT NULL DEFAULT 'alumni_registered',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   last_profile_updated_at TIMESTAMP NULL,
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS alumni_profiles (
   KEY idx_profiles_employment (employment_status),
   KEY idx_profiles_batch (batch_year),
   KEY idx_alumni_profiles_is_deleted (is_deleted),
+  KEY idx_profiles_record_source (record_source),
   KEY idx_alumni_profiles_deleted_at (deleted_at),
   CONSTRAINT fk_profiles_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT fk_profiles_verifier FOREIGN KEY (verified_by) REFERENCES users (id) ON DELETE SET NULL

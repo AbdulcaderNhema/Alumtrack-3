@@ -111,6 +111,7 @@ type AlumniRow = RowDataPacket & {
   id_no: string | null;
   verification_method: string | null;
   name_mismatch_flag: number | boolean | null;
+  record_source: string | null;
   supporting_proof_url: string | null;
   supporting_proof_name: string | null;
   supporting_proof_type: string | null;
@@ -418,6 +419,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
               p.employment_status, p.current_position,
                p.current_company, p.current_region, p.verification_status, p.created_at,
                p.id_no, p.verification_method, p.name_mismatch_flag,
+               p.record_source,
                p.supporting_proof_url, p.supporting_proof_name, p.supporting_proof_type, p.supporting_proof_size,
                p.supporting_proofs_json,
                (p.avatar_data IS NOT NULL) AS has_avatar, p.avatar_updated_at,
@@ -572,6 +574,7 @@ export async function listAdminAlumni(): Promise<AdminAlumniList> {
         idNo: row.id_no ?? "",
         verificationMethod: row.verification_method ?? null,
         nameMismatchFlag: Number(row.name_mismatch_flag ?? 0) === 1,
+        recordSource: row.record_source === "imported" ? "imported" : "alumni_registered",
         supportingProofUrl: row.supporting_proof_url ?? null,
         supportingProofName: row.supporting_proof_name ?? null,
         supportingProofType: row.supporting_proof_type ?? null,

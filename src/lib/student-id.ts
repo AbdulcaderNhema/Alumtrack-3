@@ -3,8 +3,13 @@
 export const MSU_STUDENT_ID_MIN_YEAR = 1961;
 export const MSU_STUDENT_ID_MAX_YEAR = 2026;
 export const MSU_STUDENT_ID_FORMAT_MESSAGE =
-  "Enter a valid MSU Student ID: 9-digit MSU Main Campus ID (e.g. 202316099), legacy YYYY-XXXXXX, or YYYY-XXXXXXX; admission year 1961–2026.";
+  "Invalid MSU Student ID. Please enter a 9-digit number only (e.g., 202316099).";
 export const MSU_STUDENT_ID_HELPER_TEXT = "9-digit MSU Main Campus ID (e.g., 202316099)";
+
+/** Where an alumni profile came from. Imported records stay claimable. */
+export type AlumniRecordSource = "imported" | "alumni_registered";
+export const RECORD_SOURCE_IMPORTED: AlumniRecordSource = "imported";
+export const RECORD_SOURCE_ALUMNI_REGISTERED: AlumniRecordSource = "alumni_registered";
 export const GLOBAL_ID_BLOCKED_MESSAGE =
   "This Student ID is already registered and verified under an existing AlumTrack account (across Baccalaureate, Graduate, or Post-Graduate records). Registration cannot proceed.";
 export const TIER_1_MATCH_MESSAGE =
@@ -12,56 +17,38 @@ export const TIER_1_MATCH_MESSAGE =
 export const TIER_2_MATCH_MESSAGE =
   "⚠ Name Mismatch Detected — You may proceed, but OARCC Admin Review is required";
 export const TIER_3_BLOCK_MESSAGE =
-  "Identity verification failed: Your Birth Date and at least two parts of your Full Name must match the OARCC official record for this Student ID.";
+  "Identity verification failed: Your Birth Date and your Full Name must match the OARCC official record for this Student ID.";
 export const TIER_4_PROOF_REQUIRED_MESSAGE =
   "Please attach 2 to 4 supporting proof documents before proceeding to Phase 2.";
 export const TIER_4_PROOF_CALLOUT =
   "No pre-imported OARCC record found for this Student ID. To verify that you are a legitimate MSU graduate, please attach at least 2 to 4 clear photos or PDFs of your supporting documents (e.g., School ID Front & Back, Diploma, TOR, or Certificate of Graduation).";
 
-/** Normalized format; year bounds are checked separately by `isValidMsuStudentId`. */
-export const MSU_STUDENT_ID_PATTERN =
-  /^(?:\d{4}\d{5}|(?:196[1-9]|19[7-9]\d|20[0-1]\d|202[0-6])-\d{6,7})$/;
+/** Strict format: 9 digits only. Year bounds are checked by `isValidMsuStudentId`. */
+export const MSU_STUDENT_ID_PATTERN = /^\d{9}$/;
 
+/** Trim only; hyphens/spaces are never accepted in user input. */
 export function normalizeStudentId(value: string | null | undefined): string {
-  return String(value ?? "").trim().replace(/\s+/g, "").toUpperCase();
+  return String(value ?? "").trim();
 }
 
-/** Digit key used for cross-matching; optional hyphens are intentionally stripped. */
+/**
+ * Digit key used for cross-matching against `alumni_education.school_id_no`.
+ * Legacy rows in the database may still contain hyphens, so both sides are
+ * normalized here even though the registration form only accepts 9 digits.
+ */
 export function studentIdMatchKey(value: string | null | undefined): string {
-  return normalizeStudentId(value).replace(/-/g, "");
+  return normalizeStudentId(value).replace(/[-\s]/g, "");
 }
 
 export function isValidMsuStudentId(value: string | null | undefined): boolean {
   const normalized = normalizeStudentId(value);
-  let admissionYearText: string | undefined;
-  let hasRealMsuShape = false;
+  const match = /^(\d{4})\d{5}$/.exec(normalized);
+  if (!match?.[1]) return false;
 
-  const nineDigit = /^(\d{4})\d{5}$/.exec(normalized);
-  if (nineDigit) {
-    admissionYearText = nineDigit[1];
-    hasRealMsuShape = true;
-  } else {
-    const legacy = /^((?:19|20)\d{2})-\d{6,7}$/.exec(normalized);
-    if (legacy) {
-      admissionYearText = legacy[1];
-      hasRealMsuShape = true;
-    }
-  }
-  if (!hasRealMsuShape || !admissionYearText) return false;
-
-  const admissionYear = Number(admissionYearText);
+  const admissionYear = Number(match[1]);
   const currentYear = new Date().getFullYear();
   const maximumYear = Math.min(MSU_STUDENT_ID_MAX_YEAR, currentYear);
   return admissionYear >= MSU_STUDENT_ID_MIN_YEAR && admissionYear <= maximumYear;
-}
-
-/** Tier 4 applies only to the real 9-digit MSU ID form (no legacy hyphen). */
-export function isNineDigitMsuStudentId(value: string | null | undefined): boolean {
-  const normalized = normalizeStudentId(value);
-  if (!/^\d{9}$/.test(normalized)) return false;
-  const year = Number(normalized.slice(0, 4));
-  const maximumYear = Math.min(MSU_STUDENT_ID_MAX_YEAR, new Date().getFullYear());
-  return year >= MSU_STUDENT_ID_MIN_YEAR && year <= maximumYear;
 }
 
 /** Normalize birth dates to YYYY-MM-DD for exact Tier 1/2 comparison. */

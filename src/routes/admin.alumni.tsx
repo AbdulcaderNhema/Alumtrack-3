@@ -251,6 +251,21 @@ function VerificationMethodBadge({ record }: { record: Partial<Alumnus> }) {
 
 const ALUMNI_PAGE_SIZE = 25;
 
+function RecordSourceBadge({ value }: { value: string | null | undefined }) {
+  const imported = value === "imported";
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+        imported
+          ? "border-amber-400 bg-amber-50 text-amber-700"
+          : "border-emerald-300 bg-emerald-50 text-emerald-700"
+      }`}
+    >
+      {imported ? "Imported" : "Alumni Registered"}
+    </span>
+  );
+}
+
 function safeSupportingProofs(value: unknown): Array<{
   url: string;
   name: string;
@@ -517,6 +532,8 @@ function sanitizeAlumniRecordInner(raw: unknown): Alumnus {
     supportingProofType: text(pick("supportingProofType", "supporting_proof_type")) || null,
     supportingProofSize: numberValue(pick("supportingProofSize", "supporting_proof_size"), 0) || null,
     supportingProofs: safeSupportingProofs(pick("supportingProofs", "supporting_proofs_json")),
+    recordSource:
+      text(pick("recordSource", "record_source")) === "imported" ? "imported" : "alumni_registered",
     createdAt: text(pick("createdAt", "created_at")),
     currentAddress: text(
       pick("currentAddress", "current_address", "present_address", "presentAddress"),
@@ -691,6 +708,7 @@ function AdminAlumni() {
   const [batch, setBatch] = useState<string[]>([]);
   const [education, setEducation] = useState<string[]>([]);
   const [employmentStatus, setEmploymentStatus] = useState<string[]>([]);
+  const [recordSource, setRecordSource] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const alumniListRef = useRef<HTMLDivElement>(null);
   const [viewing, setViewing] = useState<Alumnus | null>(null);
@@ -1359,6 +1377,11 @@ function AdminAlumni() {
     const employmentMatch =
       employmentStatus.length === 0 ||
       employmentStatus.includes(a.employmentStatus === "employed" ? "Employed" : "Unemployed");
+    const recordSourceMatch =
+      recordSource.length === 0 ||
+      recordSource.includes(
+        a.recordSource === "imported" ? "Imported" : "Alumni Registered",
+      );
     return (
       a.name.toLowerCase().includes(query.toLowerCase()) &&
       (directoryTab === "all" || (directoryTab === "pending" ? !a.verified : a.verified)) &&
@@ -1366,7 +1389,8 @@ function AdminAlumni() {
       matchesAnyCollege(a.college, college) &&
       matchesAny(a.batch, batch) &&
       educationMatch &&
-      employmentMatch
+      employmentMatch &&
+      recordSourceMatch
     );
   });
 
@@ -1381,7 +1405,7 @@ function AdminAlumni() {
 
   useEffect(() => {
     setPage(1);
-  }, [query, directoryTab, college, course, batch, education, employmentStatus]);
+  }, [query, directoryTab, college, course, batch, education, employmentStatus, recordSource]);
 
   const changePage = (nextPage: number) => {
     const boundedPage = Math.min(pageCount, Math.max(1, nextPage));
@@ -1454,6 +1478,7 @@ function AdminAlumni() {
     setBatch([]);
     setEducation([]);
     setEmploymentStatus([]);
+    setRecordSource([]);
   };
 
   const open = adding || editing !== null;
@@ -1519,7 +1544,7 @@ function AdminAlumni() {
         ))}
       </div>
 
-      <div className="mt-3 grid grid-cols-1 items-center gap-2 rounded-lg border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="mt-3 grid grid-cols-1 items-center gap-2 rounded-lg border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-7">
         <div className="relative min-w-0">
           <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#7A1315]" />
           <input
@@ -1561,6 +1586,14 @@ function AdminAlumni() {
           onChange={setEmploymentStatus}
           allLabel="All status"
         />
+        <MultiFilterSelect
+          compact
+          placeholder="All record sources"
+          options={["Imported", "Alumni Registered"]}
+          value={recordSource}
+          onChange={setRecordSource}
+          allLabel="All record sources"
+        />
       </div>
 
       {actionMessage && (
@@ -1583,11 +1616,12 @@ function AdminAlumni() {
       <div className="mt-3 hidden max-h-[580px] w-full max-w-full overflow-x-auto overflow-y-auto rounded-lg border border-border bg-card md:block md:overflow-x-hidden">
         <table className="w-full table-fixed text-left text-sm">
           <colgroup>
-            <col className="w-[28%]" />
-            <col className="w-[22%]" />
-            <col className="w-[24%]" />
-            <col className="w-[13%]" />
-            <col className="w-[13%]" />
+            <col className="w-[25%]" />
+            <col className="w-[19%]" />
+            <col className="w-[21%]" />
+            <col className="w-[12%]" />
+            <col className="w-[11%]" />
+            <col className="w-[12%]" />
           </colgroup>
           <thead className="border-b border-border bg-muted/60">
             <tr className="text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -1595,13 +1629,14 @@ function AdminAlumni() {
               <th className="px-4 py-3 font-semibold">Course / Batch</th>
               <th className="px-4 py-3 font-semibold">Employment</th>
               <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 font-semibold">Record Source</th>
               <th className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
                   No alumni records match your filters yet.
                 </td>
               </tr>
@@ -1682,6 +1717,9 @@ function AdminAlumni() {
                       </span>
                     )}
                     <VerificationMethodBadge record={a} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <RecordSourceBadge value={a.recordSource} />
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
@@ -1786,7 +1824,7 @@ function AdminAlumni() {
                   </p>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#7A121C]/10 pt-3">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#7A121C]/10 pt-3">
                   {canManage ? (
                     <button
                       type="button"
@@ -1816,6 +1854,7 @@ function AdminAlumni() {
                     </span>
                   )}
                   <VerificationMethodBadge record={a} />
+                  <RecordSourceBadge value={a.recordSource} />
                   {canManage && (
                     <button
                       type="button"
@@ -2274,7 +2313,7 @@ function AdminAlumni() {
                     placeholder="e.g. 202316099"
                   />
                   <p className="-mt-2 text-xs text-muted-foreground">
-                    9-digit MSU Main Campus ID (e.g., 202316099). Legacy YYYY-XXXXXX / YYYY-XXXXXXX IDs remain supported.
+                    9-digit MSU Main Campus ID (e.g., 202316099).
                   </p>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="block">
@@ -3028,6 +3067,9 @@ function AdminAlumni() {
                         : "For verification"}
                   </span>
                   <VerificationMethodBadge record={viewing} />
+                  <div className="mt-1 flex justify-end">
+                    <RecordSourceBadge value={viewing.recordSource} />
+                  </div>
                 </div>
               </div>
 

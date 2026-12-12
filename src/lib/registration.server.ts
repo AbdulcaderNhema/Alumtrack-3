@@ -9,7 +9,6 @@ import { calculateAge, fullName } from "./profile-format";
 import {
   AUTO_VERIFIED_MESSAGE,
   IDENTITY_CLAIM_BLOCKED_MESSAGE,
-  OARCC_NAME_MISMATCH_MESSAGE,
   ensureAlumniIdentitySchema,
   inspectAlumniMatch,
   logIdentitySecurityEvent,
@@ -147,6 +146,37 @@ async function insertOrganization(
   );
 }
 
+async function insertEducationRecords(
+  connection: Connection,
+  userId: number,
+  input: RegistrationInput,
+): Promise<void> {
+  const educationRecords = syncedEducationRecords(input);
+  for (const education of educationRecords) await insertEducation(connection, userId, education);
+
+  // Keep the official claimable School ID on the profile even when the
+  // alumnus reports no Baccalaureate row. Matching uses school_id_no only,
+  // so losing it here would re-open the ID to duplicate registration.
+  const idNo = normalizeStudentId(input.idNo);
+  const keepsSchoolId = educationRecords.some(
+    (education) => normalizeStudentId(education.schoolIdNo) === idNo,
+  );
+  if (idNo && !keepsSchoolId) {
+    const [updated] = await connection.execute<ResultSetHeader>(
+      `UPDATE alumni_education SET school_id_no = ?
+        WHERE user_id = ? AND (school_id_no IS NULL OR TRIM(school_id_no) = '')
+        ORDER BY id ASC LIMIT 1`,
+      [idNo, userId],
+    );
+    if (updated.affectedRows === 0) {
+      await connection.execute(
+        "UPDATE alumni_education SET school_id_no = ? WHERE user_id = ? ORDER BY id ASC LIMIT 1",
+        [idNo, userId],
+      );
+    }
+  }
+}
+
 function syncedEducationRecords(input: RegistrationInput): RegistrationInput["education"] {
   const idNo = normalizeStudentId(input.idNo);
   return input.education.map((education) =>
@@ -163,7 +193,7 @@ async function replaceRelatedRecords(connection: Connection, userId: number, inp
   await insertAddress(connection, userId, "home", homeAddress);
 
   await connection.execute("DELETE FROM alumni_education WHERE user_id = ?", [userId]);
-  for (const education of syncedEducationRecords(input)) await insertEducation(connection, userId, education);
+  await insertEducationRecords(connection, userId, input);
 
   await connection.execute("DELETE FROM alumni_employment WHERE user_id = ?", [userId]);
   if (input.employmentStatus === "employed" && input.employment) {
@@ -290,6 +320,7 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
                 employment_status = ?, current_position = ?, current_company = ?, current_region = ?,
                 current_city = ?, current_country = ?, latitude = ?, longitude = ?,
                 id_no = ?, submitted_id_no = ?, is_claimed = 1,
+                record_source = 'alumni_registered',
                 verification_status = ?, verification_method = ?,
                 name_mismatch_flag = ?, verified_at = IF(?, UTC_TIMESTAMP(), NULL), verified_by = NULL,
                 supporting_proof_url = ?, supporting_proof_name = ?, supporting_proof_type = ?, supporting_proof_size = ?,
@@ -387,9 +418,9 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
           current_city, current_country, latitude, longitude, verification_status,
           id_no, submitted_id_no, is_claimed, verification_method, name_mismatch_flag,
           supporting_proof_url, supporting_proof_name, supporting_proof_type, supporting_proof_size,
-          supporting_proofs_json)
+          supporting_proofs_json, record_source)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending',
-               ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+               ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 'alumni_registered')`,
       [
         userId,
         nameCase(input.lastName),
@@ -428,9 +459,7 @@ export async function registerAlumniAccount(input: RegistrationInput): Promise<R
     await insertAddress(connection, userId, "current", currentAddress);
     await insertAddress(connection, userId, "home", homeAddress);
 
-    for (const education of syncedEducationRecords(input)) {
-      await insertEducation(connection, userId, education);
-    }
+    await insertEducationRecords(connection, userId, input);
 
     if (employment) {
       await insertEmployment(connection, userId, employment);

@@ -222,7 +222,7 @@ function phase1IdentityError(form: FormState, match: MatchState, proofs: File[])
     return match.message || GLOBAL_ID_BLOCKED_MESSAGE;
   }
   if (match.matchType === "tier_identity_failed") {
-    return "Identity verification failed: Your Birth Date and at least two parts of your Full Name must match the OARCC official record for this Student ID.";
+    return TIER_3_BLOCK_MESSAGE;
   }
   if (match.matchType === "tier_unlisted") {
     if (proofs.length < 2 || proofs.length > 4) return TIER_4_PROOF_REQUIRED_MESSAGE;
