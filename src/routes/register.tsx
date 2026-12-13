@@ -1,5 +1,5 @@
 ﻿import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { PrivacyConsentModal } from "@/components/privacy-consent-modal";
@@ -406,8 +406,36 @@ function RegisterPage() {
   const [done, setDone] = useState(false);
   const [doneMessage, setDoneMessage] = useState("");
   const [supportingProofFiles, setSupportingProofFiles] = useState<File[]>([]);
+  const proofInputRef = useRef<HTMLInputElement | null>(null);
   const [matchState, setMatchState] = useState<MatchState>(IDLE_MATCH);
   const [matchChecking, setMatchChecking] = useState(false);
+
+  // Append newly selected proof files to the existing list (max 4). Keeping the
+  // native input hidden removes the unstyled "No file chosen" browser text.
+  const addSupportingProofFiles = (selected: File[]) => {
+    if (selected.length === 0) return;
+    const invalid = selected.map(validateSupportingProof).find(Boolean);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    const merged = [...supportingProofFiles];
+    for (const file of selected) {
+      const duplicate = merged.some(
+        (existing) =>
+          existing.name === file.name &&
+          existing.size === file.size &&
+          existing.lastModified === file.lastModified,
+      );
+      if (!duplicate) merged.push(file);
+    }
+    if (merged.length > 4) {
+      setError("You can upload a maximum of 4 supporting proof files.");
+      return;
+    }
+    setSupportingProofFiles(merged);
+    setError(null);
+  };
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -946,7 +974,7 @@ function RegisterPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <label htmlFor="supporting-proof" className={`text-sm font-bold ${proofRequired ? "text-red-700" : "text-foreground"}`}>
-                    {proofRequired ? "Supporting Proof (Required — Upload 2 to 4 Files)*" : "Supporting Proof (Optional)"}
+                    {proofRequired ? "Supporting Proof (Required - Upload 2 to 4 Files)*" : "Supporting Proof (Optional)"}
                   </label>
                   <p className={`mt-1 text-xs ${proofRequired ? "font-medium text-red-700" : "text-muted-foreground"}`}>
                     {proofRequired
@@ -964,20 +992,44 @@ function RegisterPage() {
               )}
 
               <input
+                ref={proofInputRef}
                 id="supporting-proof"
                 type="file"
                 multiple
                 accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
                 onChange={(event) => {
-                  const selected = Array.from(event.currentTarget.files ?? []);
-                  const invalid = selected.map(validateSupportingProof).find(Boolean);
-                  if (invalid) setError(invalid);
-                  else setError(null);
-                  setSupportingProofFiles(selected);
+                  addSupportingProofFiles(Array.from(event.currentTarget.files ?? []));
                   event.currentTarget.value = "";
                 }}
-                className="mt-3 block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-brand file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-foreground hover:file:bg-brand-dark"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
               />
+
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                {supportingProofFiles.length < 4 && (
+                  <button
+                    type="button"
+                    onClick={() => proofInputRef.current?.click()}
+                    className="inline-flex items-center rounded-md border border-brand bg-brand px-3 py-2 text-xs font-semibold text-brand-foreground transition-colors hover:bg-brand-dark"
+                  >
+                    {supportingProofFiles.length === 0 ? "+ Add File" : "+ Add More Files"}
+                  </button>
+                )}
+                <p
+                  className={`text-xs font-semibold ${
+                    proofRequired
+                      ? supportingProofFiles.length >= 2
+                        ? "text-success"
+                        : "text-red-700"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {proofRequired
+                    ? `${supportingProofFiles.length} / 4 files uploaded - minimum 2 required`
+                    : `${supportingProofFiles.length} / 4 files uploaded`}
+                </p>
+              </div>
 
               {supportingProofFiles.length > 0 && (
                 <ul className="mt-3 space-y-2">
@@ -995,11 +1047,6 @@ function RegisterPage() {
                     </li>
                   ))}
                 </ul>
-              )}
-              {proofRequired && (
-                <p className={`mt-3 text-xs font-semibold ${supportingProofFiles.length >= 2 && supportingProofFiles.length <= 4 ? "text-success" : "text-red-700"}`}>
-                  {supportingProofFiles.length} / 4 files uploaded — minimum 2 required
-                </p>
               )}
               {matchChecking && <p className="mt-3 text-xs text-muted-foreground">Checking OARCC records…</p>}
             </div>
@@ -1338,7 +1385,7 @@ function RegisterPage() {
               <div className="mt-6 rounded-lg border border-border p-5">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                   <Field
-                    label="GROUP / ORGANIZATION NAME"
+                    label="ORGANIZATION NAME"
                     value={form.organization.name}
                     onChange={(value) => {
                       updateOrganization("name", titleCase(value));
@@ -1353,7 +1400,7 @@ function RegisterPage() {
                     onChange={(value) => updateOrganization("organizationType", value)}
                   />
                   <Field
-                    label="Group / Organization Address"
+                    label="ORGANIZATION ADDRESS"
                     value={form.organization.address}
                     onChange={(value) => updateOrganization("address", titleCase(value))}
                   />

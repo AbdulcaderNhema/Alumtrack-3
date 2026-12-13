@@ -2882,7 +2882,7 @@ function AdminAlumni() {
                           </div>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                             <LabeledInput
-                              label="Group / Organization Name"
+                              label="Organization Name"
                               value={organization.name}
                               onChange={(value) =>
                                 setWizardOrganizations((prev) =>
@@ -2911,7 +2911,7 @@ function AdminAlumni() {
                               }
                             />
                             <LabeledInput
-                              label="Group / Organization Address"
+                              label="Organization Address"
                               value={organization.address}
                               onChange={(value) =>
                                 setWizardOrganizations((prev) =>

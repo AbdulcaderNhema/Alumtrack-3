@@ -101,7 +101,7 @@ function OrganizationFormModal({
       <form className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start" onSubmit={handleSubmit}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start md:col-span-2">
           <LabeledInput
-            label="GROUP / ORGANIZATION NAME"
+            label="ORGANIZATION NAME"
             value={form.name}
             onChange={(value) => {
               const name = titleCase(value);
@@ -121,7 +121,7 @@ function OrganizationFormModal({
           />
         </div>
         <LabeledInput
-          label="Group / Organization Address"
+          label="ORGANIZATION ADDRESS"
           value={form.address}
           onChange={(value) => set("address", titleCase(value))}
         />

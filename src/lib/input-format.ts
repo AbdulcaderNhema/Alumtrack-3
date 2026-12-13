@@ -5,10 +5,18 @@ export function lettersOnly(value: string): string {
   return (value ?? "").replace(/[^\p{L}\s.'-]/gu, "");
 }
 
+/**
+ * Smart capitalization that preserves intentional uppercase words/acronyms.
+ *
+ * Words typed with any uppercase letter (MSU, CIO, CEO, IT, Emirates, ...)
+ * are kept exactly as typed. Words typed entirely in lowercase only receive
+ * a capital first letter (per hyphen/apostrophe segment).
+ */
 export function titleCase(value: string): string {
-  return (value ?? "").replace(/[\p{L}\p{N}]+(?:[.'-][\p{L}\p{N}]+)*/gu, (word) =>
-    word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
-  );
+  return (value ?? "").replace(/[\p{L}\p{N}]+(?:[.'-][\p{L}\p{N}]+)*/gu, (word) => {
+    if (/\p{Lu}/u.test(word)) return word;
+    return word.charAt(0).toUpperCase() + word.slice(1);
+  });
 }
 
 export function nameCase(value: string): string {

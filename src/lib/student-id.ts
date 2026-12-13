@@ -78,38 +78,17 @@ export function normalizeFullName(firstName: string, middleName: string, lastNam
   return [firstName, middleName, lastName].map((part) => normalizeNamePart(part)).filter(Boolean).join(" ");
 }
 
-/** Levenshtein distance with early exit; used only for conservative one-edit name typos. */
-export function nameEditDistance(a: string, b: string): number {
-  if (a === b) return 0;
-  if (a.length === 0) return b.length;
-  if (b.length === 0) return a.length;
-  if (Math.abs(a.length - b.length) > 1) return Math.abs(a.length - b.length);
-
-  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= a.length; i += 1) {
-    const current = [i];
-    let rowMinimum = i;
-    for (let j = 1; j <= b.length; j += 1) {
-      const substitution = (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1);
-      const insertion = (current[j - 1] ?? 0) + 1;
-      const deletion = (previous[j] ?? 0) + 1;
-      const value = Math.min(substitution, insertion, deletion);
-      current[j] = value;
-      rowMinimum = Math.min(rowMinimum, value);
-    }
-    if (rowMinimum > 1) return rowMinimum;
-    previous = current;
-  }
-  return previous[b.length] ?? Math.max(a.length, b.length);
-}
-
+/**
+ * 100% exact spelling match for identity verification.
+ *
+ * Zero fuzzy tolerance: a single different, missing, or extra letter in a
+ * name part is a mismatch. Only case, surrounding whitespace, repeated spaces
+ * and diacritics are normalized before the strict `===` comparison.
+ */
 export function namePartMatches(entered: string | null | undefined, official: string | null | undefined): boolean {
   const left = normalizeNamePart(entered);
   const right = normalizeNamePart(official);
-  if (!left || !right) return false;
-  if (left === right) return true;
-  // Conservative fuzzy match: one typo only for names long enough to remain unambiguous.
-  return left.length >= 4 && right.length >= 4 && nameEditDistance(left, right) <= 1;
+  return left === right;
 }
 
 export type AlumniNameParts = { firstName: string; middleName?: string; lastName: string };
@@ -117,9 +96,8 @@ export type AlumniNameParts = { firstName: string; middleName?: string; lastName
 export function alumniNameMatches(entered: AlumniNameParts, official: AlumniNameParts): boolean {
   if (!namePartMatches(entered.firstName, official.firstName)) return false;
   if (!namePartMatches(entered.lastName, official.lastName)) return false;
-  // Middle name is retained for full-name normalization but is not required
-  // when omitted; automatic matching requires first + last (+ optional batch).
-  return true;
+  // Middle name is part of the full-name comparison (exact when both are provided).
+  return namePartMatches(entered.middleName ?? "", official.middleName ?? "");
 }
 
 /** Count how many of the three official name parts match the entered values. */
