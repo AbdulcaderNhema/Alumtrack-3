@@ -4,6 +4,7 @@ import {
   Document,
   HeadingLevel,
   ImageRun,
+  PageOrientation,
   Packer,
   Paragraph,
   Table,
@@ -11,6 +12,7 @@ import {
   TableRow,
   TextRun,
   WidthType,
+  type ISectionOptions,
 } from "docx";
 
 import { triggerDownload } from "./office-docx";
@@ -19,6 +21,7 @@ export type DocxSection =
   | { kind: "heading"; text: string; level?: number }
   | { kind: "paragraph"; text: string }
   | { kind: "table"; title?: string; headers: string[]; rows: string[][] }
+  | { kind: "matrixLandscape"; title: string; headers: string[]; rows: string[][]; legend: Array<{ code: string; name: string }> }
   | { kind: "image"; title?: string; data: Uint8Array; width?: number; height?: number };
 
 const NO_BORDER = { style: BorderStyle.NONE } as const;
@@ -140,6 +143,123 @@ function makeTable(headers: string[], rows: string[][]): Table {
   return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [headerRow, ...bodyRows] });
 }
 
+type MatrixLandscapeSection = Extract<DocxSection, { kind: "matrixLandscape" }>;
+
+const MATRIX_FONT = 15; // 7.5pt
+const MATRIX_MARGINS = { top: 24, bottom: 24, left: 30, right: 30 };
+const LANDSCAPE_WIDTH = 15840;
+const LANDSCAPE_HEIGHT = 12240;
+
+function matrixCell(
+  text: string,
+  options: {
+    width?: number;
+    fill?: string;
+    bold?: boolean;
+    color?: string;
+    align?: (typeof AlignmentType)[keyof typeof AlignmentType];
+  } = {},
+): TableCell {
+  return new TableCell({
+    ...(options.width === undefined ? {} : { width: { size: options.width, type: WidthType.DXA } }),
+    margins: MATRIX_MARGINS,
+    ...(options.fill ? { shading: { fill: options.fill } } : {}),
+    children: [
+      new Paragraph({
+        alignment: options.align ?? AlignmentType.CENTER,
+        spacing: { before: 0, after: 0 },
+        children: [
+          new TextRun({
+            text,
+            size: MATRIX_FONT,
+            ...(options.bold === undefined ? {} : { bold: options.bold }),
+            ...(options.color ? { color: options.color } : {}),
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+/** One compact table plus legend that fits on a single landscape sheet. */
+function makeLandscapeMatrix(section: MatrixLandscapeSection): (Paragraph | Table)[] {
+  const yearCount = Math.max(1, section.headers.length - 2);
+  const usableWidth = LANDSCAPE_WIDTH - 1440; // 0.5in margins either side
+  const collegeWidth = 900;
+  const totalWidth = 760;
+  const yearWidth = Math.max(
+    280,
+    Math.min(900, Math.floor((usableWidth - collegeWidth - totalWidth) / yearCount)),
+  );
+  const widths = [collegeWidth, ...Array<number>(yearCount).fill(yearWidth), totalWidth];
+  const tableWidth = Math.min(usableWidth, widths.reduce((sum, width) => sum + width, 0));
+  const colWidth = (index: number) => widths[index] ?? 600;
+
+  const headerRow = new TableRow({
+    tableHeader: true,
+    cantSplit: true,
+    children: section.headers.map((header, index) =>
+      matrixCell(header, {
+        width: colWidth(index),
+        fill: "5A0012",
+        bold: true,
+        color: "FFFFFF",
+        align: index === 0 ? AlignmentType.LEFT : AlignmentType.CENTER,
+      }),
+    ),
+  });
+
+  const bodyRows = section.rows.map((row, rowIndex) => {
+    const isTotalRow = rowIndex === section.rows.length - 1;
+    return new TableRow({
+      cantSplit: true,
+      children: row.map((raw, columnIndex) => {
+        const isZero = raw === "-";
+        const isLast = columnIndex === row.length - 1;
+        return matrixCell(raw, {
+          width: colWidth(columnIndex),
+          ...(isTotalRow || isLast ? { fill: "FEF3C7" } : {}),
+          bold: isTotalRow || isLast || columnIndex === 0,
+          ...(isZero && !isTotalRow ? { color: "A8A29E" } : {}),
+          align: columnIndex === 0 ? AlignmentType.LEFT : AlignmentType.CENTER,
+        });
+      }),
+    });
+  });
+
+  const result: (Paragraph | Table)[] = [
+    new Paragraph({
+      spacing: { after: 120 },
+      children: [new TextRun({ text: section.title, bold: true, size: 20, color: "5A0012" })],
+    }),
+    new Table({
+      width: { size: tableWidth, type: WidthType.DXA },
+      rows: [headerRow, ...bodyRows],
+    }),
+    new Paragraph({
+      spacing: { before: 160, after: 60 },
+      children: [new TextRun({ text: "College Acronym Legend", bold: true, size: 16, color: "5A0012" })],
+    }),
+  ];
+
+  for (let i = 0; i < section.legend.length; i += 2) {
+    const pair = section.legend.slice(i, i + 2);
+    result.push(
+      new Paragraph({
+        spacing: { after: 20 },
+        children: [
+          new TextRun({
+            text: pair.map((item) => `${item.code} - ${item.name}`).join("     |     "),
+            size: MATRIX_FONT,
+            color: "444444",
+          }),
+        ],
+      }),
+    );
+  }
+  return result;
+}
+
 export async function renderOfficialDocx(opts: {
   title: string;
   subtitle?: string;
@@ -147,31 +267,36 @@ export async function renderOfficialDocx(opts: {
   sections: DocxSection[];
   filename: string;
 }): Promise<void> {
-  const children: (Paragraph | Table)[] = [...(await headerChildren(opts.title))];
-  if (opts.subtitle) children.push(new Paragraph({ children: [new TextRun({ text: opts.subtitle, italics: true })] }));
+  const intro: (Paragraph | Table)[] = [...(await headerChildren(opts.title))];
+  if (opts.subtitle) intro.push(new Paragraph({ children: [new TextRun({ text: opts.subtitle, italics: true })] }));
   if (opts.filterSummary && opts.filterSummary.length > 0) {
-    children.push(new Paragraph({ children: [new TextRun({ text: "Active filters", bold: true })] }));
-    for (const line of opts.filterSummary) children.push(new Paragraph({ children: [new TextRun({ text: `• ${line}` })] }));
+    intro.push(new Paragraph({ children: [new TextRun({ text: "Active filters", bold: true })] }));
+    for (const line of opts.filterSummary) intro.push(new Paragraph({ children: [new TextRun({ text: `• ${line}` })] }));
   }
-  children.push(new Paragraph({ children: [] }));
+  intro.push(new Paragraph({ children: [] }));
+
+  const portraitChildren: (Paragraph | Table)[] = [];
+  const matrixSections: MatrixLandscapeSection[] = [];
 
   for (const section of opts.sections) {
-    if (section.kind === "heading") {
-      children.push(
+    if (section.kind === "matrixLandscape") {
+      matrixSections.push(section);
+    } else if (section.kind === "heading") {
+      portraitChildren.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_2,
           children: [new TextRun({ text: section.text, bold: true, color: "5A0012" })],
         }),
       );
     } else if (section.kind === "paragraph") {
-      children.push(new Paragraph({ children: [new TextRun({ text: section.text })] }));
+      portraitChildren.push(new Paragraph({ children: [new TextRun({ text: section.text })] }));
     } else if (section.kind === "table") {
-      if (section.title) children.push(new Paragraph({ children: [new TextRun({ text: section.title, bold: true })] }));
-      children.push(makeTable(section.headers, section.rows));
-      children.push(new Paragraph({ children: [] }));
+      if (section.title) portraitChildren.push(new Paragraph({ children: [new TextRun({ text: section.title, bold: true })] }));
+      portraitChildren.push(makeTable(section.headers, section.rows));
+      portraitChildren.push(new Paragraph({ children: [] }));
     } else if (section.kind === "image") {
-      if (section.title) children.push(new Paragraph({ children: [new TextRun({ text: section.title, bold: true })] }));
-      children.push(
+      if (section.title) portraitChildren.push(new Paragraph({ children: [new TextRun({ text: section.title, bold: true })] }));
+      portraitChildren.push(
         new Paragraph({
           children: [
             new ImageRun({
@@ -182,11 +307,34 @@ export async function renderOfficialDocx(opts: {
           ],
         }),
       );
-      children.push(new Paragraph({ children: [] }));
+      portraitChildren.push(new Paragraph({ children: [] }));
     }
   }
 
-  const doc = new Document({ sections: [{ children }] });
+  const sections: ISectionOptions[] = [];
+  if (portraitChildren.length > 0) {
+    sections.push({ children: [...intro, ...portraitChildren] });
+  }
+  matrixSections.forEach((matrix, index) => {
+    const content = index === 0 && portraitChildren.length === 0 ? intro : [];
+    sections.push({
+      properties: {
+        page: {
+          size: {
+            orientation: PageOrientation.LANDSCAPE,
+            // `docx` swaps width/height when orientation is LANDSCAPE, so the
+            // portrait arguments below emit w:pgSz w:w="15840" w:h="12240".
+            width: LANDSCAPE_HEIGHT,
+            height: LANDSCAPE_WIDTH,
+          },
+          margin: { top: 360, right: 720, bottom: 360, left: 720 },
+        },
+      },
+      children: [...content, ...makeLandscapeMatrix(matrix)],
+    });
+  });
+
+  const doc = new Document({ sections });
   const blob = await Packer.toBlob(doc);
   triggerDownload(blob, opts.filename);
 }

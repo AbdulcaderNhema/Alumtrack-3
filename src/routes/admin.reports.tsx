@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { ChevronDown, Download, FileSpreadsheet, Printer } from "lucide-react";
+import { ChevronDown, Download, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import type { FlexibleChartType } from "@/lib/flexible-chart";
 import { AdminShell } from "@/components/admin-shell";
 import { OfficialReportHeader } from "@/components/official-report-header";
@@ -30,13 +30,17 @@ import { triggerDownload } from "@/lib/office-docx";
 import { svgToPng, type ChartDatum } from "@/lib/office-docx";
 import { renderFlexibleChartSvg } from "@/lib/flexible-chart";
 import {
+  buildGraduatesByCollegeMatrix,
   buildOfficialMatrix,
+  graduatesMatrixAoa,
   matrixCourseRows,
   OFFICIAL_MATRIX_HEADERS,
   OFFICIAL_SUMMARY_HEADERS,
+  type GraduatesByCollegeMatrix,
   type OfficialMatrix,
   type YearCollegeBreakdown,
 } from "@/lib/oarcc-statistical-matrix";
+import type { DocxSection } from "@/lib/office-docx-render";
 import { getReportRecords } from "@/lib/reports.functions";
 import type { ReportRecord } from "@/lib/reports.types";
 
@@ -97,7 +101,47 @@ function num(value: number): string {
   return value.toLocaleString();
 }
 
-function OfficialStatisticalMatrix({ matrix }: { matrix: OfficialMatrix }) {
+/**
+ * Dedicated worksheet for the 14-college x years matrix. `!cols` gives
+ * auto-sized widths; the `s` hints are honoured by styled SheetJS builds and
+ * safely ignored by the community build.
+ */
+function graduatesMatrixSheet(matrix: GraduatesByCollegeMatrix) {
+  const ws = XLSX.utils.aoa_to_sheet(graduatesMatrixAoa(matrix));
+  const columnCount = matrix.years.length + 2;
+  ws["!cols"] = Array.from({ length: columnCount }, (_, index) => ({
+    wch: index === 0 ? 18 : index === columnCount - 1 ? 10 : 9,
+  }));
+
+  const headerRow = 2;
+  const totalRow = 3 + matrix.rows.length;
+  for (let column = 0; column < columnCount; column += 1) {
+    const headerCell = ws[XLSX.utils.encode_cell({ r: headerRow, c: column })];
+    if (headerCell) {
+      headerCell.s = {
+        fill: { fgColor: { rgb: "5A0012" } },
+        font: { bold: true, color: { rgb: "FFFFFFFF" } },
+      };
+    }
+    const totalCell = ws[XLSX.utils.encode_cell({ r: totalRow, c: column })];
+    if (totalCell) {
+      totalCell.s = {
+        fill: { fgColor: { rgb: "FEF3C7" } },
+        font: { bold: true, color: { rgb: "2B1E1A" } },
+      };
+    }
+  }
+  return ws;
+}
+
+type MatrixCardControls = {
+  collegeFilter: string;
+  onCollegeFilterChange: (value: string) => void;
+  onExportExcel: () => void;
+  onExportDocx: () => void;
+};
+
+function OfficialStatisticalMatrix({ matrix, controls }: { matrix: OfficialMatrix; controls: MatrixCardControls }) {
   return (
     <section className="print-keep-together space-y-5">
       <div className="overflow-x-auto rounded-lg border border-border bg-card p-3">
@@ -180,18 +224,8 @@ function OfficialStatisticalMatrix({ matrix }: { matrix: OfficialMatrix }) {
         </table>
       </div>
 
-      <div className="w-full min-w-0 space-y-4">
-        <div className="h-fit w-full max-w-md self-start overflow-x-auto rounded-lg border border-border bg-card p-3">
-          <p className="mb-2 text-sm font-bold text-[#5A0012]">Organization Affiliation</p>
-          <table className="w-full border-collapse text-left text-xs">
-            <tbody>
-              {matrix.organizationAffiliation.map((o) => (
-                <tr key={o.name}><td className="border border-border px-2 py-1.5">{o.name}</td><td className="border border-border px-2 py-1.5">{num(o.value)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <GraduatesPerYearMatrixCard years={matrix.graduatesPerYearByCollege} />
+      <div className="w-full min-w-0">
+        <GraduatesPerYearMatrixCard years={matrix.graduatesPerYearByCollege} {...controls} />
       </div>
     </section>
   );
@@ -199,98 +233,86 @@ function OfficialStatisticalMatrix({ matrix }: { matrix: OfficialMatrix }) {
 
 const ALL_COLLEGES = "all";
 
-/** Numeric graduation years first (chronological), then any legacy labels. */
-function compareGraduationYears(a: string, b: string): number {
-  const aIsYear = /^\d{4}$/.test(a);
-  const bIsYear = /^\d{4}$/.test(b);
-  if (aIsYear && bIsYear) return Number(a) - Number(b);
-  if (aIsYear) return -1;
-  if (bIsYear) return 1;
-  return a.localeCompare(b);
+/** Same matrix in DOCX section form (landscape page, compact typography). */
+function matrixDocxSection(matrix: GraduatesByCollegeMatrix): DocxSection {
+  return {
+    kind: "matrixLandscape",
+    title: "Graduates per Year by College (14 MSU Colleges)",
+    headers: ["College", ...matrix.years.map((year) => String(year)), "Total"],
+    rows: [
+      ...matrix.rows.map((row) => [
+        row.code,
+        ...row.counts.map((count) => (count > 0 ? String(count) : "-")),
+        String(row.total),
+      ]),
+      ["Total", ...matrix.yearTotals.map(String), String(matrix.grandTotal)],
+    ],
+    legend: matrix.legend,
+  };
 }
 
 /**
  * Plain-white Excel-style cross-tab: the 14 official MSU Main Campus colleges
  * as rows and every graduation year present in the live DB as columns.
  */
-function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }) {
-  const [collegeFilter, setCollegeFilter] = useState<string>(ALL_COLLEGES);
+function GraduatesPerYearMatrixCard({
+  years,
+  collegeFilter,
+  onCollegeFilterChange,
+  onExportExcel,
+  onExportDocx,
+}: { years: YearCollegeBreakdown[] } & MatrixCardControls) {
   const [hoveredColumn, setHoveredColumn] = useState<string | null>(null);
 
-  const sortedYears = useMemo(
-    () => years.map((row) => row.year).sort(compareGraduationYears),
-    [years],
-  );
-
-  const countsByCollegeYear = useMemo(() => {
-    const map = new Map<string, Map<string, number>>();
-    for (const row of years) {
-      const perCollege = new Map<string, number>();
-      for (const college of row.colleges) perCollege.set(college.code, college.count);
-      // Keep graduates outside the 14 official colleges in the totals only.
-      if (row.other > 0) perCollege.set("OTHER", row.other);
-      map.set(row.year, perCollege);
-    }
-    return map;
-  }, [years]);
-
-  const visibleColleges = useMemo(
+  const matrix = useMemo(
     () =>
-      collegeFilter === ALL_COLLEGES
-        ? MSU_COLLEGES
-        : MSU_COLLEGES.filter((college) => college.code === collegeFilter),
-    [collegeFilter],
+      buildGraduatesByCollegeMatrix(
+        years,
+        collegeFilter === ALL_COLLEGES ? null : collegeFilter,
+      ),
+    [years, collegeFilter],
   );
-
-  const showOtherRow =
-    collegeFilter === ALL_COLLEGES &&
-    sortedYears.some((year) => (countsByCollegeYear.get(year)?.get("OTHER") ?? 0) > 0);
-
-  const matrixRows = [
-    ...visibleColleges.map((college) => ({ code: college.code, label: college.label })),
-    ...(showOtherRow ? [{ code: "OTHER", label: "Other / unmatched colleges" }] : []),
-  ];
-
-  const countAt = (collegeCode: string, year: string) =>
-    countsByCollegeYear.get(year)?.get(collegeCode) ?? 0;
-
-  const rowTotals = new Map(
-    matrixRows.map((college) => [
-      college.code,
-      sortedYears.reduce((sum, year) => sum + countAt(college.code, year), 0),
-    ]),
-  );
-  const yearTotals = new Map(
-    sortedYears.map((year) => [
-      year,
-      matrixRows.reduce((sum, college) => sum + countAt(college.code, year), 0),
-    ]),
-  );
-  const grandTotal = matrixRows.reduce(
-    (sum, college) => sum + (rowTotals.get(college.code) ?? 0),
-    0,
-  );
+  const sortedYears = matrix.years;
+  const matrixRows = matrix.rows;
 
   return (
-    <div className="w-full min-w-0 rounded-lg border border-border bg-card p-3">
+    <div className="graduates-matrix-print w-full min-w-0 rounded-lg border border-border bg-card p-3">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-bold text-[#5A0012]">Graduates per Year</p>
-        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-          <span className="whitespace-nowrap">Filter by College</span>
-          <select
-            value={collegeFilter}
-            onChange={(event) => setCollegeFilter(event.target.value)}
-            aria-label="Filter graduates per year by college"
-            className="max-w-[170px] rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground outline-none focus:border-brand sm:max-w-[220px]"
+        <div className="no-print flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onExportExcel}
+            title="Download this matrix as Excel (.xlsx)"
+            className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-[11px] font-semibold text-[#5A0012] hover:bg-amber-50"
           >
-            <option value={ALL_COLLEGES}>All 14 Colleges</option>
-            {MSU_COLLEGES.map((college) => (
-              <option key={college.code} value={college.code}>
-                {college.code} - {college.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            <FileSpreadsheet className="size-3.5" /> Excel
+          </button>
+          <button
+            type="button"
+            onClick={onExportDocx}
+            title="Download this matrix as a single-page landscape Word (.docx)"
+            className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-[11px] font-semibold text-[#5A0012] hover:bg-amber-50"
+          >
+            <FileText className="size-3.5" /> DOCX
+          </button>
+          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+            <span className="whitespace-nowrap">Filter by College</span>
+            <select
+              value={collegeFilter}
+              onChange={(event) => onCollegeFilterChange(event.target.value)}
+              aria-label="Filter graduates per year by college"
+              className="max-w-[170px] rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground outline-none focus:border-brand sm:max-w-[220px]"
+            >
+              <option value={ALL_COLLEGES}>All 14 Colleges</option>
+              {MSU_COLLEGES.map((college) => (
+                <option key={college.code} value={college.code}>
+                  {college.code} - {college.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       <div className="w-full overflow-x-auto rounded-lg border border-stone-200">
@@ -341,8 +363,8 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
                   >
                     {college.code}
                   </th>
-                  {sortedYears.map((year) => {
-                    const count = countAt(college.code, year);
+                  {sortedYears.map((year, yearIndex) => {
+                    const count = college.counts[yearIndex] ?? 0;
                     return (
                       <td
                         key={year}
@@ -356,7 +378,7 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
                     );
                   })}
                   <td className="sticky right-0 z-10 w-20 min-w-[76px] border border-stone-200 border-l border-stone-200 bg-amber-50/90 px-3 py-2 text-center font-bold tabular-nums text-stone-900">
-                    {String(rowTotals.get(college.code) ?? 0)}
+                    {String(college.total)}
                   </td>
                 </tr>
               ))
@@ -370,7 +392,7 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
               >
                 Total
               </th>
-              {sortedYears.map((year) => (
+              {sortedYears.map((year, yearIndex) => (
                 <td
                   key={year}
                   onMouseEnter={() => setHoveredColumn(year)}
@@ -378,11 +400,11 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
                     hoveredColumn === year ? "bg-amber-100" : "bg-amber-50/90"
                   }`}
                 >
-                  {String(yearTotals.get(year) ?? 0)}
+                  {String(matrix.yearTotals[yearIndex] ?? 0)}
                 </td>
               ))}
               <td className="sticky bottom-0 right-0 z-30 w-20 min-w-[76px] border border-stone-200 border-l border-stone-300 bg-amber-100/90 px-3 py-2 text-center font-bold tabular-nums text-stone-900">
-                {String(grandTotal)}
+                {String(matrix.grandTotal)}
               </td>
             </tr>
           </tfoot>
@@ -436,6 +458,7 @@ function AdminReports() {
   const isHeadAdmin = adminRole === "head"; // Head Admin only
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [reportView, setReportView] = useState<"chart" | "table">("chart");
+  const [matrixCollegeFilter, setMatrixCollegeFilter] = useState<string>(ALL_COLLEGES);
   const [downloadOpen, setDownloadOpen] = useState(false);
   // Per-card chart type (drives rendered chart + DOCX + print output).
   const [card1Type, setCard1Type] = useState<FlexibleChartType>("line");
@@ -598,6 +621,14 @@ function AdminReports() {
   );
 
   const officialMatrix = useMemo(() => buildOfficialMatrix(filtered), [filtered]);
+  const graduatesMatrix = useMemo(
+    () =>
+      buildGraduatesByCollegeMatrix(
+        officialMatrix.graduatesPerYearByCollege,
+        matrixCollegeFilter === ALL_COLLEGES ? null : matrixCollegeFilter,
+      ),
+    [officialMatrix, matrixCollegeFilter],
+  );
 
   const activeCount = Object.values(filters).reduce((count, values) => count + values.length, 0);
 
@@ -685,20 +716,44 @@ function AdminReports() {
       ["OVERALL TOTAL NUMBER OF GRADUATES", officialMatrix.grandTotal.total, officialMatrix.grandTotal.male, officialMatrix.grandTotal.female, officialMatrix.grandTotal.muslim, officialMatrix.grandTotal.nonMuslim],
       ...officialMatrix.perDegree.map((d) => [d.category, d.total, d.male, d.female, d.muslim, d.nonMuslim]),
     ]);
-    const org = XLSX.utils.aoa_to_sheet([["Type", "Graduates"], ...officialMatrix.organizationAffiliation.map((o) => [o.name, o.value])]);
-    const years = XLSX.utils.aoa_to_sheet([["Year", "Graduates"], ...officialMatrix.graduatesPerYear.map((g) => [g.name, g.value])]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, main, "Statistical Matrix");
     XLSX.utils.book_append_sheet(wb, summary, "Overall Summary");
-    XLSX.utils.book_append_sheet(wb, org, "Organization Affiliation");
-    XLSX.utils.book_append_sheet(wb, years, "Graduates per Year");
-    const out = XLSX.write(wb, { type: "array", bookType: "xlsx" });
+    XLSX.utils.book_append_sheet(wb, graduatesMatrixSheet(graduatesMatrix), "Graduates by College");
+    const out = XLSX.write(wb, { type: "array", bookType: "xlsx", cellStyles: true });
     triggerDownload(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `oarcc-reports-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const handleExportMatrixExcel = () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, graduatesMatrixSheet(graduatesMatrix), "Graduates by College");
+    const out = XLSX.write(wb, { type: "array", bookType: "xlsx", cellStyles: true });
+    triggerDownload(
+      new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+      `graduates-by-college-${new Date().toISOString().slice(0, 10)}.xlsx`,
+    );
+  };
+
+  const handleExportMatrixDocx = async () => {
+    await renderOfficialDocx({
+      title: "Graduates per Year by College",
+      subtitle: "14 MSU Main Campus colleges by graduation year.",
+      filterSummary,
+      sections: [matrixDocxSection(graduatesMatrix)],
+      filename: `graduates-by-college-${new Date().toISOString().slice(0, 10)}.docx`,
+    });
   };
 
   const handlePrint = () => {
     setReportView("chart"); // ensure all 4 charts render for print
     window.requestAnimationFrame(() => window.print());
+  };
+
+  const matrixControls: MatrixCardControls = {
+    collegeFilter: matrixCollegeFilter,
+    onCollegeFilterChange: setMatrixCollegeFilter,
+    onExportExcel: handleExportMatrixExcel,
+    onExportDocx: () => void handleExportMatrixDocx(),
   };
 
   const handleDownloadReport = async () => {
@@ -749,18 +804,7 @@ function AdminReports() {
             ...officialMatrix.perDegree.map((d) => [d.category, String(d.total), String(d.male), String(d.female), String(d.muslim), String(d.nonMuslim)]),
           ],
         },
-        {
-          kind: "table",
-          title: "Organization Affiliation",
-          headers: ["Type", "Graduates"],
-          rows: officialMatrix.organizationAffiliation.map((o) => [o.name, String(o.value)]),
-        },
-        {
-          kind: "table",
-          title: "Graduates per Year",
-          headers: ["Year", "Graduates"],
-          rows: officialMatrix.graduatesPerYear.map((g) => [g.name, String(g.value)]),
-        },
+        matrixDocxSection(graduatesMatrix),
       ],
       filename: `oarcc-reports-${new Date().toISOString().slice(0, 10)}.docx`,
     });
@@ -918,8 +962,17 @@ function AdminReports() {
             />
           </div>
         ) : (
-          <OfficialStatisticalMatrix matrix={officialMatrix} />
+          <OfficialStatisticalMatrix matrix={officialMatrix} controls={matrixControls} />
         )}
+
+        {/* Standalone landscape page for printing the matrix alongside the charts. */}
+        <section className="print-only graduates-matrix-print print-keep-together">
+          <OfficialReportHeader title="Reports & Graduate Statistics" />
+          <h2 className="mb-2 mt-4 text-center text-sm font-bold text-[#5A0012]">
+            Graduates per Year by College (14 MSU Colleges)
+          </h2>
+          <GraduatesPerYearMatrixCard years={officialMatrix.graduatesPerYearByCollege} {...matrixControls} />
+        </section>
       </div>
     </AdminShell>
   );

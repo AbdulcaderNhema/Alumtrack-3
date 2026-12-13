@@ -525,7 +525,33 @@ a.bg-destructive {
   @page {
     margin: 12mm;
   }
+  /* Dedicated single-page landscape sheet for the college x years matrix. */
+  .graduates-matrix-print {
+    page: matrixLandscape;
+    break-before: page;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    overflow: visible !important;
+  }
+  .graduates-matrix-print .overflow-x-auto {
+    overflow: visible !important;
+  }
+  .graduates-matrix-print table {
+    font-size: 8px !important;
+    table-layout: auto;
+  }
+  .graduates-matrix-print th,
+  .graduates-matrix-print td {
+    font-size: 8px !important;
+    padding: 2px 3px !important;
+    white-space: nowrap;
+    overflow: visible !important;
+  }
 }
 .print-only {
   display: none;
+}
+@page matrixLandscape {
+  size: landscape;
+  margin: 10mm;
 }

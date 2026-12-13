@@ -40,6 +40,25 @@ export type YearCollegeBreakdown = {
   other: number;
 };
 
+/** One row of the 14-college x years cross-tab matrix. */
+export type GraduatesMatrixRow = {
+  code: string;
+  name: string;
+  label: string;
+  /** One count per year, in the same order as `GraduatesByCollegeMatrix.years`. */
+  counts: number[];
+  total: number;
+};
+
+/** Shared data shape for the on-screen matrix and every export format. */
+export type GraduatesByCollegeMatrix = {
+  years: string[];
+  rows: GraduatesMatrixRow[];
+  yearTotals: number[];
+  grandTotal: number;
+  legend: Array<{ code: string; name: string }>;
+};
+
 export type OfficialMatrix = {
   colleges: OfficialCollegeGroup[];
   grandTotal: OfficialCounts & { category: string };
@@ -207,6 +226,101 @@ export function buildOfficialMatrix(records: ReportRecord[]): OfficialMatrix {
     .sort((a, b) => a.year.localeCompare(b.year));
 
   return { colleges, grandTotal: grand, perDegree, organizationAffiliation, graduatesPerYear, graduatesPerYearByCollege };
+}
+
+/** Numeric graduation years first (chronological), then any legacy labels. */
+function compareGraduationYears(a: string, b: string): number {
+  const aIsYear = /^\d{4}$/.test(a);
+  const bIsYear = /^\d{4}$/.test(b);
+  if (aIsYear && bIsYear) return Number(a) - Number(b);
+  if (aIsYear) return -1;
+  if (bIsYear) return 1;
+  return a.localeCompare(b);
+}
+
+/**
+ * Build the cross-tab used by the Graduates per Year card, DOCX, print and
+ * Excel. `collegeCode` narrows the rows to one official college; omit it (or
+ * pass null) to include all 14.
+ */
+export function buildGraduatesByCollegeMatrix(
+  breakdown: YearCollegeBreakdown[],
+  collegeCode?: string | null,
+): GraduatesByCollegeMatrix {
+  const years = breakdown.map((row) => row.year).sort(compareGraduationYears);
+  const countsByCodeYear = new Map<string, Map<string, number>>();
+  for (const row of breakdown) {
+    const perCode = new Map<string, number>();
+    for (const college of row.colleges) perCode.set(college.code, college.count);
+    if (row.other > 0) perCode.set("OTHER", row.other);
+    countsByCodeYear.set(row.year, perCode);
+  }
+  const countAt = (code: string, year: string) => countsByCodeYear.get(year)?.get(code) ?? 0;
+
+  const selected = collegeCode
+    ? MSU_COLLEGES.filter((college) => college.code === collegeCode)
+    : MSU_COLLEGES;
+  const selectedCodes = new Set(selected.map((college) => college.code));
+  const includeOther =
+    !collegeCode &&
+    years.some((year) => countAt("OTHER", year) > 0);
+
+  const officialRows = selected.map((college) => ({
+    code: college.code,
+    name: college.name,
+    label: college.label,
+    counts: years.map((year) => countAt(college.code, year)),
+    total: years.reduce((sum, year) => sum + countAt(college.code, year), 0),
+  }));
+  const otherRow = includeOther
+    ? [
+        {
+          code: "OTHER",
+          name: "Other / unmatched colleges",
+          label: "Other / unmatched colleges",
+          counts: years.map((year) => countAt("OTHER", year)),
+          total: years.reduce((sum, year) => sum + countAt("OTHER", year), 0),
+        },
+      ]
+    : [];
+
+  // Unmatched graduates are included in the "all colleges" totals so the
+  // bottom row always reconciles with the live record count.
+  const rows = [...officialRows, ...otherRow];
+  const yearTotals = years.map((year) => {
+    const officialSum = MSU_COLLEGES.reduce((sum, college) => sum + countAt(college.code, year), 0);
+    return selectedCodes.size === MSU_COLLEGES.length
+      ? officialSum + countAt("OTHER", year)
+      : rows.reduce((sum, row) => sum + countAt(row.code, year), 0);
+  });
+
+  return {
+    years,
+    rows,
+    yearTotals,
+    grandTotal: rows.reduce((sum, row) => sum + row.total, 0),
+    legend: MSU_COLLEGES.map((college) => ({ code: college.code, name: college.name })),
+  };
+}
+
+/** Plain-text worksheet rows for the dedicated Excel matrix tab. */
+export function graduatesMatrixAoa(matrix: GraduatesByCollegeMatrix): string[][] {
+  const aoa: string[][] = [
+    ["Graduates per Year by College (14 MSU Colleges)"],
+    [],
+    ["College", ...matrix.years.map((year) => String(year)), "Total"],
+    ...matrix.rows.map((row) => [
+      row.code,
+      ...row.counts.map((count) => (count > 0 ? String(count) : "-")),
+      String(row.total),
+    ]),
+    ["Total", ...matrix.yearTotals.map(String), String(matrix.grandTotal)],
+    [],
+    ["College Acronym Legend"],
+    ["Code", "College"],
+    ...matrix.legend.map((item) => [item.code, item.name]),
+  ];
+  return aoa;
 }
 
 export function matrixCourseRows(matrix: OfficialMatrix): string[][] {
