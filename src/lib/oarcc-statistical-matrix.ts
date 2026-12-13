@@ -1,4 +1,4 @@
-import { normalizeCollegeName, normalizeCourseName } from "./msu-colleges";
+import { MSU_COLLEGES, normalizeCollegeName, normalizeCourseName } from "./msu-colleges";
 import type { ReportRecord } from "./reports.types";
 
 export type OfficialCounts = {
@@ -23,12 +23,31 @@ export type OfficialCollegeGroup = OfficialCounts & {
 
 export type OfficialDegreeSummary = OfficialCounts & { category: string };
 
+/** Graduate count for one of the 14 official MSU Main Campus colleges in a year. */
+export type CollegeGraduateCount = {
+  code: string;
+  name: string;
+  label: string;
+  count: number;
+};
+
+/** Per-year graduate counts split across all 14 official colleges. */
+export type YearCollegeBreakdown = {
+  year: string;
+  total: number;
+  colleges: CollegeGraduateCount[];
+  /** Graduates whose college is outside the 14 official colleges. */
+  other: number;
+};
+
 export type OfficialMatrix = {
   colleges: OfficialCollegeGroup[];
   grandTotal: OfficialCounts & { category: string };
   perDegree: OfficialDegreeSummary[];
   organizationAffiliation: Array<{ name: string; value: number }>;
   graduatesPerYear: Array<{ name: string; value: number }>;
+  /** `graduatesPerYear` with a full 14-college breakdown per year. */
+  graduatesPerYearByCollege: YearCollegeBreakdown[];
 };
 
 export const OFFICIAL_MATRIX_HEADERS = [
@@ -158,7 +177,36 @@ export function buildOfficialMatrix(records: ReportRecord[]): OfficialMatrix {
   }
   const graduatesPerYear = [...yearMap.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => a.name.localeCompare(b.name));
 
-  return { colleges, grandTotal: grand, perDegree, organizationAffiliation, graduatesPerYear };
+  // Per-year graduate counts across all 14 official MSU Main Campus colleges.
+  // Colleges with zero graduates in a year are still listed with a 0 count.
+  const officialCollegeLabels = new Set(MSU_COLLEGES.map((item) => item.label));
+  const yearCollegeMap = new Map<string, Map<string, number>>();
+  for (const r of records) {
+    const year = (r.batch ?? "").trim();
+    if (!year) continue;
+    const college = normalizeCollegeName(r.college, r.course);
+    const perCollege = yearCollegeMap.get(year) ?? new Map<string, number>();
+    perCollege.set(college, (perCollege.get(college) ?? 0) + 1);
+    yearCollegeMap.set(year, perCollege);
+  }
+  const graduatesPerYearByCollege: YearCollegeBreakdown[] = [...yearCollegeMap.entries()]
+    .map(([year, perCollege]) => {
+      const colleges = MSU_COLLEGES.map((item) => ({
+        code: item.code,
+        name: item.name,
+        label: item.label,
+        count: perCollege.get(item.label) ?? 0,
+      }));
+      let other = 0;
+      for (const [college, count] of perCollege) {
+        if (!officialCollegeLabels.has(college)) other += count;
+      }
+      const total = colleges.reduce((sum, item) => sum + item.count, 0) + other;
+      return { year, total, colleges, other };
+    })
+    .sort((a, b) => a.year.localeCompare(b.year));
+
+  return { colleges, grandTotal: grand, perDegree, organizationAffiliation, graduatesPerYear, graduatesPerYearByCollege };
 }
 
 export function matrixCourseRows(matrix: OfficialMatrix): string[][] {

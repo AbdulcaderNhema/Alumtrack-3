@@ -106,8 +106,10 @@ function renderBar(data: FlexibleChartDatum[], width: number, height: number): s
 
 function renderHBar(data: FlexibleChartDatum[], width: number, height: number): string {
   const items = [...data].sort((a, b) => b.value - a.value).slice(0, 12);
-  const padLeft = 72;
-  const padRight = 48; // room for value + percentage labels at right edge
+  // Generous left gutter keeps full category labels readable, and the right
+  // gutter reserves room for the complete "count (percentage)" value text.
+  const padLeft = Math.round(Math.min(124, Math.max(96, width * 0.24)));
+  const padRight = Math.round(Math.min(150, Math.max(64, width * 0.16)));
   const padTop = 12;
   const padBottom = 12;
   const chartW = width - padLeft - padRight;
@@ -115,12 +117,15 @@ function renderHBar(data: FlexibleChartDatum[], width: number, height: number): 
   const max = Math.max(1, ...items.map((d) => d.value));
   const total = items.reduce((s, d) => s + d.value, 0);
   const rowH = items.length > 0 ? chartH / items.length : chartH;
+  // Keep the longest bar at ~80% of the plot width so value labels never clip.
+  const maxBarW = chartW * 0.8;
+  const labelFont = 11;
   const bars = items
     .map((d, i) => {
-      const w = (d.value / max) * chartW;
+      const w = (d.value / max) * maxBarW;
       const y = padTop + i * rowH + rowH * 0.15;
       const h = rowH * 0.7;
-      return `<text x="${padLeft - 6}" y="${y + h / 2 + 4}" font-size="${FONT}" fill="${CHARCOAL}" text-anchor="end">${escapeXml(truncate(d.name, 14))}</text><rect class="chart-point" data-chart-point="true" data-label="${escapeXml(d.name)}" data-value="${d.value}" data-percentage="${(total > 0 ? (d.value / total) * 100 : 0).toFixed(1)}" x="${padLeft}" y="${y}" width="${w}" height="${h}" fill="${color(i)}"/><text x="${padLeft + w + 4}" y="${y + h / 2 + 4}" font-size="${FONT}" font-weight="bold" fill="${CHARCOAL}">${d.value} (${pct(d.value, total)})</text>`;
+      return `<text x="${padLeft - 8}" y="${y + h / 2 + 4}" font-size="${labelFont}" fill="${CHARCOAL}" text-anchor="end">${escapeXml(d.name)}</text><rect class="chart-point" data-chart-point="true" data-label="${escapeXml(d.name)}" data-value="${d.value}" data-percentage="${(total > 0 ? (d.value / total) * 100 : 0).toFixed(1)}" x="${padLeft}" y="${y}" width="${w}" height="${h}" fill="${color(i)}"/><text x="${padLeft + w + 6}" y="${y + h / 2 + 4}" font-size="${labelFont}" font-weight="bold" fill="${CHARCOAL}">${d.value} (${pct(d.value, total)})</text>`;
     })
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><!-- transparent glassmorphism surface -->${bars}</svg>`;
