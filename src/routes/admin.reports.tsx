@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { ChevronDown, Download, FileSpreadsheet, Printer } from "lucide-react";
 import type { FlexibleChartType } from "@/lib/flexible-chart";
@@ -180,8 +180,8 @@ function OfficialStatisticalMatrix({ matrix }: { matrix: OfficialMatrix }) {
         </table>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_2fr]">
-        <div className="h-fit self-start overflow-x-auto rounded-lg border border-border bg-card p-3">
+      <div className="w-full min-w-0 space-y-4">
+        <div className="h-fit w-full max-w-md self-start overflow-x-auto rounded-lg border border-border bg-card p-3">
           <p className="mb-2 text-sm font-bold text-[#5A0012]">Organization Affiliation</p>
           <table className="w-full border-collapse text-left text-xs">
             <tbody>
@@ -199,28 +199,89 @@ function OfficialStatisticalMatrix({ matrix }: { matrix: OfficialMatrix }) {
 
 const ALL_COLLEGES = "all";
 
-function pillsClass(extra = "") {
-  return `inline-flex items-center gap-1 rounded-full border border-[#B08D57]/60 bg-[#F6EFE3] px-2 py-0.5 text-[10px] font-semibold text-[#5A0012] ${extra}`;
+/** Numeric graduation years first (chronological), then any legacy labels. */
+function compareGraduationYears(a: string, b: string): number {
+  const aIsYear = /^\d{4}$/.test(a);
+  const bIsYear = /^\d{4}$/.test(b);
+  if (aIsYear && bIsYear) return Number(a) - Number(b);
+  if (aIsYear) return -1;
+  if (bIsYear) return 1;
+  return a.localeCompare(b);
 }
 
 /**
- * `Graduates per Year` card with a per-college breakdown across the 14 official
- * MSU Main Campus colleges, an expandable all-college grid, and a filter.
+ * Plain-white Excel-style cross-tab: the 14 official MSU Main Campus colleges
+ * as rows and every graduation year present in the live DB as columns.
  */
 function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }) {
   const [collegeFilter, setCollegeFilter] = useState<string>(ALL_COLLEGES);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const selectedCollege =
-    collegeFilter === ALL_COLLEGES
-      ? null
-      : (MSU_COLLEGES.find((college) => college.code === collegeFilter) ?? null);
+  const [hoveredColumn, setHoveredColumn] = useState<string | null>(null);
 
-  const toggleExpanded = (year: string) =>
-    setExpanded((current) => ({ ...current, [year]: !current[year] }));
+  const sortedYears = useMemo(
+    () => years.map((row) => row.year).sort(compareGraduationYears),
+    [years],
+  );
+
+  const countsByCollegeYear = useMemo(() => {
+    const map = new Map<string, Map<string, number>>();
+    for (const row of years) {
+      const perCollege = new Map<string, number>();
+      for (const college of row.colleges) perCollege.set(college.code, college.count);
+      // Keep graduates outside the 14 official colleges in the totals only.
+      if (row.other > 0) perCollege.set("OTHER", row.other);
+      map.set(row.year, perCollege);
+    }
+    return map;
+  }, [years]);
+
+  const visibleColleges = useMemo(
+    () =>
+      collegeFilter === ALL_COLLEGES
+        ? MSU_COLLEGES
+        : MSU_COLLEGES.filter((college) => college.code === collegeFilter),
+    [collegeFilter],
+  );
+
+  const showOtherRow =
+    collegeFilter === ALL_COLLEGES &&
+    sortedYears.some((year) => (countsByCollegeYear.get(year)?.get("OTHER") ?? 0) > 0);
+
+  const matrixRows = [
+    ...visibleColleges.map((college) => ({ code: college.code, label: college.label })),
+    ...(showOtherRow ? [{ code: "OTHER", label: "Other / unmatched colleges" }] : []),
+  ];
+
+  const countAt = (collegeCode: string, year: string) =>
+    countsByCollegeYear.get(year)?.get(collegeCode) ?? 0;
+
+  const rowTotals = new Map(
+    matrixRows.map((college) => [
+      college.code,
+      sortedYears.reduce((sum, year) => sum + countAt(college.code, year), 0),
+    ]),
+  );
+  const yearTotals = new Map(
+    sortedYears.map((year) => [
+      year,
+      matrixRows.reduce((sum, college) => sum + countAt(college.code, year), 0),
+    ]),
+  );
+  const grandTotal = matrixRows.reduce(
+    (sum, college) => sum + (rowTotals.get(college.code) ?? 0),
+    0,
+  );
+
+  const headerCell = "border border-stone-200 px-2 py-2 text-[11px] font-semibold text-white";
+  const stickyLeft =
+    "sticky left-0 border border-stone-200 bg-white px-2 py-1.5 text-left text-[11px] font-semibold text-[#2B1E1A]";
+  const stickyRight =
+    "sticky right-0 border border-stone-200 bg-amber-50/90 px-2 py-1.5 text-right text-[11px] font-bold tabular-nums text-[#2B1E1A]";
+  const bottomCell =
+    "sticky bottom-0 border border-stone-200 px-2 py-2 text-[11px] font-bold tabular-nums";
 
   return (
-    <div className="h-fit self-start overflow-x-auto rounded-lg border border-border bg-card p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <div className="w-full min-w-0 rounded-lg border border-border bg-card p-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-bold text-[#5A0012]">Graduates per Year</p>
         <label className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
           <span className="whitespace-nowrap">Filter by College</span>
@@ -239,133 +300,112 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
           </select>
         </label>
       </div>
-      <table className="w-full min-w-[560px] border-collapse text-left text-xs">
-        <thead>
-          <tr className="bg-[#5A0012] text-white">
-            <th className="w-14 border border-border px-2 py-1.5 font-semibold">Year</th>
-            <th className="border border-border px-2 py-1.5 font-semibold">
-              Graduates by College (14 MSU Colleges)
-            </th>
-            <th className="w-20 border border-border px-2 py-1.5 text-right font-semibold">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {years.length === 0 ? (
+
+      <div className="overflow-x-auto rounded-md border border-stone-200 bg-white">
+        <table className="w-full min-w-[1120px] border-collapse text-[11px] text-[#2B1E1A]">
+          <thead>
             <tr>
-              <td colSpan={3} className="px-2 py-4 text-center text-muted-foreground">
-                No matching records.
+              <th scope="col" className={`sticky left-0 z-20 ${headerCell} bg-[#7B1113] text-left`}>
+                College
+              </th>
+              {sortedYears.map((year) => (
+                <th
+                  key={year}
+                  scope="col"
+                  onMouseEnter={() => setHoveredColumn(year)}
+                  className={`${headerCell} bg-[#7B1113] text-center tabular-nums`}
+                >
+                  {year}
+                </th>
+              ))}
+              <th
+                scope="col"
+                onMouseEnter={() => setHoveredColumn("total")}
+                className="sticky right-0 z-20 border border-stone-200 bg-amber-50/90 px-2 py-2 text-right text-[11px] font-bold text-[#2B1E1A]"
+              >
+                Total
+              </th>
+            </tr>
+          </thead>
+          <tbody onMouseLeave={() => setHoveredColumn(null)}>
+            {matrixRows.length === 0 || sortedYears.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={sortedYears.length + 2}
+                  className="border border-stone-200 bg-white px-2 py-6 text-center text-[11px] text-stone-500"
+                >
+                  No matching records.
+                </td>
+              </tr>
+            ) : (
+              matrixRows.map((college) => (
+                <tr key={college.code} className="group">
+                  <th
+                    scope="row"
+                    title={college.label}
+                    className={`${stickyLeft} z-10 group-hover:bg-amber-50/40`}
+                  >
+                    {college.code}
+                  </th>
+                  {sortedYears.map((year) => {
+                    const count = countAt(college.code, year);
+                    return (
+                      <td
+                        key={year}
+                        onMouseEnter={() => setHoveredColumn(year)}
+                        className={`border border-stone-200 px-2 py-1.5 text-center tabular-nums ${
+                          hoveredColumn === year ? "bg-amber-50/40" : "bg-white"
+                        } group-hover:bg-amber-50/40`}
+                      >
+                        {count > 0 ? String(count) : <span className="text-stone-300">-</span>}
+                      </td>
+                    );
+                  })}
+                  <td className={`${stickyRight} z-10 group-hover:bg-amber-100/70`}>
+                    {String(rowTotals.get(college.code) ?? 0)}
+                  </td>
+                </tr>
+              ))
+            )}
+            <tr className="border-t-2 border-stone-300 font-bold">
+              <th
+                scope="row"
+                className={`${bottomCell} sticky left-0 z-30 bg-amber-50/90 text-left`}
+              >
+                Total
+              </th>
+              {sortedYears.map((year) => (
+                <td
+                  key={year}
+                  onMouseEnter={() => setHoveredColumn(year)}
+                  className={`${bottomCell} z-20 ${
+                    hoveredColumn === year ? "bg-amber-100/80" : "bg-amber-50/90"
+                  }`}
+                >
+                  {String(yearTotals.get(year) ?? 0)}
+                </td>
+              ))}
+              <td className={`${bottomCell} sticky right-0 z-30 bg-amber-50/90 text-right`}>
+                {String(grandTotal)}
               </td>
             </tr>
-          ) : (
-            years.map((row) => {
-              const selectedCount = selectedCollege
-                ? (row.colleges.find((college) => college.code === selectedCollege.code)?.count ?? 0)
-                : 0;
-              const total = selectedCollege ? selectedCount : row.total;
-              const ranked = [...row.colleges]
-                .filter((college) => college.count > 0)
-                .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
-              const visible = selectedCollege ? [] : ranked.slice(0, 6);
-              const hiddenCount = ranked.length - visible.length;
-              const isExpanded = Boolean(expanded[row.year]);
-              return (
-                <Fragment key={row.year}>
-                  <tr className="align-top">
-                    <td className="border border-border px-2 py-1.5 font-semibold tabular-nums">
-                      {row.year}
-                    </td>
-                    <td className="border border-border px-2 py-1.5">
-                      <div className="flex flex-wrap items-center gap-1">
-                        {selectedCollege ? (
-                          <span title={selectedCollege.label} className={pillsClass()}>
-                            <span className="font-bold">{selectedCollege.code}</span>: {num(selectedCount)}
-                          </span>
-                        ) : (
-                          <>
-                            {visible.map((college) => (
-                              <span key={college.code} title={college.label} className={pillsClass()}>
-                                <span className="font-bold">{college.code}</span>: {num(college.count)}
-                              </span>
-                            ))}
-                            {hiddenCount > 0 && (
-                              <span className={pillsClass("bg-muted text-muted-foreground")}>
-                                +{hiddenCount} more
-                              </span>
-                            )}
-                            {row.other > 0 && (
-                              <span
-                                title="Colleges outside the 14 official MSU Main Campus colleges"
-                                className={pillsClass("bg-muted text-muted-foreground")}
-                              >
-                                Others: {num(row.other)}
-                              </span>
-                            )}
-                            {ranked.length === 0 && row.other === 0 && (
-                              <span className="text-[10px] italic text-muted-foreground">
-                                No graduates
-                              </span>
-                            )}
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => toggleExpanded(row.year)}
-                          aria-expanded={isExpanded}
-                          className="ml-1 text-[10px] font-semibold text-[#7A1315] underline-offset-2 hover:underline"
-                        >
-                          {isExpanded ? "Hide colleges" : "View all 14 colleges"}
-                        </button>
-                      </div>
-                    </td>
-                    <td className="border border-border px-2 py-1.5 text-right font-semibold tabular-nums">
-                      {num(total)}
-                    </td>
-                  </tr>
-                  {isExpanded && (
-                    <tr>
-                      <td colSpan={3} className="border border-border bg-muted/40 px-2 py-2">
-                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                          {row.colleges.map((college) => (
-                            <span
-                              key={college.code}
-                              title={college.label}
-                              className={`inline-flex min-w-0 items-center justify-between gap-2 rounded-md border px-2 py-1 text-[10px] ${
-                                college.count > 0
-                                  ? "border-[#B08D57]/60 bg-card text-foreground"
-                                  : "border-border bg-card/60 text-muted-foreground"
-                              }`}
-                            >
-                              <span className="min-w-0 truncate">
-                                <span className="font-bold">{college.code}</span> - {college.name}
-                              </span>
-                              <span className="shrink-0 font-semibold tabular-nums">
-                                {num(college.count)}
-                              </span>
-                            </span>
-                          ))}
-                          {row.other > 0 && (
-                            <span
-                              title="Colleges outside the 14 official MSU Main Campus colleges"
-                              className="inline-flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-card/60 px-2 py-1 text-[10px] text-muted-foreground"
-                            >
-                              <span className="min-w-0 truncate">
-                                <span className="font-bold">OTH</span> - Other / Not provided
-                              </span>
-                              <span className="shrink-0 font-semibold tabular-nums">
-                                {num(row.other)}
-                              </span>
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })
-          )}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-3 border-t border-stone-200 pt-3">
+        <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-stone-500">
+          College Acronym Legend
+        </p>
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
+          {MSU_COLLEGES.map((college) => (
+            <div key={college.code} className="flex items-start gap-2 text-[11px] text-stone-700">
+              <dt className="min-w-[62px] shrink-0 font-bold text-[#7B1113]">{college.code}</dt>
+              <dd>{college.name}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </div>
   );
 }
