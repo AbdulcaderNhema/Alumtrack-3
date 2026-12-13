@@ -271,14 +271,6 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
     0,
   );
 
-  const headerCell = "border border-stone-200 px-2 py-2 text-[11px] font-semibold text-white";
-  const stickyLeft =
-    "sticky left-0 border border-stone-200 bg-white px-2 py-1.5 text-left text-[11px] font-semibold text-[#2B1E1A]";
-  const stickyRight =
-    "sticky right-0 border border-stone-200 bg-amber-50/90 px-2 py-1.5 text-right text-[11px] font-bold tabular-nums text-[#2B1E1A]";
-  const bottomCell =
-    "sticky bottom-0 border border-stone-200 px-2 py-2 text-[11px] font-bold tabular-nums";
-
   return (
     <div className="w-full min-w-0 rounded-lg border border-border bg-card p-3">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -301,11 +293,14 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
         </label>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-stone-200 bg-white">
-        <table className="w-full min-w-[1120px] border-collapse text-[11px] text-[#2B1E1A]">
+      <div className="w-full overflow-x-auto rounded-lg border border-stone-200">
+        <table className="w-full border-collapse text-sm">
           <thead>
             <tr>
-              <th scope="col" className={`sticky left-0 z-20 ${headerCell} bg-[#7B1113] text-left`}>
+              <th
+                scope="col"
+                className="sticky left-0 z-20 w-28 min-w-[96px] border border-stone-200 bg-[#7B1113] px-3 py-2 text-left font-semibold text-white"
+              >
                 College
               </th>
               {sortedYears.map((year) => (
@@ -313,15 +308,14 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
                   key={year}
                   scope="col"
                   onMouseEnter={() => setHoveredColumn(year)}
-                  className={`${headerCell} bg-[#7B1113] text-center tabular-nums`}
+                  className="min-w-[64px] border border-stone-200 bg-[#7B1113] px-2.5 py-2 text-center font-semibold tabular-nums text-white"
                 >
                   {year}
                 </th>
               ))}
               <th
                 scope="col"
-                onMouseEnter={() => setHoveredColumn("total")}
-                className="sticky right-0 z-20 border border-stone-200 bg-amber-50/90 px-2 py-2 text-right text-[11px] font-bold text-[#2B1E1A]"
+                className="sticky right-0 z-20 w-20 min-w-[76px] border border-stone-200 border-l border-white/20 bg-[#7B1113] px-3 py-2 text-center font-bold tabular-nums text-white"
               >
                 Total
               </th>
@@ -332,7 +326,7 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
               <tr>
                 <td
                   colSpan={sortedYears.length + 2}
-                  className="border border-stone-200 bg-white px-2 py-6 text-center text-[11px] text-stone-500"
+                  className="border border-stone-200 bg-white px-3 py-6 text-center text-stone-500"
                 >
                   No matching records.
                 </td>
@@ -343,7 +337,7 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
                   <th
                     scope="row"
                     title={college.label}
-                    className={`${stickyLeft} z-10 group-hover:bg-amber-50/40`}
+                    className="sticky left-0 z-10 w-28 min-w-[96px] border border-stone-200 bg-white px-3 py-2 text-left font-semibold group-hover:bg-amber-50/40"
                   >
                     {college.code}
                   </th>
@@ -353,7 +347,7 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
                       <td
                         key={year}
                         onMouseEnter={() => setHoveredColumn(year)}
-                        className={`border border-stone-200 px-2 py-1.5 text-center tabular-nums ${
+                        className={`min-w-[64px] border border-stone-200 px-2.5 py-2 text-center tabular-nums ${
                           hoveredColumn === year ? "bg-amber-50/40" : "bg-white"
                         } group-hover:bg-amber-50/40`}
                       >
@@ -361,16 +355,18 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
                       </td>
                     );
                   })}
-                  <td className={`${stickyRight} z-10 group-hover:bg-amber-100/70`}>
+                  <td className="sticky right-0 z-10 w-20 min-w-[76px] border border-stone-200 border-l border-stone-200 bg-amber-50/90 px-3 py-2 text-center font-bold tabular-nums text-stone-900">
                     {String(rowTotals.get(college.code) ?? 0)}
                   </td>
                 </tr>
               ))
             )}
+          </tbody>
+          <tfoot>
             <tr className="border-t-2 border-stone-300 font-bold">
               <th
                 scope="row"
-                className={`${bottomCell} sticky left-0 z-30 bg-amber-50/90 text-left`}
+                className="sticky bottom-0 left-0 z-30 w-28 min-w-[96px] border border-stone-200 bg-amber-50 px-3 py-2 text-left font-bold"
               >
                 Total
               </th>
@@ -378,18 +374,18 @@ function GraduatesPerYearMatrixCard({ years }: { years: YearCollegeBreakdown[] }
                 <td
                   key={year}
                   onMouseEnter={() => setHoveredColumn(year)}
-                  className={`${bottomCell} z-20 ${
-                    hoveredColumn === year ? "bg-amber-100/80" : "bg-amber-50/90"
+                  className={`sticky bottom-0 z-20 min-w-[64px] border border-stone-200 px-2.5 py-2 text-center font-bold tabular-nums ${
+                    hoveredColumn === year ? "bg-amber-100" : "bg-amber-50/90"
                   }`}
                 >
                   {String(yearTotals.get(year) ?? 0)}
                 </td>
               ))}
-              <td className={`${bottomCell} sticky right-0 z-30 bg-amber-50/90 text-right`}>
+              <td className="sticky bottom-0 right-0 z-30 w-20 min-w-[76px] border border-stone-200 border-l border-stone-300 bg-amber-100/90 px-3 py-2 text-center font-bold tabular-nums text-stone-900">
                 {String(grandTotal)}
               </td>
             </tr>
-          </tbody>
+          </tfoot>
         </table>
       </div>
 
